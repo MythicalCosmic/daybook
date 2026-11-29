@@ -192,12 +192,25 @@ nvr_login() { # asks for the login if the box has none for $KOZ_NVR (or when for
 
 box_up() { # mode
 	stop_one box
+	[[ -f "$STATE/box.log" ]] && mv -f "$STATE/box.log" "$STATE/box.log.1"
 	local args=(run --port 8737)
 	[[ "$1" == sim ]] && args+=(--scene demo --sim-cameras 24)
 	# shellcheck disable=SC2206 # extra flags, split on purpose
 	args+=($KOZ_RUN_ARGS)
 	(cd "$ROOT/edge/koz" && start_bg box env KOZ_HOME="$BOX_HOME" uv run --frozen $KOZ_UV_ARGS koz-agent "${args[@]}")
-	wait_url "$STATUS/api/status" 60 || die "the box didn't start: $STATE/box.log"
+	# The first start downloads the models (56 MB) and every start measures the GPU: up to minutes.
+	local waited=0 last=""
+	until curl -fs -o /dev/null --max-time 2 "$STATUS/api/status"; do
+		if ! running box; then
+			tail -n 5 "$STATE/box.log" | sed 's/^/    /'
+			die "the box stopped: $STATE/box.log"
+		fi
+		[[ "$waited" -ge 240 ]] && die "the box didn't start in 4 minutes: $STATE/box.log"
+		now="$(grep -oE 'downloading the [A-Za-z0-9-]+ model|measured [a-z]+-[a-z]+' "$STATE/box.log" 2>/dev/null | tail -1)"
+		[[ -n "$now" && "$now" != "$last" ]] && printf '    %s…\n' "$now" && last="$now"
+		sleep 2
+		waited=$((waited + 2))
+	done
 	ok "the box on $STATUS"
 }
 
