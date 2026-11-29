@@ -132,9 +132,14 @@ function detail(overrides: Partial<ApplicantDetail> = {}): ApplicantDetail {
 
 beforeEach(() => {
   mergeModuleMessages("hr", { en, ru: en, uz: en });
+  // The fixtures' vacancy opened on 2026-10-28 and closes on 2026-11-28: read them on a day in
+  // between, so the open vacancy doesn't count as closed once that day has passed.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-20T07:00:00Z"));
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   confirmQueue.value = [];
