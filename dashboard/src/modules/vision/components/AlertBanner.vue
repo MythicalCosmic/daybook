@@ -141,6 +141,18 @@ const shown = computed(() =>
   padding: 0.125rem 0.5rem;
   font-size: 0.75rem;
 }
+/* Dense on the TV: still read from across the room. */
+.koz-banner[data-dense][data-size="tv"] .koz-banner-title {
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+}
+.koz-banner[data-dense][data-size="tv"] .koz-banner-body {
+  font-size: 0.95rem;
+  line-height: 1.3rem;
+}
+.koz-banner[data-dense][data-size="tv"] .koz-banner-timer {
+  font-size: 1rem;
+}
 .koz-banner-mini {
   display: grid;
   width: 1.75rem;

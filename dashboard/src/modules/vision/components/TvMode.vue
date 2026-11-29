@@ -81,6 +81,9 @@ const wallCameras = computed<LiveCamera[]>(() =>
 const wallEl = ref<HTMLElement | null>(null);
 const wallBox = useElementBounding(wallEl);
 const windowSize = useWindowSize();
+// Alerts coming and going above the wall move it without resizing it: measure again now and then.
+const remeasure = setInterval(() => wallBox.update(), 1000);
+onBeforeUnmount(() => clearInterval(remeasure));
 const wallFit = computed(() => {
   if (layout.value !== "wall" || !wallCameras.value.length || wallBox.width.value <= 0) return null;
   return fitGrid(wallCameras.value.length, wallBox.width.value, Math.max(240, windowSize.height.value - wallBox.top.value - 28), { gap: 10, minTile: 200 });
@@ -186,7 +189,7 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <div class="px-5 md:px-10"><AlertBanner :alerts="alerts" :cameras="live?.cameras ?? []" :live-at="liveAt" size="tv" :actions="false" /></div>
+      <div class="px-5 md:px-10"><AlertBanner :alerts="alerts" :cameras="live?.cameras ?? []" :live-at="liveAt" size="tv" :actions="false" :dense="layout === 'wall'" /></div>
 
       <main class="grid min-h-0 flex-1 gap-5 px-5 pb-6 pt-4 md:gap-6 md:px-10 md:pb-8 xl:grid-cols-[minmax(0,1fr)_minmax(360px,30vw)]">
         <section v-if="layout === 'wall'" ref="wallEl" class="min-w-0" :aria-label="t('vision.tv.layoutWall')" data-tv-layout="wall">

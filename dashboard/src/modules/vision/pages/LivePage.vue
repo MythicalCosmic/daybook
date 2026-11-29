@@ -13,7 +13,7 @@
  */
 import { Cctv, Flame, Focus, Footprints, Grid3x3, LayoutGrid, Plus, Tv, Zap } from "@lucide/vue";
 import { useElementBounding, useLocalStorage, useMediaQuery, useResizeObserver, useWindowSize } from "@vueuse/core";
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
 import EmptyState from "@/components/EmptyState.vue";
@@ -132,6 +132,9 @@ const fitting = computed(() => density.value === "fit" && manyCameras.value);
 const wallRoom = ref<HTMLElement | null>(null);
 const room = useElementBounding(wallRoom);
 const windowSize = useWindowSize();
+// Alerts coming and going above the wall move it without resizing it: measure again now and then.
+const remeasure = setInterval(() => room.update(), 1000);
+onBeforeUnmount(() => clearInterval(remeasure));
 const fit = computed(() => {
   const n = cameras.value.length;
   if (!fitting.value || !n || room.width.value <= 0) return null;
