@@ -157,13 +157,15 @@ backend_up() {
 company_setup() { # mode → sets COMPANY_ID, BOX_ID; pairs the box with this Daybook if needed
 	local company info paired_to
 	company="$(mode_company "$1")"
-	info="$(manage koz_laptop setup --company "$company" --box "$BOX_NAME" --owner-tg "$OWNER_TG" --json)"
+	info="$(manage koz_laptop setup --company "$company" --box "$BOX_NAME" --owner-tg "$OWNER_TG" --json)" ||
+		die "koz_laptop setup failed (is the demo owner $OWNER_TG there? run: make demo)"
 	COMPANY_ID="$(helper get company <<<"$info")"
 	BOX_ID="$(helper get box <<<"$info")"
 	paired_to="$(helper paired "$BOX_HOME/agent.json")"
 	if [[ "$paired_to" != "$BACKEND|$BOX_ID" ]]; then
 		local code
-		code="$(manage koz_laptop setup --company "$company" --box "$BOX_NAME" --owner-tg "$OWNER_TG" --pair --json | helper get code)"
+		code="$(manage koz_laptop setup --company "$company" --box "$BOX_NAME" --owner-tg "$OWNER_TG" --pair --json | helper get code)" ||
+			die "no pairing code from Daybook"
 		agent pair "$BACKEND" "$code" | sed 's/^/    /' || die "pairing failed"
 	fi
 	ok "$company · box $BOX_ID paired"
@@ -178,8 +180,8 @@ nvr_login() { # asks for the login if the box has none for $KOZ_NVR (or when for
 	fi
 	if ! timeout 3 bash -c "</dev/tcp/$KOZ_NVR/$KOZ_NVR_PORT" 2>/dev/null; then
 		local wifi ip
-		wifi="$(nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | sed -n 's/^yes://p' | head -1)"
-		ip="$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | head -1)"
+		wifi="$(nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | sed -n 's/^yes://p' | head -1 || true)"
+		ip="$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | head -1 || true)"
 		warn "the NVR at $KOZ_NVR doesn't answer (this laptop: Wi-Fi ${wifi:-none}, address ${ip:-none})."
 		warn "The 24-camera NVR is on the pharmacy's Wi-Fi \"911-911\" (addresses 192.168.0.x)."
 		warn "Join it and run this again, or show the generated pharmacy: koz sim"
@@ -217,7 +219,7 @@ box_up() { # mode
 cameras_first_time() { # mode; switches the cameras on the first time they arrive
 	local listing count enabled apply=()
 	for _ in $(seq 1 90); do
-		listing="$(manage koz_laptop cameras --company "$COMPANY_ID" --json)"
+		listing="$(manage koz_laptop cameras --company "$COMPANY_ID" --json)" || die "koz_laptop cameras failed"
 		count="$(helper count all <<<"$listing")"
 		[[ "$count" -gt 0 ]] && break
 		sleep 2
