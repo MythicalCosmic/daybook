@@ -4,10 +4,11 @@
  * always dark, huge type: the clock and the branch, the counter cameras one after another every
  * 20 s (a bar shows when the next comes), today's visitors against receipts, the queue, who is at
  * the counter and the longest wait, the latest insight, and an open alert across the top. Esc or F
- * leaves; the pointer hides when it rests.
+ * leaves; the pointer hides when it rests. "All cameras" shows the whole wall instead, every camera
+ * at once on one screen (with the box on this PC, live at 8 pictures a second each).
  */
-import { Cctv, Lightbulb, Maximize, Minimize, X } from "@lucide/vue";
-import { useEventListener } from "@vueuse/core";
+import { Cctv, LayoutGrid, Lightbulb, Maximize, Minimize, RectangleHorizontal, X } from "@lucide/vue";
+import { useElementBounding, useEventListener, useLocalStorage, useWindowSize } from "@vueuse/core";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
@@ -15,7 +16,9 @@ import { useFormat } from "@/lib/useFormat";
 import { useCompanyStore, useCompanyToday } from "@/stores/company";
 
 import { useSecondClock } from "../lib/clock";
-import type { Alert, Insight, Live, LiveCamera, Zone } from "../types";
+import { ROLE_ORDER } from "../lib/rules";
+import { fitGrid } from "../lib/wallGrid";
+import type { Alert, CameraRole, Insight, Live, LiveCamera, Zone } from "../types";
 import AlertBanner from "./AlertBanner.vue";
 import LiveCounters from "./LiveCounters.vue";
 import LiveFrame from "./LiveFrame.vue";
@@ -67,6 +70,22 @@ watch(
   },
 );
 const current = computed(() => cameras.value[index.value] ?? null);
+
+// "All cameras": the whole wall on the screen, the cameras that see something first.
+const layout = useLocalStorage<"cycle" | "wall">("koz.tv.layout", "cycle");
+const wallCameras = computed<LiveCamera[]>(() =>
+  [...(props.live?.cameras ?? [])].sort(
+    (a, b) => Number(b.online) - Number(a.online) || ROLE_ORDER.indexOf(a.role as CameraRole) - ROLE_ORDER.indexOf(b.role as CameraRole) || a.name.localeCompare(b.name),
+  ),
+);
+const wallEl = ref<HTMLElement | null>(null);
+const wallBox = useElementBounding(wallEl);
+const windowSize = useWindowSize();
+const wallFit = computed(() => {
+  if (layout.value !== "wall" || !wallCameras.value.length || wallBox.width.value <= 0) return null;
+  return fitGrid(wallCameras.value.length, wallBox.width.value, Math.max(240, windowSize.height.value - wallBox.top.value - 28), { gap: 10, minTile: 200 });
+});
+const wallStyle = computed(() => (wallFit.value ? { gridTemplateColumns: `repeat(${wallFit.value.cols}, minmax(0, 1fr))`, maxWidth: `${wallFit.value.width}px`, marginInline: "auto", gap: "10px" } : undefined));
 const next = computed(() => (cameras.value.length > 1 ? cameras.value[(index.value + 1) % cameras.value.length] : null));
 
 const time = computed(() => new Intl.DateTimeFormat("en-GB", { timeZone: company.timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(clock.value));
@@ -151,6 +170,15 @@ onBeforeUnmount(() => {
           <p class="text-sm text-muted md:text-lg">{{ date }}</p>
         </div>
         <div class="koz-tv-tools flex shrink-0 flex-col gap-2">
+          <button
+            type="button"
+            class="koz-tv-btn"
+            :aria-label="layout === 'wall' ? t('vision.tv.layoutCycle') : t('vision.tv.layoutWall')"
+            :title="layout === 'wall' ? t('vision.tv.layoutCycle') : t('vision.tv.layoutWall')"
+            @click="layout = layout === 'wall' ? 'cycle' : 'wall'"
+          >
+            <RectangleHorizontal v-if="layout === 'wall'" :size="18" /><LayoutGrid v-else :size="18" />
+          </button>
           <button type="button" class="koz-tv-btn" :aria-label="full ? t('vision.tv.windowed') : t('vision.tv.fullscreen')" @click="toggleFull">
             <Minimize v-if="full" :size="18" /><Maximize v-else :size="18" />
           </button>
@@ -161,7 +189,30 @@ onBeforeUnmount(() => {
       <div class="px-5 md:px-10"><AlertBanner :alerts="alerts" :cameras="live?.cameras ?? []" :live-at="liveAt" size="tv" :actions="false" /></div>
 
       <main class="grid min-h-0 flex-1 gap-5 px-5 pb-6 pt-4 md:gap-6 md:px-10 md:pb-8 xl:grid-cols-[minmax(0,1fr)_minmax(360px,30vw)]">
-        <section class="flex min-w-0 flex-col gap-3" :aria-label="current?.name ?? t('vision.tv.noCamera')">
+        <section v-if="layout === 'wall'" ref="wallEl" class="min-w-0" :aria-label="t('vision.tv.layoutWall')" data-tv-layout="wall">
+          <div class="grid" :style="wallStyle">
+            <LiveFrame
+              v-for="camera in wallCameras"
+              :key="camera.id"
+              :camera-id="camera.id"
+              :zones="zonesOf(camera.id)"
+              :online="camera.online"
+              :can-video="canVideo"
+              :queue-wait-s="queueWaitS"
+              :interval="1000"
+              :label="camera.name"
+              compact
+              rounded="14px"
+            >
+              <div class="pointer-events-none absolute left-0 top-0 p-2">
+                <span class="koz-tv-solid inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold text-white" data-reserve>
+                  <span v-if="camera.online" class="koz-tv-rec size-1.5 rounded-full bg-[#ff5a4e]" />{{ camera.name }}
+                </span>
+              </div>
+            </LiveFrame>
+          </div>
+        </section>
+        <section v-else class="flex min-w-0 flex-col gap-3" :aria-label="current?.name ?? t('vision.tv.noCamera')">
           <div class="relative min-h-0">
             <Transition name="koz-tv-cam" mode="out-in">
               <LiveFrame
@@ -173,6 +224,8 @@ onBeforeUnmount(() => {
                 :can-video="canVideo"
                 :queue-wait-s="queueWaitS"
                 :interval="500"
+                tier="focus"
+                trails
                 rounded="22px"
                 class="koz-tv-frame"
               >
@@ -283,6 +336,10 @@ onBeforeUnmount(() => {
   max-width: calc((100dvh - 21rem) * 16 / 9);
   margin-inline: auto;
   box-shadow: 0 30px 80px -30px rgb(0 0 0 / 0.8);
+}
+.koz-tv-solid {
+  background: rgb(14 11 9 / 0.74);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
 }
 .koz-tv-glass {
   background: rgb(14 11 9 / 0.6);

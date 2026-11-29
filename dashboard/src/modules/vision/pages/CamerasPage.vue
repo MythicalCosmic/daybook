@@ -2,9 +2,10 @@
 /**
  * Ko‘z › Cameras and boxes (docs/KOZ.md §6.4, §6.8): the boxes (online, version, cameras; a new
  * code or removing one), pairing a new box (`?pair=1`), and every camera by branch with its
- * picture, role, switch, till and zones. `vision.manage` only.
+ * picture, role, switch, till and zones. "Turn all on" switches on every camera that is off (a box
+ * with 24 cameras would be 24 clicks). `vision.manage` only.
  */
-import { Cctv, Plus } from "@lucide/vue";
+import { Cctv, Plus, Power } from "@lucide/vue";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 
@@ -18,7 +19,7 @@ import { toast } from "@/components/useToast";
 import { rs, useRouteState } from "@/lib/useRouteState";
 import { useCompanyId, useCompanyStore } from "@/stores/company";
 
-import { deleteAgent, newPairing, useAgents, useCameras, useRefresh, useRegisters } from "../api";
+import { deleteAgent, newPairing, updateCamera, useAgents, useCameras, useRefresh, useRegisters } from "../api";
 import BoxCard from "../components/BoxCard.vue";
 import CameraCard from "../components/CameraCard.vue";
 import PairDialog from "../components/PairDialog.vue";
@@ -76,6 +77,34 @@ const groups = computed(() => {
     .filter((group) => group.cameras.length);
 });
 
+/** Cameras that are off, for "Turn all on". */
+const off = computed(() => (cameras.data.value ?? []).filter((camera) => !camera.enabled));
+const enabling = ref(false);
+async function enableAll(): Promise<void> {
+  const list = off.value;
+  if (!list.length || enabling.value) return;
+  const answer = await confirm({ title: t("vision.cameras.enableAllTitle", { n: list.length }, list.length), message: t("vision.cameras.enableAllBody"), confirmLabel: t("vision.cameras.enableAll") });
+  if (!answer) return;
+  enabling.value = true;
+  let done = 0;
+  try {
+    // One after another: the box hears one new config, not 24 at once.
+    for (const camera of list) {
+      try {
+        await updateCamera(companyId.value, camera.id, { enabled: true }, false);
+        done++;
+      } catch {
+        // The rest still go; the count says how many did.
+      }
+    }
+    if (done) toast.success(t("vision.cameras.enableAllDone", { n: done }, done));
+    if (done < list.length) toast.error(t("vision.cameras.enableAllSome", { n: list.length - done }));
+  } finally {
+    enabling.value = false;
+    refresh();
+  }
+}
+
 function done(): void {
   document.getElementById("koz-cameras")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -102,7 +131,10 @@ function done(): void {
     </section>
 
     <section id="koz-cameras" :aria-label="t('vision.cameras.section')" class="flex scroll-mt-20 flex-col gap-3">
-      <h2 class="px-1 text-base font-semibold text-fg">{{ t("vision.cameras.section") }}</h2>
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+        <h2 class="text-base font-semibold text-fg">{{ t("vision.cameras.section") }}</h2>
+        <UiButton v-if="off.length > 1" variant="secondary" size="sm" :icon="Power" :loading="enabling" data-enable-all @click="enableAll">{{ t("vision.cameras.enableAll") }} · {{ off.length }}</UiButton>
+      </div>
       <div v-if="cameras.isPending.value" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"><SkeletonBlock v-for="n in 3" :key="n" height="330px" radius="12px" /></div>
       <ErrorState v-else-if="cameras.isError.value" class="ui-card" :error="cameras.error.value" :retry="() => cameras.refetch()" />
       <EmptyState v-else-if="!groups.length" class="ui-card py-10" :icon="Cctv" :title="t('vision.cameras.emptyTitle')" :description="t('vision.cameras.emptyBody')" tone="neutral" />

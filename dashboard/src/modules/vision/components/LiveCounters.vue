@@ -5,7 +5,7 @@
  * second between reports. Each number glides to its new value; a tile turns amber past the rule
  * and red when customers wait with nobody at the counter. A new visitor pops a small "+1".
  */
-import { DoorOpen, Hourglass, UserRound, UsersRound } from "@lucide/vue";
+import { DoorOpen, Hourglass, ScanEye, UserRound, UsersRound } from "@lucide/vue";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
@@ -29,8 +29,10 @@ const props = withDefaults(
     size?: "page" | "tv";
     /** Tiles shown elsewhere (the TV has its own "today"). */
     omit?: string[];
+    /** People on all the cameras right now; a fifth tile when given. */
+    inView?: number | null;
   }>(),
-  { loading: false, size: "page", omit: () => [] },
+  { loading: false, size: "page", omit: () => [], inView: undefined },
 );
 
 const { t } = useI18n();
@@ -70,7 +72,8 @@ onBeforeUnmount(() => clearTimeout(bumpTimer));
 const show = (value: number | null) => (value === null ? "—" : fmt.number(Math.round(value)));
 const conversion = computed(() => (visitors.value && receipts.value !== null && visitors.value >= receipts.value ? (receipts.value / visitors.value) * 100 : null));
 
-const tiles = computed(() => allTiles.value.filter((tile) => !props.omit.includes(tile.id)));
+const inViewTween = useTween(computed(() => props.inView ?? null), 300);
+const tiles = computed(() => allTiles.value.filter((tile) => !props.omit.includes(tile.id) && (tile.id !== "inView" || props.inView !== undefined)));
 const allTiles = computed(() => [
   {
     id: "visitors",
@@ -104,6 +107,14 @@ const allTiles = computed(() => [
     tone: unattended.value ? "danger" : "neutral",
   },
   {
+    id: "inView",
+    icon: ScanEye,
+    label: t("vision.counter.inView"),
+    value: show(props.inView === null || props.inView === undefined ? null : inViewTween.value.value),
+    sub: t("vision.counter.inViewHint"),
+    tone: "neutral",
+  },
+  {
     id: "wait",
     icon: Hourglass,
     label: t("vision.counter.wait"),
@@ -126,7 +137,7 @@ const allTiles = computed(() => [
       <span class="koz-counter-value shrink-0 font-semibold tabular-nums">{{ tile.value }}</span>
     </div>
   </div>
-  <div v-else class="koz-counters grid grid-cols-2 gap-2.5 lg:grid-cols-4" data-size="page" aria-live="off">
+  <div v-else :class="['koz-counters grid grid-cols-2 gap-2.5', tiles.length >= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4']" data-size="page" aria-live="off">
     <div
       v-for="tile in tiles"
       :key="tile.id"
