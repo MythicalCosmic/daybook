@@ -41,9 +41,9 @@ def test_nvr_stream_stops_for_good_after_a_wrong_login(monkeypatch):
 
 
 def test_nvr_stream_keeps_trying_when_the_nvr_is_only_unreachable(monkeypatch):
-    monkeypatch.setattr(sources, "RECONNECT_S", (0.01,))
     opens = []
     source = NvrSource("nvr:3", "Kassa 1", "rtsp://u:p@192.0.2.1/x", 3, login_check=lambda: True)
+    source.reconnect_s = (0.01,)  # an NVR channel's own pauses (NVR_RECONNECT_S)
     monkeypatch.setattr(source, "_open", lambda: opens.append(1) or ClosedCapture())
     source.start()
     time.sleep(0.4)

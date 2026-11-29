@@ -344,3 +344,19 @@ def test_a_watched_source_converts_a_little_above_the_streams_rate():
     assert agent.cams["sim:counter"].source.want_fps == pytest.approx(15.6)
     agent.hub.unsubscribe(sid)
     assert agent.cams["sim:counter"].source.want_fps == 8.0
+
+
+def test_a_channel_that_is_back_wakes_its_nvrs_other_channels():
+    from koz_agent.sources import NVR_RECONNECT_S
+
+    sub = live_url("127.0.0.1", 1, "admin", "pw", port=8554)
+    group = [NvrSource(f"nvr:{i}", f"K{i}", sub, i) for i in range(1, 4)]
+    for source in group:
+        source.siblings = group
+    assert max(group[0].reconnect_s) == max(NVR_RECONNECT_S) == 15
+    group[1].error = "cannot open the stream"  # waiting out its pause
+    group[0]._reopened()
+    assert group[1]._wake.is_set() and not group[2]._wake.is_set()  # healthy ones are left alone
+    started = time.monotonic()
+    assert group[1]._pause(5.0) is False and time.monotonic() - started < 0.5
+    assert not group[1]._wake.is_set()

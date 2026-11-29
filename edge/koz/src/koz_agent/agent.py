@@ -49,6 +49,7 @@ CLIP_GRACE_S = 2.0
 FRAME_MAX_BYTES = 400_000
 FRAME_MAX_WIDTH = 960
 SNAPSHOT_MAX_BYTES = 1_500_000
+START_STAGGER_S = 0.15
 PREDICT_MAX_S = 1.0  # predicted frames (§12.2 ``predict=1``) at most this long after analysis
 PREDICT_SHIFT_S = 0.6  # and boxes moved by at most this much of their velocity
 
@@ -978,7 +979,13 @@ class Agent:
     # --- running for real -----------------------------------------------------------------
 
     def start(self) -> None:
+        # Streams open one after another, 150 ms apart: 24 RTSP openings (each probes its
+        # stream) at once are a CPU spike for this PC and a burst for the NVR.
+        captures = 0
         for cam in self.cams.values():
+            if cam.source.kind in ("nvr", "rtsp", "file") and captures:
+                self._stop.wait(START_STAGGER_S)
+            captures += cam.source.kind in ("nvr", "rtsp", "file")
             cam.source.start()
         for index in range(self.workers):
             thread = threading.Thread(

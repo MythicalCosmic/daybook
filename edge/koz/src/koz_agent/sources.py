@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 
 KEY = re.compile(r"^[a-z0-9:_-]{1,64}$")
 RECONNECT_S = (1, 2, 5, 10, 30, 60)
+NVR_RECONNECT_S = (1, 2, 5, 10, 15)  # an NVR's channels: back within 15 s of the NVR
 AUTH_CHECK_AFTER = 3  # failed opens before asking the NVR whether the login is still right
 
 
@@ -113,7 +114,9 @@ class CaptureSource(Source):
         self.want_fps = want_fps
         self.paced = paced  # a file plays at its own speed instead of as fast as it decodes
         self.ever_opened = False  # the current address opened at least once
+        self.reconnect_s = RECONNECT_S
         self._stop = threading.Event()
+        self._wake = threading.Event()  # retry now (another channel of the NVR is back)
         self._thread: threading.Thread | None = None
 
     @property
@@ -133,9 +136,23 @@ class CaptureSource(Source):
 
     def stop(self) -> None:
         self._stop.set()
+        self._wake.set()
         if self._thread is not None:
             self._thread.join(timeout=5)
             self._thread = None
+
+    def wake(self) -> None:
+        """Cut the current reconnect pause short."""
+        self._wake.set()
+
+    def _pause(self, seconds: float) -> bool:
+        """Wait before reconnecting; True when stopping."""
+        self._wake.wait(seconds)
+        self._wake.clear()
+        return self._stop.is_set()
+
+    def _reopened(self) -> None:
+        """Called when the stream opens again after failed tries."""
 
     def _at_end(self, cap: cv2.VideoCapture) -> bool:
         """Called when a read fails; return True to keep the same capture."""
@@ -167,11 +184,13 @@ class CaptureSource(Source):
                     if self.fallback():
                         attempt = 0
                         continue
-                pause = RECONNECT_S[min(attempt - 1, len(RECONNECT_S) - 1)]
-                if self._stop.wait(pause):
+                pause = self.reconnect_s[min(attempt - 1, len(self.reconnect_s) - 1)]
+                if self._pause(pause):
                     break
                 continue
             log.info("%s: reading %s", self.key, self.display_target)
+            if attempt or self.error:
+                self._reopened()
             attempt = 0
             self.ever_opened = True
             fps = cap.get(cv2.CAP_PROP_FPS) or 0.0
@@ -200,7 +219,7 @@ class CaptureSource(Source):
                 self.error = None
                 self._publish(image, now)
             cap.release()
-            if not self._stop.is_set() and self._stop.wait(1.0):
+            if not self._stop.is_set() and self._pause(1.0):
                 break
 
 
@@ -234,6 +253,8 @@ class NvrSource(CaptureSource):
     ) -> None:
         super().__init__(key, name, url, **kwargs)
         self.channel = channel
+        self.reconnect_s = NVR_RECONNECT_S
+        self.siblings: list[NvrSource] = []  # the NVR's other channels
         self._login_check = login_check
         self._sub_url = url
         self._main_url = main_url
@@ -242,6 +263,12 @@ class NvrSource(CaptureSource):
 
     def login_ok(self) -> bool:
         return self._login_check() if self._login_check is not None else True
+
+    def _reopened(self) -> None:
+        # the NVR is back: its other channels need not sit out their pause
+        for other in self.siblings:
+            if other is not self and other.error:
+                other.wake()
 
     def fallback(self) -> bool:
         if self._main_url is None or self._fallback_spent or self.ever_opened:

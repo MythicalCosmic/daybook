@@ -388,6 +388,7 @@ def _build_sources(settings, clock, store, args, settings_path: Path):
             continue
         link = NvrLink(nvr, password, settings, settings_path)
         prefix = "nvr" if index == 0 else f"nvr{index + 1}"
+        first = len(sources)
         for ch in channels:
             key = f"{prefix}:{ch['id']}"
             url = live_url(
@@ -408,6 +409,9 @@ def _build_sources(settings, clock, store, args, settings_path: Path):
                 )
             )
             links[key] = link
+        channels_of_nvr = sources[first:]
+        for source in channels_of_nvr:
+            source.siblings = channels_of_nvr
     for source in settings.sources:
         if source.kind == "rtsp":
             url = store.get(source.secret_name)
