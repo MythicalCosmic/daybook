@@ -197,15 +197,22 @@ def test_the_nvr_client_follows_a_redirect_to_https_on_the_same_host_only():
         other.time()
 
 
-def test_a_dead_sub_stream_falls_back_to_the_main_stream_once():
+def test_a_dead_sub_stream_tries_the_main_stream_but_an_outage_never_switches():
     sub = live_url("127.0.0.1", 7, "admin", "pw", port=8554)
     main = live_url("127.0.0.1", 7, "admin", "pw", port=8554, stream=1)
     assert sub.endswith("/Streaming/Channels/702") and main.endswith("/Streaming/Channels/701")
     source = NvrSource("nvr:7", "Kassa", sub, 7, login_check=lambda: True, main_url=main)
     assert source.fallback() is True and source._target == main and source.on_main
-    assert source.fallback() is False  # only once
-    plain = NvrSource("nvr:8", "Zal", sub, 8)
-    assert plain.fallback() is False
+    assert source.fallback() is True and source._target == sub and not source.on_main
+    assert source.fallback() is False  # one round trip, then the sub-stream for good
+    worked = NvrSource("nvr:8", "Zal", sub, 8, main_url=main)
+    worked.ever_opened = True  # it streamed before: a drop is an outage
+    assert worked.fallback() is False and worked._target == sub
+    on_main = NvrSource("nvr:9", "Ombor", sub, 9, main_url=main)
+    assert on_main.fallback() is True
+    on_main.ever_opened = True  # the main stream works: it stays
+    assert on_main.fallback() is False and on_main._target == main
+    assert NvrSource("nvr:10", "Kirish", sub, 10).fallback() is False
 
 
 def test_sources_suggest_zones_for_a_wall(capsys):

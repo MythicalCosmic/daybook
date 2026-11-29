@@ -286,7 +286,8 @@ class Agent:
         )
         for key, cam in self.cams.items():  # pictures as often as a stream shows them
             if hasattr(cam.source, "want_fps"):
-                cam.source.want_fps = min(25.0, max(8.0, wanted.get(key, 0.0)))
+                # a little above the stream's rate: a 15/s camera then gives 12/s, not 7.5
+                cam.source.want_fps = min(25.0, max(8.0, wanted.get(key, 0.0) * 1.3))
         for cam in self.cams.values():
             cam.incidents.rules = self.rules
         if self.recorder is not None:

@@ -760,7 +760,7 @@ def cmd_selftest(args) -> int:
 def cmd_devserver(args) -> int:
     from .devserver import FakeDaybook
 
-    fake = FakeDaybook(auto_setup=args.auto_setup)
+    fake = FakeDaybook(auto_setup=args.auto_setup, enable_all=args.enable_all)
     code = fake.new_code()
     server = fake.serve(port=args.port)
     url = f"http://127.0.0.1:{server.server_address[1]}"
@@ -921,6 +921,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--auto-setup",
         action="store_true",
         help="enable scene cameras with their suggested zones as they arrive",
+    )
+    p.add_argument(
+        "--enable-all", action="store_true", help="enable every camera as it arrives (NVR too)"
     )
     p.add_argument("--duration", type=float, default=0, help=argparse.SUPPRESS)
     p.set_defaults(func=cmd_devserver)

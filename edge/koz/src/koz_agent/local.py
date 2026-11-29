@@ -203,9 +203,9 @@ class LiveHub:
         image = state.image
         h, w = image.shape[:2]
         if w > width:
-            image = cv2.resize(
-                image, (width, max(1, round(h * width / w))), interpolation=cv2.INTER_AREA
-            )
+            # INTER_AREA only when shrinking a lot; INTER_LINEAR is several times cheaper
+            how = cv2.INTER_AREA if width * 2 < w else cv2.INTER_LINEAR
+            image = cv2.resize(image, (width, max(1, round(h * width / w))), interpolation=how)
         image = outgoing(image, state.zones, state.people, privacy_blur=state.blur)
         ok, buf = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
         if not ok:

@@ -58,7 +58,16 @@ def _ffmpeg() -> str:
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 
-def prepare(out: Path, channels: int, seconds: float, hevc: set[int], scene_name: str) -> None:
+def prepare(
+    out: Path,
+    channels: int,
+    seconds: float,
+    hevc: set[int],
+    scene_name: str,
+    *,
+    threads: int = 2,
+    skip_existing: bool = False,
+) -> None:
     from koz_agent.scene import WORLD_SEED_STEP, WORLD_TIME_STEP_S, Scene, sim_cameras
 
     out.mkdir(parents=True, exist_ok=True)
@@ -74,6 +83,9 @@ def prepare(out: Path, channels: int, seconds: float, hevc: set[int], scene_name
                 scene_name, 1 + cam.world * WORLD_SEED_STEP, begin - cam.world * WORLD_TIME_STEP_S
             )
         scene = worlds[cam.world]
+        if skip_existing and all(_playable(out / f"ch{ch}-{n}.mp4") for n in (1, 2)):
+            print(f"channel {ch:2d} {cam.name:<10} kept", flush=True)
+            continue
         codec = (
             ["-c:v", "libx265", "-x265-params", "log-level=error"]
             if ch in hevc
@@ -84,7 +96,17 @@ def prepare(out: Path, channels: int, seconds: float, hevc: set[int], scene_name
                 "veryfast",
             ]
         )
-        common = ["-g", str(FPS), "-bf", "0", "-pix_fmt", "yuv420p", *codec]
+        common = [
+            "-g",
+            str(FPS),
+            "-bf",
+            "0",
+            "-pix_fmt",
+            "yuv420p",
+            "-threads",
+            str(threads),
+            *codec,
+        ]
         cmd = [
             ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
             "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "960x540", "-r", str(FPS), "-i", "-",
@@ -107,6 +129,17 @@ def prepare(out: Path, channels: int, seconds: float, hevc: set[int], scene_name
         json.dumps({"channels": channels, "names": names, "hevc": sorted(hevc)}, indent=1),
         encoding="utf-8",
     )
+
+
+def _playable(path: Path) -> bool:
+    if not path.exists() or path.stat().st_size < 1000:
+        return False
+    import cv2
+
+    cap = cv2.VideoCapture(str(path))
+    ok = cap.isOpened() and cap.get(cv2.CAP_PROP_FRAME_COUNT) > 0
+    cap.release()
+    return bool(ok)
 
 
 # --- serve: ISAPI with digest auth -----------------------------------------------------------
@@ -424,6 +457,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--seconds", type=float, default=60.0)
     p.add_argument("--hevc", default="", help="channels encoded as H.265, e.g. 3,7")
     p.add_argument("--scene", default="demo")
+    p.add_argument("--threads", type=int, default=2, help="ffmpeg threads (the laptop runs hot)")
+    p.add_argument("--skip-existing", action="store_true", help="keep channels already made")
     s = sub.add_parser("serve", help="ISAPI and RTSP on 127.0.0.1")
     s.add_argument("--videos", required=True)
     s.add_argument("--mediamtx", required=True, help="the mediamtx binary")
@@ -439,7 +474,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.cmd == "prepare":
         hevc = {int(x) for x in args.hevc.split(",") if x.strip()}
-        prepare(Path(args.out), args.channels, args.seconds, hevc, args.scene)
+        prepare(
+            Path(args.out),
+            args.channels,
+            args.seconds,
+            hevc,
+            args.scene,
+            threads=args.threads,
+            skip_existing=args.skip_existing,
+        )
         return 0
     return serve(args)
 

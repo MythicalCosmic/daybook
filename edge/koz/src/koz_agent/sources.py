@@ -112,6 +112,7 @@ class CaptureSource(Source):
         self._target = target
         self.want_fps = want_fps
         self.paced = paced  # a file plays at its own speed instead of as fast as it decodes
+        self.ever_opened = False  # the current address opened at least once
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -172,6 +173,7 @@ class CaptureSource(Source):
                 continue
             log.info("%s: reading %s", self.key, self.display_target)
             attempt = 0
+            self.ever_opened = True
             fps = cap.get(cv2.CAP_PROP_FPS) or 0.0
             frame_s = 1.0 / fps if self.paced and 1.0 <= fps <= 120.0 else 0.0
             last_retrieve = 0.0
@@ -210,9 +212,12 @@ class NvrSource(CaptureSource):
     """One NVR channel's sub-stream (``…/Streaming/Channels/<ch>02``).
 
     Hikvision counts failed RTSP logins too, so after a few failed opens the login is checked
-    once over ISAPI (``login_check``); a wrong login stops the stream for good. When the login is
-    fine but the sub-stream will not open (switched off on that camera), the channel moves to its
-    main stream (``main_url``, ``…01``) for good, logged once."""
+    once over ISAPI (``login_check``); a wrong login stops the stream for good.
+
+    When the login is fine but a sub-stream has never opened (switched off on that camera), the
+    channel tries its main stream (``main_url``, ``…01``), logged once. If that never opens
+    either (the NVR's RTSP is down as a whole, say at start), it goes back to the sub-stream for
+    good. A stream that worked once and drops is an outage, never a reason to switch."""
 
     kind = "nvr"
 
@@ -230,18 +235,27 @@ class NvrSource(CaptureSource):
         super().__init__(key, name, url, **kwargs)
         self.channel = channel
         self._login_check = login_check
+        self._sub_url = url
         self._main_url = main_url
+        self._fallback_spent = False
         self.on_main = False
 
     def login_ok(self) -> bool:
         return self._login_check() if self._login_check is not None else True
 
     def fallback(self) -> bool:
-        if self._main_url is None or self.on_main:
+        if self._main_url is None or self._fallback_spent or self.ever_opened:
             return False
-        self._target = self._main_url
-        self.on_main = True
-        log.warning("%s: the sub-stream does not open; reading the main stream instead", self.key)
+        if not self.on_main:
+            self._target, self.on_main = self._main_url, True
+            log.warning("%s: the sub-stream does not open; trying the main stream", self.key)
+        else:
+            self._target, self.on_main = self._sub_url, False
+            self._fallback_spent = True
+            log.warning(
+                "%s: the main stream does not open either; back to the sub-stream", self.key
+            )
+        self.ever_opened = False
         return True
 
 
