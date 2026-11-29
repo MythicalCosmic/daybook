@@ -310,9 +310,9 @@ class FakeDaybook:
         return 404, {"detail": "not found", "code": "not_found"}
 
     def _auto(self, camera: dict) -> None:
-        from .scene import suggest_zones
+        from .scene import MAX_SIM_CAMERAS, suggest_zones
 
-        suggestion = suggest_zones().get(camera["key"])
+        suggestion = suggest_zones(MAX_SIM_CAMERAS).get(camera["key"])
         if suggestion:
             camera.update(role=suggestion["role"], zones=suggestion["zones"], enabled=True)
 

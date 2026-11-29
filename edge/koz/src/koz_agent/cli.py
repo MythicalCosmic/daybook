@@ -321,7 +321,10 @@ def _build_sources(settings, clock, store, args, settings_path: Path):
 
     if args.scene:
         start = int(clock.time()) - max(0.0, args.at)
-        return make_sim_sources(args.scene, args.seed, clock, threaded=True, start=start), {}
+        sims = make_sim_sources(
+            args.scene, args.seed, clock, threaded=True, start=start, count=args.sim_cameras
+        )
+        return sims, {}
     sources, links = [], {}
     for index, nvr in enumerate(settings.nvrs):
         if nvr.auth_failed_at:
@@ -421,12 +424,18 @@ def cmd_run(args) -> int:
     outbox = Outbox(paths["outbox"]) if client else None
     ffmpeg = ffmpeg_exe()
     encoder = pick_encoder(ffmpeg)
-    recorder = Recorder(
-        paths["recordings"], clock, ffmpeg=ffmpeg, encoder=encoder, fps=settings.record_fps
+    # A camera wall of the generated scene has nothing worth recording.
+    record = not args.no_record and not (args.scene and args.sim_cameras > 2)
+    recorder = (
+        Recorder(
+            paths["recordings"], clock, ffmpeg=ffmpeg, encoder=encoder, fps=settings.record_fps
+        )
+        if record
+        else None
     )
     defaults = {
         key: CameraConfig(name=s["name"], role=s["role"], enabled=True, zones=s["zones"])
-        for key, s in suggest_zones().items()
+        for key, s in suggest_zones(args.sim_cameras if args.scene else 2).items()
     }
 
     nvr_clip = nvr_snapshot = None
@@ -441,7 +450,9 @@ def cmd_run(args) -> int:
         outbox=outbox,
         recorder=recorder,
         defaults=defaults,
-        max_inferences_per_s=settings.max_inferences_per_s,
+        max_inferences_per_s=args.budget or settings.max_inferences_per_s,
+        max_live_fps=args.max_fps or settings.max_live_fps,
+        workers=args.workers or 1,
         lang=args.lang or settings.language,
         config_cache=paths["config"],
         nvr_clip=nvr_clip,
@@ -449,7 +460,9 @@ def cmd_run(args) -> int:
         detector_name=detector_name,
         encoder=encoder,
     )
-    status = StatusServer(agent, port=args.port or settings.status_port)
+    if client is not None and agent.agent_info is None:
+        agent.agent_info = settings.agent  # until the first config/ (the box's id for §12.1)
+    status = StatusServer(agent, host=args.host, port=args.port or settings.status_port)
     try:
         port = status.start()
     except OSError as exc:
@@ -463,7 +476,7 @@ def cmd_run(args) -> int:
         f"encoder {encoder or 'none'}"
     )
     _print(f"Daybook: {server}")
-    _print(f"Status page: http://127.0.0.1:{port}   (Ctrl+C to stop)")
+    _print(f"Status page: http://{args.host}:{port}   (Ctrl+C to stop)")
     stop = threading.Event()
     try:
         while not stop.wait(1.0):
@@ -698,10 +711,40 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SECONDS",
         help="start the scene this many seconds into its loop (e.g. 150: the rush)",
     )
+    p.add_argument(
+        "--sim-cameras",
+        type=int,
+        default=2,
+        metavar="N",
+        help="with --scene: N cameras (pairs of further pharmacies), e.g. 24 for a camera wall",
+    )
     p.add_argument("--detector", choices=("yolox", "sim"))
+    p.add_argument(
+        "--host", default="127.0.0.1", help="status page address (default 127.0.0.1, loopback)"
+    )
     p.add_argument("--port", type=int, help="status page port (default 8737)")
+    p.add_argument(
+        "--budget",
+        type=float,
+        metavar="N",
+        help="inferences a second for all cameras together (default 6 on the CPU)",
+    )
+    p.add_argument(
+        "--workers", type=int, metavar="N", help="analysis threads (default 1 on the CPU)"
+    )
+    p.add_argument(
+        "--max-fps",
+        type=float,
+        metavar="N",
+        help="per camera while a dashboard on this PC watches it (default 4 on the CPU)",
+    )
     p.add_argument("--lang", choices=("uz", "ru", "en"))
     p.add_argument("--offline", action="store_true", help="do not talk to Daybook")
+    p.add_argument(
+        "--no-record",
+        action="store_true",
+        help="no rolling recording of counter cameras (clips then come from the NVR)",
+    )
     p.add_argument("--duration", type=float, default=0, help=argparse.SUPPRESS)
     p.add_argument("-v", "--verbose", action="store_true")
     p.set_defaults(func=cmd_run)

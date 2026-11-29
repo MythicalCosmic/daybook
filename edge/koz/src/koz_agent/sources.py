@@ -272,10 +272,13 @@ class SimSource(Source):
         threaded: bool = True,
         render_fps: float = 10.0,
         name: str | None = None,
+        view: str | None = None,
     ) -> None:
-        from .scene import CAMERAS
+        from .scene import sim_camera
 
-        super().__init__(key, name or CAMERAS[key][1], clock)
+        known = sim_camera(key)
+        super().__init__(key, name or (known.name if known else key), clock)
+        self.view = view or (known.view if known else "counter")
         self.scene = scene
         self.threaded = threaded
         self.render_fps = render_fps
@@ -284,7 +287,7 @@ class SimSource(Source):
 
     def _render(self) -> None:
         t = self.clock.time()
-        image, truth = self.scene.frame(self.key, t)
+        image, truth = self.scene.frame_view(self.view, self.name, t)
         self._publish(image, t)
         self._frame.truth = truth  # type: ignore[union-attr]
 
@@ -328,13 +331,35 @@ def make_sim_sources(
     *,
     threaded: bool = True,
     start: float | None = None,
+    count: int = 2,
 ) -> list[SimSource]:
-    """Both cameras of the generated scene, looking at one shared world that starts at
-    ``start`` (default: now)."""
-    from .scene import CAMERAS, Scene
+    """The cameras of the generated scene: by default both cameras of one pharmacy, looking at
+    one shared world that starts at ``start`` (default: now). ``count`` > 2 adds further
+    pharmacies (a camera wall), each its own world: another seed, further into the loop."""
+    from .scene import WORLD_SEED_STEP, WORLD_TIME_STEP_S, Scene, sim_cameras
 
-    scene = Scene(scene_name, seed, float(start if start is not None else int(clock.time())))
-    return [SimSource(key, scene, clock=clock, threaded=threaded) for key in CAMERAS]
+    begin = float(start if start is not None else int(clock.time()))
+    worlds: dict[int, Scene] = {}
+    sources = []
+    for cam in sim_cameras(count):
+        if cam.world not in worlds:
+            worlds[cam.world] = Scene(
+                scene_name,
+                seed + cam.world * WORLD_SEED_STEP,
+                begin - cam.world * WORLD_TIME_STEP_S,
+            )
+        sources.append(
+            SimSource(
+                cam.key,
+                worlds[cam.world],
+                clock=clock,
+                threaded=threaded,
+                render_fps=10.0,
+                name=cam.name,
+                view=cam.view,
+            )
+        )
+    return sources
 
 
 SourceFactory = Callable[[], list[Source]]

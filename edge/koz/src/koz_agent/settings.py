@@ -45,6 +45,7 @@ class Settings:
     detector: str = "yolox"
     language: str = "uz"
     max_inferences_per_s: float = 6.0
+    max_live_fps: float = 4.0  # per camera while a same-PC stream watches it (§12.2)
     status_port: int = 8737
     record_fps: float = 6.0
     allow_webcam: bool = False

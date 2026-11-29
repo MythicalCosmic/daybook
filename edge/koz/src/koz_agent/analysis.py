@@ -35,8 +35,11 @@ class Person:
     score: float = 1.0
     vx: float = 0.0  # normalized units per second
     vy: float = 0.0
+    age_s: float = 0.0  # since the track began on this camera
 
-    def to_meta(self) -> dict:
+    def to_meta(self, *, local: bool = False) -> dict:
+        """The person in a live frame's meta: §5.6, plus ``age_s`` and ``score`` for the
+        same-PC stream (§12.2)."""
         x1, y1, x2, y2 = self.box
         item: dict = {
             "track": self.track,
@@ -46,6 +49,9 @@ class Person:
         }
         if self.in_queue and self.wait_s is not None:
             item["wait_s"] = int(self.wait_s)
+        if local:
+            item["age_s"] = int(self.age_s)
+            item["score"] = round(float(self.score), 2)
         return item
 
 
@@ -161,6 +167,7 @@ class CameraAnalyzer:
                     score=tr.score,
                     vx=tr.vx / w,
                     vy=tr.vy / h,
+                    age_s=max(0.0, t - tr.first_seen),
                 )
             )
         return result
