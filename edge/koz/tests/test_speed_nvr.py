@@ -261,3 +261,86 @@ def test_the_fake_nvr_speaks_isapi_with_digest_auth_and_locks_after_five_wrong_l
     config = fake.mediamtx_config(tmp_path, 8554, "admin", "fake-pass-1", {5})
     assert "Streaming/Channels/501" in config and "rtspAuthMethods: [digest]" in config
     assert "127.0.0.1:8554" in config
+
+
+def test_nvr_set_with_typed_channels_when_the_nvr_cannot_list_them(tmp_path, monkeypatch, capsys):
+    fake = _fake_nvr()
+    isapi = fake.FakeIsapi(24, {}, "admin", "fake-pass-2", listing=False, dead=set())
+    isapi.rtsp_port = 8564
+    server = fake.serve_isapi(isapi, tmp_path, 0)
+    port = str(server.server_address[1])
+    monkeypatch.setattr(cli.getpass, "getpass", lambda _prompt="": "fake-pass-2")
+    try:
+        assert cli.main(["nvr", "set", "127.0.0.1", "--port", port, "--user", "admin"]) == 0
+        out = capsys.readouterr().out
+        assert "Could not check the login now" in out  # no list, no --channels: saved anyway
+        assert (
+            cli.main(
+                ["nvr", "set", "127.0.0.1", "--port", port, "--user", "admin", "--channels", "1-4"]
+            )
+            == 0
+        )
+        out = capsys.readouterr().out
+        assert "Login OK" in out and "4 channels as typed" in out
+        from koz_agent.settings import Settings
+
+        nvr = Settings.load(cli._paths()["settings"]).nvr("127.0.0.1")
+        assert nvr.manual_channels and [c["id"] for c in nvr.channels] == [1, 2, 3, 4]
+        assert nvr.channels[0]["name"] == "Kamera 1" and nvr.rtsp_port == 554  # list failed
+        monkeypatch.setattr(cli.getpass, "getpass", lambda _prompt="": "wrong")
+        assert (
+            cli.main(
+                ["nvr", "set", "127.0.0.1", "--port", port, "--user", "admin", "--channels", "1-4"]
+            )
+            == 2
+        )
+        assert "Wrong NVR login" in capsys.readouterr().out
+        assert isapi.failed == 1  # tried once, never again
+    finally:
+        server.shutdown()
+
+
+def test_hello_names_the_paired_box_and_its_daybook():
+    agent, _clock = _sim_agent()
+
+    class Client:
+        base_url = "http://127.0.0.1:28000"
+
+    agent.client = Client()
+    agent.agent_info = {"id": 4, "name": "Asosiy qutisi", "branch": {"id": 1, "name": "Asosiy"}}
+    hello = agent.hello()
+    assert hello["agent"] == {
+        "id": 4,
+        "name": "Asosiy qutisi",
+        "branch": {"id": 1, "name": "Asosiy"},
+    }
+    assert hello["server"] == "http://127.0.0.1:28000"
+
+
+def _sim_agent():
+    clock = FakeClock(T0 + 30)
+    defaults = {
+        key: CameraConfig(name=s["name"], role=s["role"], enabled=True, zones=s["zones"])
+        for key, s in suggest_zones().items()
+    }
+    agent = Agent(
+        clock=clock,
+        sources=make_sim_sources("demo", 1, clock, threaded=False, start=T0),
+        detector_for=lambda _s: SimDetector(),
+        defaults=defaults,
+        max_live_fps=12,
+    )
+    return agent, clock
+
+
+def test_a_watched_source_converts_a_little_above_the_streams_rate():
+    agent, _clock = _sim_agent()
+
+    class Capture:
+        want_fps = 8.0
+
+    agent.cams["sim:counter"].source = Capture()
+    sid = agent.hub.subscribe(["sim:counter"], 12)
+    assert agent.cams["sim:counter"].source.want_fps == pytest.approx(15.6)
+    agent.hub.unsubscribe(sid)
+    assert agent.cams["sim:counter"].source.want_fps == 8.0
