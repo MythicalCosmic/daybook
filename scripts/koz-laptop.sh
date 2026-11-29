@@ -127,7 +127,7 @@ backend_up() {
 		say "first run: building the demo pharmacies (a few minutes)…"
 		manage seed_demo --reset >>"$STATE/backend.log" 2>&1 || die "seed_demo failed: $STATE/backend.log"
 	fi
-	start_bg backend env -C "$ROOT/backend" DJANGO_SETTINGS_MODULE=config.settings.dev \
+	start_bg backend env -C "$ROOT/backend" DJANGO_SETTINGS_MODULE=config.settings.laptop \
 		GUNICORN_BIND=127.0.0.1:28000 GUNICORN_WORKERS=3 GUNICORN_THREADS=6 DB_CONN_MAX_AGE=0 \
 		uv run --frozen gunicorn -c config/gunicorn.conf.py config.wsgi
 	wait_url "$BACKEND/health/" 60 || die "Daybook didn't start: $STATE/backend.log"
