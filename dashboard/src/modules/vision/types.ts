@@ -105,6 +105,84 @@ export interface Frame {
   image_b64: string;
 }
 
+// ─── Box-direct (§12) ───────────────────────────────────────────────────────
+
+/** A camera as the box on this PC lists it (`/local/hello`). */
+export interface BoxCamera {
+  key: string;
+  name: string;
+  online: boolean;
+  enabled: boolean;
+  w: number | null;
+  h: number | null;
+  /** Analysed frames a second. */
+  fps: number | null;
+}
+
+/** `GET http://127.0.0.1:8737/local/hello` (§12.1). */
+export interface BoxHello {
+  version: string;
+  /** Null until the box is paired. */
+  agent: { id: number; name: string; branch?: Ref | null } | null;
+  server: string | null;
+  detector?: string | null;
+  device?: string | null;
+  max_fps?: number | null;
+  cameras: BoxCamera[];
+}
+
+/** A person in a box-direct frame: §5.6 plus how long their track has lasted. */
+export interface DirectPerson extends FramePerson {
+  /** Whole seconds since the person's track began on this camera. */
+  age_s?: number | null;
+  score?: number | null;
+}
+
+/** A frame's meta in the box's stream (§12.2). */
+export interface DirectMeta {
+  key: string;
+  seq: number;
+  at: string;
+  w: number;
+  h: number;
+  /** False: the camera isn't analysed (or not yet); `people` is empty. */
+  analysed: boolean;
+  fps?: number | null;
+  queue?: number | null;
+  staff?: number | null;
+  entered_today?: number | null;
+  exited_today?: number | null;
+  people: DirectPerson[];
+}
+
+/** `GET /local/heatmap?key=` (§12.3): today's foot points on a grid, row by row from the top left. */
+export interface HeatGrid {
+  key: string;
+  since: string;
+  gw: number;
+  gh: number;
+  max: number;
+  cells: number[];
+}
+
+/** A picture the live view shows: relayed through Daybook (§6.3) or straight from the box (§12). */
+export interface ShownFrame {
+  at: string;
+  w: number;
+  h: number;
+  people: DirectPerson[];
+  /** A `data:` or `blob:` URL of the JPEG. */
+  src: string;
+  /** Only from the box. */
+  direct?: {
+    seq: number;
+    analysed: boolean;
+    fps: number | null;
+    entered: number | null;
+    exited: number | null;
+  };
+}
+
 // ─── Alerts (§6.5) ──────────────────────────────────────────────────────────
 
 export type AlertKind = "queue" | "unattended" | "agent_offline";
