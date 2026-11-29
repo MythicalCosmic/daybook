@@ -59,4 +59,35 @@ describe("development sign-in", () => {
     expect(login?.body).toEqual({ telegram_id: 2001 });
     wrapper.unmount();
   });
+
+  it("signs in at once with ?tg= (Ko‘z on one laptop opens the live wall that way)", async () => {
+    const calls: Array<{ url: string; body: unknown }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
+        if (url.endsWith("/auth/dev-login/")) return json({ access: "dev-access" });
+        return json(me());
+      }),
+    );
+    const app = await testApp("/dev/login?tg=1002&next=/c/1/vision/live");
+    mergeModuleMessages("auth", { en });
+    const { wrapper } = mountWithProviders(DevLoginPage, { plugins: app.plugins });
+    await flushPromises();
+
+    const login = calls.find((call) => call.url.endsWith("/auth/dev-login/"));
+    expect(login?.body).toEqual({ telegram_id: 1002 });
+    wrapper.unmount();
+  });
+
+  it("ignores a ?tg= that isn't a Telegram id", async () => {
+    const fetcher = vi.fn(async () => json(me()));
+    vi.stubGlobal("fetch", fetcher);
+    const app = await testApp("/dev/login?tg=1002;drop");
+    const { wrapper } = mountWithProviders(DevLoginPage, { plugins: app.plugins });
+    await flushPromises();
+
+    expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/auth/dev-login/"))).toBe(false);
+    wrapper.unmount();
+  });
 });

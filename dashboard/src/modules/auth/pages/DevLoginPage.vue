@@ -38,6 +38,10 @@ function pick(id: number): void {
   form.values.telegramId = String(id);
   void form.submit();
 }
+
+// `?tg=1001` signs in at once (scripts/koz-laptop.sh opens the live wall this way).
+const preset = typeof route.query.tg === "string" && /^\d{3,15}$/.test(route.query.tg) ? Number(route.query.tg) : null;
+if (preset !== null) pick(preset);
 </script>
 
 <template>
