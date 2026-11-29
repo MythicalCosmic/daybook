@@ -8,6 +8,12 @@
  * each other (lib/labels.ts: the longest wait first and in its place, the others moved the least,
  * with a leader, shortened or left out when the queue is too tight). The box draws nothing on the
  * JPEG: everything on top is drawn here.
+ *
+ * When the Ko‘z box runs on this PC (docs/KOZ.md §12) the pictures come straight from it, 8–15 a
+ * second, each with the boxes found on that very picture: then nothing glides or cross-fades, the
+ * boxes simply sit on the people. Optional layers: trails (where each person's feet were over the
+ * last seconds) and the day's heat (from the box only). On a camera with no pharmacist zone nobody
+ * can be told apart, so a person reads `#17 · 1:02` (how long they have been in view).
  */
 import { CameraOff, Cctv, Lock, RefreshCw } from "@lucide/vue";
 import { useResizeObserver } from "@vueuse/core";
@@ -17,11 +23,14 @@ import { useI18n } from "vue-i18n";
 import { useSecondClock } from "../lib/clock";
 import { useFrameWaits } from "../lib/frameWaits";
 import { insideArrow, labelAnchor } from "../lib/geometry";
+import { drawHeat } from "../lib/heat";
 import { layoutPills, memoryOf, overlaps, type PillInput, type PillMemory, type Rect } from "../lib/labels";
-import { ROLE_COLOR, WAIT_COLOR, ZONE_COLOR } from "../lib/look";
+import { NEUTRAL_COLOR, ROLE_COLOR, WAIT_COLOR, ZONE_COLOR } from "../lib/look";
 import { formatClock, glideDuration, interpolate, steadyStarts, waitedBy, waitLevel, type DrawnPerson, type WaitStarts } from "../lib/tracks";
-import { useFramePoll } from "../lib/useFramePoll";
-import type { FramePerson, Zone } from "../types";
+import { addToTrails, trailParts, type Trails } from "../lib/trails";
+import { useBoxDirect, type Tier } from "../lib/useBoxDirect";
+import { useLiveFrames } from "../lib/useLiveFrames";
+import type { DirectPerson, FramePerson, HeatGrid, Zone } from "../types";
 
 const props = withDefaults(
   defineProps<{
@@ -44,6 +53,12 @@ const props = withDefaults(
     label?: string;
     /** Rounded corners of the picture. */
     rounded?: string;
+    /** From the box on this PC: the wall's stream (8 a second) or the focus one (up to 15, wider). */
+    tier?: Tier;
+    /** Draw where each person's feet were over the last few seconds. */
+    trails?: boolean;
+    /** Draw the day's heat under the boxes (only from the box on this PC). */
+    heat?: boolean;
   }>(),
   {
     zones: () => [],
@@ -57,6 +72,9 @@ const props = withDefaults(
     compact: false,
     label: undefined,
     rounded: "14px",
+    tier: "wall",
+    trails: false,
+    heat: false,
   },
 );
 
@@ -66,9 +84,9 @@ const { t } = useI18n();
 const uid = useId();
 const clock = useSecondClock();
 
-const poll = useFramePoll(
+const poll = useLiveFrames(
   () => props.cameraId,
-  { interval: () => props.interval, enabled: () => props.active && props.online && props.canVideo },
+  { interval: () => props.interval, enabled: () => props.active && props.online && props.canVideo, tier: () => props.tier },
 );
 watch(poll.status, (status) => emit("status", status), { immediate: true });
 
@@ -106,10 +124,12 @@ watch(
       front.value = back.value = null;
       drawn.value = [];
       starts.value = new Map();
+      trails.value = new Map();
+      ages.clear();
       from = to = [];
       return;
     }
-    const url = `data:image/jpeg;base64,${next.image_b64}`;
+    const url = next.src;
     // Decode first, so the swap never shows a blank or half-drawn picture.
     try {
       const image = new Image();
@@ -126,14 +146,22 @@ watch(
       poll.receivedAt.value,
     );
     startsAt.value = poll.receivedAt.value;
+    noteAges(next.people, poll.receivedAt.value);
+    if (props.trails) trails.value = addToTrails(trails.value, next.people, performance.now());
     cancelAnimationFrame(frame);
     from = drawn.value.filter((person) => person.state !== "left");
     to = next.people;
-    back.value = front.value;
+    // From the box the boxes belong to this very picture: no glide and no cross-fade.
+    const exact = poll.direct.value;
+    back.value = exact ? null : front.value;
     front.value = url;
+    if (import.meta.env.DEV && typeof window !== "undefined") {
+      const shown = window as unknown as { __kozShown?: number };
+      shown.__kozShown = (shown.__kozShown ?? 0) + 1;
+    }
     duration = glideDuration(poll.interval.value);
     const reduced = typeof document !== "undefined" && document.documentElement.dataset.motion === "reduced";
-    if (reduced || typeof requestAnimationFrame !== "function" || !back.value) {
+    if (exact || reduced || typeof requestAnimationFrame !== "function" || !back.value) {
       progress.value = 1;
       back.value = null;
       drawn.value = interpolate(from, to, 1);
@@ -144,6 +172,54 @@ watch(
   },
 );
 onBeforeUnmount(() => cancelAnimationFrame(frame));
+
+/**
+ * When each person came into view, by track (`Date.now()` time): from the box's `age_s`, else
+ * when this page first saw them. Kept steady like the waits; forgotten 5 s after they leave.
+ */
+const ages = new Map<number, { start: number; seen: number }>();
+function noteAges(people: readonly DirectPerson[], at: number): void {
+  for (const person of people) {
+    const estimate = typeof person.age_s === "number" ? at - person.age_s * 1000 : null;
+    const before = ages.get(person.track);
+    let start = estimate ?? before?.start ?? at;
+    if (before && estimate !== null && Math.abs(before.start - estimate) <= 1500) start = Math.min(before.start, estimate);
+    ages.set(person.track, { start, seen: at });
+  }
+  for (const [track, entry] of ages) if (at - entry.seen > 5000) ages.delete(track);
+}
+
+/** Where each person's feet were (normalized), for the trails layer. */
+const trails = shallowRef<Trails>(new Map());
+watch(
+  () => props.trails,
+  (on) => {
+    if (!on) trails.value = new Map();
+  },
+);
+
+// ─── The day's heat, from the box on this PC (docs/KOZ.md §12.3) ───────────
+
+const hub = useBoxDirect();
+const heatGrid = shallowRef<HeatGrid | null>(null);
+const heatCanvas = ref<HTMLCanvasElement | null>(null);
+let heatTimer: ReturnType<typeof setInterval> | undefined;
+watch(
+  [() => props.heat && props.active, poll.key, poll.direct],
+  ([on, key, direct]) => {
+    clearInterval(heatTimer);
+    heatGrid.value = null;
+    if (!on || !key || !direct || !hub) return;
+    const load = async () => {
+      const grid = await hub.heat(key);
+      if (props.heat && poll.key.value === key) heatGrid.value = grid;
+    };
+    void load();
+    heatTimer = setInterval(load, 10_000);
+  },
+  { immediate: true },
+);
+onBeforeUnmount(() => clearInterval(heatTimer));
 
 // The page's numbers read this camera's longest wait from these frames while they arrive
 // (lib/frameWaits.ts): the same second as its pill.
@@ -168,11 +244,15 @@ if (frameWaits) {
   onBeforeUnmount(() => frameWaits.delete(props.cameraId));
 }
 
+/** Without a pharmacist zone nobody can be told apart: people read as a number and a time. */
+const neutral = computed(() => !props.zones.some((zone) => zone.kind === "staff"));
+
 const people = computed(() =>
   drawn.value.map((person) => {
     const [x, y, w, h] = person.box;
     const wait = person.role === "customer" ? waitedBy(starts.value.get(person.track)?.start, clock.value) : null;
     const level = waitLevel(wait, props.queueWaitS);
+    const plain = neutral.value && person.role !== "staff" && wait === null;
     return {
       key: person.track,
       x,
@@ -180,13 +260,39 @@ const people = computed(() =>
       w,
       h,
       wait,
+      plain,
+      age: plain ? waitedBy(ages.get(person.track)?.start, clock.value) : null,
       opacity: person.opacity,
-      color: ROLE_COLOR[person.role],
+      color: plain ? NEUTRAL_COLOR : ROLE_COLOR[person.role],
       waitColor: wait !== null ? WAIT_COLOR[level] : null,
       staff: person.role === "staff",
     };
   }),
 );
+
+/** The trails as SVG lines, fading with age, in the colour of the person's box. */
+const trailLines = computed(() => {
+  if (!props.trails || !front.value) return [];
+  const now = performance.now();
+  const colorOf = new Map<number, string>();
+  for (const person of people.value) colorOf.set(person.key, person.color);
+  const base = props.compact ? 2 : 3;
+  const out: Array<{ key: string; points: string; color: string; opacity: number; width: number }> = [];
+  for (const [track, points] of trails.value) {
+    const color = colorOf.get(track);
+    if (!color) continue;
+    trailParts(points, now).forEach((part, index) =>
+      out.push({
+        key: `${track}-${index}`,
+        points: part.points.map(([x, y]) => `${x * VW},${y * VH.value}`).join(" "),
+        color,
+        opacity: part.opacity,
+        width: base * part.width,
+      }),
+    );
+  }
+  return out;
+});
 
 const shapes = computed(() =>
   props.zones.map((zone) => {
@@ -232,6 +338,17 @@ useResizeObserver(root, (entries) => {
   const box = entries[0]?.contentRect;
   if (box && box.width > 0 && box.height > 0) size.value = { w: box.width, h: box.height };
   measureReserved();
+});
+watch([heatGrid, size, heatCanvas], () => {
+  const el = heatCanvas.value;
+  const grid = heatGrid.value;
+  if (!el || !grid) return;
+  const w = Math.max(1, Math.round(size.value.w));
+  const h = Math.max(1, Math.round(size.value.h));
+  if (el.width !== w) el.width = w;
+  if (el.height !== h) el.height = h;
+  const ctx = el.getContext("2d");
+  if (ctx) drawHeat(ctx, grid, w, h);
 });
 // The chips' words change with the numbers (a queue of 3, then 12): measure again now and then.
 let reserveTimer: ReturnType<typeof setInterval> | undefined;
@@ -283,22 +400,35 @@ function textWidth(text: string): number {
  * right edge so they stay inside the picture, and left out where a chip of the slot sits. Pills
  * keep clear of them.
  */
+/** Today's entrance counts, from the box (its line zones show them). */
+const lineCounts = computed(() => {
+  const direct = poll.frame.value?.direct;
+  return direct && direct.entered !== null && direct.exited !== null ? t("vision.line.counts", { in: direct.entered, out: direct.exited }) : null;
+});
+
 const tags = computed(() => {
   if (!props.zonesVisible || props.compact) return [];
   return shapes.value
     .filter((shape) => shape.zone.kind !== "mask")
     .map((shape) => {
-      const w = textWidth(t(`vision.zone.${shape.zone.kind}`)) + 22;
+      const text = shape.zone.kind === "line" && lineCounts.value ? `${t("vision.zone.line")} · ${lineCounts.value}` : t(`vision.zone.${shape.zone.kind}`);
+      const w = textWidth(text) + 22;
       const ax = shape.tag[0] * size.value.w;
       const ay = shape.tag[1] * size.value.h;
       let rect: Rect = shape.zone.kind === "line" ? { x: ax - w / 2, y: ay + 10, w, h: 20 } : { x: ax + 6, y: ay + 6, w, h: 20 };
       if (rect.x + rect.w > size.value.w - 6) rect = { ...rect, x: size.value.w - 6 - rect.w };
       if (rect.x < 6) rect = { ...rect, x: 6 };
-      return { key: shape.zone.id, kind: shape.zone.kind, color: shape.color, rect };
+      return { key: shape.zone.id, kind: shape.zone.kind, color: shape.color, rect, text };
     })
     .filter((tag) => !reserved.value.some((chip) => overlaps(tag.rect, chip)));
 });
 const tagRects = computed<Rect[]>(() => tags.value.map((tag) => tag.rect));
+
+/** `#17`: a short number for a person nobody can tell apart (the track, shortened). */
+function personTag(track: number, age: number | null): string {
+  const n = `#${Math.abs(track) % 1000}`;
+  return age === null ? n : `${n} · ${formatClock(age)}`;
+}
 
 interface PillLook {
   full: string;
@@ -318,8 +448,14 @@ const pills = computed(() => {
   for (const person of people.value) {
     // A person fading out no longer claims room.
     if (person.opacity < 0.35) continue;
-    const full = person.staff ? t("vision.person.staff") : person.wait !== null ? `${t("vision.person.customer")} · ${formatClock(person.wait)}` : t("vision.person.customer");
-    const short = person.wait !== null ? formatClock(person.wait) : full;
+    const full = person.staff
+      ? t("vision.person.staff")
+      : person.wait !== null
+        ? `${t("vision.person.customer")} · ${formatClock(person.wait)}`
+        : person.plain
+          ? personTag(person.key, person.age)
+          : t("vision.person.customer");
+    const short = person.wait !== null ? formatClock(person.wait) : person.plain ? personTag(person.key, null) : full;
     looks.set(person.key, { full, short, color: person.color, waitColor: person.waitColor, opacity: person.opacity, wait: person.wait });
     items.push({
       key: person.key,
@@ -358,6 +494,8 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
     role="img"
     :aria-label="label"
     :data-state="state ?? 'live'"
+    :data-direct="poll.direct.value || undefined"
+    :data-compact="compact || undefined"
   >
     <img v-if="back" :src="back" alt="" aria-hidden="true" draggable="false" class="absolute inset-0 size-full select-none object-fill" />
     <img
@@ -369,6 +507,7 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
       class="absolute inset-0 size-full select-none object-fill"
       :style="{ opacity: back ? progress : 1 }"
     />
+    <canvas v-if="heat && heatGrid && front" ref="heatCanvas" class="koz-heat pointer-events-none absolute inset-0 size-full" aria-hidden="true" />
 
     <svg v-if="front" class="absolute inset-0 size-full" :viewBox="`0 0 ${VW} ${VH}`" preserveAspectRatio="none" aria-hidden="true">
       <defs>
@@ -420,6 +559,17 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
           />
         </template>
       </g>
+      <g v-if="trailLines.length" class="koz-trails" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <polyline
+          v-for="line in trailLines"
+          :key="line.key"
+          :points="line.points"
+          :stroke="line.color"
+          :stroke-opacity="line.opacity"
+          :stroke-width="line.width"
+          vector-effect="non-scaling-stroke"
+        />
+      </g>
       <g>
         <g v-for="person in people" :key="person.key" :opacity="person.opacity">
           <rect
@@ -458,7 +608,7 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
         :style="{ left: `${tag.rect.x}px`, top: `${tag.rect.y}px`, height: `${tag.rect.h}px`, '--tag': tag.color }"
         :data-line="tag.kind === 'line' || undefined"
       >
-        <span class="size-1.5 rounded-full" :style="{ background: tag.color }" />{{ t(`vision.zone.${tag.kind}`) }}
+        <span class="size-1.5 rounded-full" :style="{ background: tag.color }" />{{ tag.text }}
       </span>
     </div>
 
@@ -506,6 +656,19 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
 <style scoped>
 .koz-frame {
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.04);
+}
+/* Many small pictures at 8 a second: no glass blur under the pills (it costs the GPU every frame). */
+.koz-frame[data-compact] .koz-pill {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgb(16 13 10 / 0.8);
+}
+.koz-heat {
+  opacity: 0.62;
+  mix-blend-mode: screen;
+}
+.koz-trails {
+  filter: drop-shadow(0 0 1.5px rgb(0 0 0 / 0.55));
 }
 .koz-pill,
 .koz-tag {
