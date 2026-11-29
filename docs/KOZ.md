@@ -445,6 +445,10 @@ Relay frames (§5.6, §6.3) stay the fallback, and the only path for a browser e
   has no answer, but only when the dashboard itself is served from a loopback or private address,
   or `localStorage["koz.direct"] === "1"` (so a production page never triggers the browser's
   local-network prompt). It uses the box only for cameras whose `agent_id` equals `agent.id`.
+- **The audit log** still hears of these views: when a camera's pictures start arriving from the
+  box, the dashboard calls `POST /api/v1/owner/companies/<id>/vision/cameras/<id>/viewed/`
+  (`vision.video`, 204), which logs the first look per member and camera in 10 minutes as `frame/`
+  does (§8), with `direct: true`, without marking the camera watched.
 
 ### 12.2 `GET http://127.0.0.1:8737/local/stream?keys=nvr:1,nvr:3&fps=8&width=640`
 
