@@ -724,6 +724,19 @@ def resolve_stale(now: datetime | None = None) -> int:
     return closed
 
 
+def close_open_alerts(agent: Agent) -> int:
+    """A box that starts again has forgotten its incidents (it raises the ones still going anew),
+    so its open queue and counter alerts close as stale, at their last news."""
+    closed = 0
+    with transaction.atomic():
+        for alert in Alert.objects.select_for_update(skip_locked=True).filter(
+            agent=agent, state=Alert.State.OPEN, kind__in=Alert.CAMERA_KINDS
+        ):
+            _resolve(alert, at=alert.last_event_at, ending=Alert.Ending.STALE)
+            closed += 1
+    return closed
+
+
 def check_offline(now: datetime | None = None) -> int:
     """A paired box with no live report for 5 minutes: its cameras go offline and the
     managers hear about it once (§7); `mark_seen` closes it when the box is back."""

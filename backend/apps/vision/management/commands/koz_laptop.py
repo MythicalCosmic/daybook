@@ -4,6 +4,8 @@
     manage.py koz_laptop setup --company "911 Dorixona" --owner-tg 1001 [--pair] [--json]
         The company (Ko‘z switched on), its first branch and its box, made once and reused.
         --pair prints a fresh pairing code for the box (valid 15 minutes, once).
+        --close-open closes the box's open alerts before it starts again: without the scheduled
+        jobs of a server, they would stay open from the last run.
     manage.py koz_laptop cameras --company "911 Dorixona" [--enable-all] [--roles] [--json]
         The box's cameras. --enable-all switches every camera on (the agent analyses only
         enabled cameras); --roles gives cameras still marked `other` a role read from their
@@ -57,6 +59,9 @@ class Command(BaseCommand):
         setup.add_argument("--box", default="Asosiy qutisi", help="The box's name.")
         setup.add_argument("--owner-tg", type=int, required=True, help="The owner's Telegram id.")
         setup.add_argument("--pair", action="store_true", help="Print a fresh pairing code.")
+        setup.add_argument(
+            "--close-open", action="store_true", help="Close the box's open alerts (a restart)."
+        )
         setup.add_argument("--json", action="store_true", dest="as_json")
         cameras = commands.add_parser("cameras", help="The box's cameras.")
         cameras.add_argument("--company", required=True, help="The company's name (or id).")
@@ -75,7 +80,7 @@ class Command(BaseCommand):
 
     # --- setup ------------------------------------------------------------------------------
 
-    def setup(self, *, company, branch, box, owner_tg, pair, as_json: bool, **_options):
+    def setup(self, *, company, branch, box, owner_tg, pair, close_open, as_json: bool, **_options):
         owner = User.objects.filter(telegram_id=owner_tg).first()
         if owner is None:
             raise CommandError(f"No user with Telegram id {owner_tg} (run `make demo` first).")
@@ -102,6 +107,7 @@ class Command(BaseCommand):
                 )
         if pair and code is None:
             code = services.new_pairing(agent, by=None)
+        closed = services.close_open_alerts(agent) if close_open else 0
         result = {
             "company": found.pk,
             "company_name": found.name,
@@ -112,6 +118,7 @@ class Command(BaseCommand):
             "paired": agent.paired,
             "cameras": agent.cameras.count(),
             "code": code.code if pair and code else None,
+            "alerts_closed": closed,
         }
         self.out(result, as_json)
 

@@ -162,7 +162,8 @@ backend_up() {
 company_setup() { # mode → sets COMPANY_ID, BOX_ID; pairs the box with this Daybook if needed
 	local company info paired_to
 	company="$(mode_company "$1")"
-	info="$(manage koz_laptop setup --company "$company" --box "$BOX_NAME" --owner-tg "$OWNER_TG" --json)" ||
+	# --close-open: alerts left open by the box's last run close (no Celery beat on a laptop).
+	info="$(manage koz_laptop setup --company "$company" --box "$BOX_NAME" --owner-tg "$OWNER_TG" --close-open --json)" ||
 		die "koz_laptop setup failed (is the demo owner $OWNER_TG there? run: make demo)"
 	COMPANY_ID="$(helper get company <<<"$info")"
 	BOX_ID="$(helper get box <<<"$info")"

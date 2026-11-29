@@ -112,3 +112,21 @@ def test_it_refuses_to_run_without_debug(laptop_owner):
 )
 def test_roles_read_from_camera_names(name, role):
     assert role_from_name(name) == role
+
+
+def test_a_restarting_box_closes_the_alerts_of_its_last_run(laptop_owner):
+    from apps.vision.models import Alert
+    from apps.vision.tests.factories import make_alert
+
+    result = run("setup", "--company", "911 Dorixona", "--owner-tg", "7000001")
+    agent = Agent.objects.get(pk=result["box"])
+    services.inventory(agent, [{"key": "nvr:1", "name": "Kassa", "source": "nvr", "online": True}])
+    camera = Camera.objects.get(agent=agent, key="nvr:1")
+    alert = make_alert(camera)
+    assert alert.state == Alert.State.OPEN
+
+    again = run("setup", "--company", "911 Dorixona", "--owner-tg", "7000001", "--close-open")
+
+    assert again["alerts_closed"] == 1
+    alert.refresh_from_db()
+    assert (alert.state, alert.ending) == (Alert.State.RESOLVED, Alert.Ending.STALE)

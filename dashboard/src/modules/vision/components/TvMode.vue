@@ -189,7 +189,7 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <div class="px-5 md:px-10"><AlertBanner :alerts="alerts" :cameras="live?.cameras ?? []" :live-at="liveAt" size="tv" :actions="false" :dense="layout === 'wall'" /></div>
+      <div class="px-5 md:px-10"><AlertBanner :alerts="alerts" :cameras="live?.cameras ?? []" :live-at="liveAt" size="tv" :actions="false" :dense="layout === 'wall' || alerts.length > 1" /></div>
 
       <main class="grid min-h-0 flex-1 gap-5 px-5 pb-6 pt-4 md:gap-6 md:px-10 md:pb-8 xl:grid-cols-[minmax(0,1fr)_minmax(360px,30vw)]">
         <section v-if="layout === 'wall'" ref="wallEl" class="min-w-0" :aria-label="t('vision.tv.layoutWall')" data-tv-layout="wall">
