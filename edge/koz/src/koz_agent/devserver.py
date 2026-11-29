@@ -48,9 +48,12 @@ def parse_multipart(content_type: str, body: bytes) -> dict[str, tuple[str | Non
 
 
 class FakeDaybook:
-    def __init__(self, clock: Clock | None = None, *, auto_setup: bool = False) -> None:
+    def __init__(
+        self, clock: Clock | None = None, *, auto_setup: bool = False, enable_all: bool = False
+    ) -> None:
         self.clock = clock or SystemClock()
         self.auto_setup = auto_setup
+        self.enable_all = enable_all  # every camera on as it arrives (NVR channels too)
         self.lock = threading.RLock()
         self.codes: set[str] = set()
         self.tokens: set[str] = set()
@@ -200,7 +203,7 @@ class FakeDaybook:
                         "register_id": None,
                         "renamed": False,
                     }
-                    if self.auto_setup:
+                    if self.auto_setup or self.enable_all:
                         self._auto(camera)
                 camera.update({k: item.get(k) for k in ("source", "channel", "w", "h", "online")})
                 if not camera.get("renamed") and item.get("name"):
@@ -310,11 +313,13 @@ class FakeDaybook:
         return 404, {"detail": "not found", "code": "not_found"}
 
     def _auto(self, camera: dict) -> None:
-        from .scene import suggest_zones
+        from .scene import MAX_SIM_CAMERAS, suggest_zones
 
-        suggestion = suggest_zones().get(camera["key"])
-        if suggestion:
+        suggestion = suggest_zones(MAX_SIM_CAMERAS).get(camera["key"])
+        if suggestion and self.auto_setup:
             camera.update(role=suggestion["role"], zones=suggestion["zones"], enabled=True)
+        elif self.enable_all:
+            camera.update(enabled=True)
 
     # --- plumbing -------------------------------------------------------------------------
 

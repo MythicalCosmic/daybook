@@ -2,7 +2,8 @@
 
 - ``apply_masks``: mask zones are blacked out in everything sent (snapshots, live frames, alert
   photos, recordings).
-- ``blur_heads``: with ``privacy_blur``, the top of every person's box is blurred on photos.
+- ``blur_heads``: with ``privacy_blur``, the top of every person's box is blurred on photos and
+  on every live picture (``outgoing``).
 - ``alert_photo``: the annotated JPEG sent with an incident's ``start``: zones, boxes, the waiting
   times and a banner.
 - ``preview``: the same drawing for the local status page.
@@ -102,6 +103,19 @@ def blur_heads(image: np.ndarray, people: list[Person]) -> None:
             small, (region.shape[1], region.shape[0]), interpolation=cv2.INTER_LINEAR
         )
         image[hy1:hy2, hx1:hx2] = cv2.GaussianBlur(blurred, (0, 0), 3)
+
+
+def outgoing(
+    image: np.ndarray, zones: ZoneSet | None, people: list[Person] | None, *, privacy_blur: bool
+) -> np.ndarray:
+    """A live picture as it may leave the analysis (§5.6, §12.2): masks blacked out and, with
+    ``privacy_blur``, heads blurred. Never changes ``image`` itself."""
+    out = apply_masks(image, zones) if zones is not None else image
+    if privacy_blur and people:
+        if out is image:
+            out = image.copy()
+        blur_heads(out, people)
+    return out
 
 
 def draw_zones(

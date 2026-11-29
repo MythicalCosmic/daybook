@@ -14,10 +14,7 @@ import threading
 import time
 from collections.abc import Callable
 
-# OpenCV's FFmpeg reads RTSP over TCP: no smeared frames from lost UDP packets.
-os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
-
-import cv2
+import cv2  # FFmpeg's capture options are set in koz_agent/__init__.py, before any cv2 import
 
 from .clock import Clock, SystemClock
 from .frames import Frame
@@ -27,6 +24,7 @@ log = logging.getLogger(__name__)
 
 KEY = re.compile(r"^[a-z0-9:_-]{1,64}$")
 RECONNECT_S = (1, 2, 5, 10, 30, 60)
+NVR_RECONNECT_S = (1, 2, 5, 10, 15)  # an NVR's channels: back within 15 s of the NVR
 AUTH_CHECK_AFTER = 3  # failed opens before asking the NVR whether the login is still right
 
 
@@ -112,7 +110,10 @@ class CaptureSource(Source):
         self._target = target
         self.want_fps = want_fps
         self.paced = paced  # a file plays at its own speed instead of as fast as it decodes
+        self.ever_opened = False  # the current address opened at least once
+        self.reconnect_s = RECONNECT_S
         self._stop = threading.Event()
+        self._wake = threading.Event()  # retry now (another channel of the NVR is back)
         self._thread: threading.Thread | None = None
 
     @property
@@ -132,9 +133,23 @@ class CaptureSource(Source):
 
     def stop(self) -> None:
         self._stop.set()
+        self._wake.set()
         if self._thread is not None:
             self._thread.join(timeout=5)
             self._thread = None
+
+    def wake(self) -> None:
+        """Cut the current reconnect pause short."""
+        self._wake.set()
+
+    def _pause(self, seconds: float) -> bool:
+        """Wait before reconnecting; True when stopping."""
+        self._wake.wait(seconds)
+        self._wake.clear()
+        return self._stop.is_set()
+
+    def _reopened(self) -> None:
+        """Called when the stream opens again after failed tries."""
 
     def _at_end(self, cap: cv2.VideoCapture) -> bool:
         """Called when a read fails; return True to keep the same capture."""
@@ -143,6 +158,11 @@ class CaptureSource(Source):
     def login_ok(self) -> bool:
         """Asked after a few failed opens: False means the login is wrong, so stop for good."""
         return True
+
+    def fallback(self) -> bool:
+        """Asked after a few failed opens with a good login: True when the source switched to
+        another address worth trying at once (an NVR channel's main stream)."""
+        return False
 
     def _run(self) -> None:
         attempt = 0
@@ -153,16 +173,23 @@ class CaptureSource(Source):
                 log.warning("%s: cannot open %s", self.key, self.display_target)
                 cap.release()
                 attempt += 1
-                if attempt % AUTH_CHECK_AFTER == 0 and not self.login_ok():
-                    self.error = "wrong NVR login"
-                    log.error("%s: wrong NVR login; not trying again", self.key)
-                    return
-                pause = RECONNECT_S[min(attempt - 1, len(RECONNECT_S) - 1)]
-                if self._stop.wait(pause):
+                if attempt % AUTH_CHECK_AFTER == 0:
+                    if not self.login_ok():
+                        self.error = "wrong NVR login"
+                        log.error("%s: wrong NVR login; not trying again", self.key)
+                        return
+                    if self.fallback():
+                        attempt = 0
+                        continue
+                pause = self.reconnect_s[min(attempt - 1, len(self.reconnect_s) - 1)]
+                if self._pause(pause):
                     break
                 continue
             log.info("%s: reading %s", self.key, self.display_target)
+            if attempt or self.error:
+                self._reopened()
             attempt = 0
+            self.ever_opened = True
             fps = cap.get(cv2.CAP_PROP_FPS) or 0.0
             frame_s = 1.0 / fps if self.paced and 1.0 <= fps <= 120.0 else 0.0
             last_retrieve = 0.0
@@ -189,7 +216,7 @@ class CaptureSource(Source):
                 self.error = None
                 self._publish(image, now)
             cap.release()
-            if not self._stop.is_set() and self._stop.wait(1.0):
+            if not self._stop.is_set() and self._pause(1.0):
                 break
 
 
@@ -201,7 +228,12 @@ class NvrSource(CaptureSource):
     """One NVR channel's sub-stream (``…/Streaming/Channels/<ch>02``).
 
     Hikvision counts failed RTSP logins too, so after a few failed opens the login is checked
-    once over ISAPI (``login_check``); a wrong login stops the stream for good."""
+    once over ISAPI (``login_check``); a wrong login stops the stream for good.
+
+    When the login is fine but a sub-stream has never opened (switched off on that camera), the
+    channel tries its main stream (``main_url``, ``…01``), logged once. If that never opens
+    either (the NVR's RTSP is down as a whole, say at start), it goes back to the sub-stream for
+    good. A stream that worked once and drops is an outage, never a reason to switch."""
 
     kind = "nvr"
 
@@ -213,14 +245,42 @@ class NvrSource(CaptureSource):
         channel: int,
         *,
         login_check: Callable[[], bool] | None = None,
+        main_url: str | None = None,
         **kwargs,
     ) -> None:
         super().__init__(key, name, url, **kwargs)
         self.channel = channel
+        self.reconnect_s = NVR_RECONNECT_S
+        self.siblings: list[NvrSource] = []  # the NVR's other channels
         self._login_check = login_check
+        self._sub_url = url
+        self._main_url = main_url
+        self._fallback_spent = False
+        self.on_main = False
 
     def login_ok(self) -> bool:
         return self._login_check() if self._login_check is not None else True
+
+    def _reopened(self) -> None:
+        # the NVR is back: its other channels need not sit out their pause
+        for other in self.siblings:
+            if other is not self and other.error:
+                other.wake()
+
+    def fallback(self) -> bool:
+        if self._main_url is None or self._fallback_spent or self.ever_opened:
+            return False
+        if not self.on_main:
+            self._target, self.on_main = self._main_url, True
+            log.warning("%s: the sub-stream does not open; trying the main stream", self.key)
+        else:
+            self._target, self.on_main = self._sub_url, False
+            self._fallback_spent = True
+            log.warning(
+                "%s: the main stream does not open either; back to the sub-stream", self.key
+            )
+        self.ever_opened = False
+        return True
 
 
 class FileSource(CaptureSource):
@@ -272,10 +332,13 @@ class SimSource(Source):
         threaded: bool = True,
         render_fps: float = 10.0,
         name: str | None = None,
+        view: str | None = None,
     ) -> None:
-        from .scene import CAMERAS
+        from .scene import sim_camera
 
-        super().__init__(key, name or CAMERAS[key][1], clock)
+        known = sim_camera(key)
+        super().__init__(key, name or (known.name if known else key), clock)
+        self.view = view or (known.view if known else "counter")
         self.scene = scene
         self.threaded = threaded
         self.render_fps = render_fps
@@ -284,7 +347,7 @@ class SimSource(Source):
 
     def _render(self) -> None:
         t = self.clock.time()
-        image, truth = self.scene.frame(self.key, t)
+        image, truth = self.scene.frame_view(self.view, self.name, t)
         self._publish(image, t)
         self._frame.truth = truth  # type: ignore[union-attr]
 
@@ -328,13 +391,35 @@ def make_sim_sources(
     *,
     threaded: bool = True,
     start: float | None = None,
+    count: int = 2,
 ) -> list[SimSource]:
-    """Both cameras of the generated scene, looking at one shared world that starts at
-    ``start`` (default: now)."""
-    from .scene import CAMERAS, Scene
+    """The cameras of the generated scene: by default both cameras of one pharmacy, looking at
+    one shared world that starts at ``start`` (default: now). ``count`` > 2 adds further
+    pharmacies (a camera wall), each its own world: another seed, further into the loop."""
+    from .scene import WORLD_SEED_STEP, WORLD_TIME_STEP_S, Scene, sim_cameras
 
-    scene = Scene(scene_name, seed, float(start if start is not None else int(clock.time())))
-    return [SimSource(key, scene, clock=clock, threaded=threaded) for key in CAMERAS]
+    begin = float(start if start is not None else int(clock.time()))
+    worlds: dict[int, Scene] = {}
+    sources = []
+    for cam in sim_cameras(count):
+        if cam.world not in worlds:
+            worlds[cam.world] = Scene(
+                scene_name,
+                seed + cam.world * WORLD_SEED_STEP,
+                begin - cam.world * WORLD_TIME_STEP_S,
+            )
+        sources.append(
+            SimSource(
+                cam.key,
+                worlds[cam.world],
+                clock=clock,
+                threaded=threaded,
+                render_fps=10.0,
+                name=cam.name,
+                view=cam.view,
+            )
+        )
+    return sources
 
 
 SourceFactory = Callable[[], list[Source]]

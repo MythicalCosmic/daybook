@@ -18,6 +18,8 @@ class NvrSettings:
     time: str = "auto"  # "auto" (ask the NVR), "utc", or an offset such as "+05:00"
     channels: list[dict] = field(default_factory=list)  # the last list seen: [{id, name}]
     auth_failed_at: str | None = None  # set on a 401; cleared by `nvr set`
+    manual_channels: bool = False  # `nvr set --channels`: keep this list, never ask the NVR
+    stream: int = 2  # 2: the sub-stream (…02), 1: the main stream (…01)
 
     @property
     def secret_name(self) -> str:
@@ -43,8 +45,11 @@ class Settings:
     nvrs: list[NvrSettings] = field(default_factory=list)
     sources: list[SourceSettings] = field(default_factory=list)
     detector: str = "yolox"
+    device: str = "auto"  # auto (CUDA when it works), cpu or cuda (§12.4)
+    model: str = "auto"  # auto (s on CUDA, tiny on the CPU), tiny or s
     language: str = "uz"
     max_inferences_per_s: float = 6.0
+    max_live_fps: float = 4.0  # per camera while a same-PC stream watches it (§12.2)
     status_port: int = 8737
     record_fps: float = 6.0
     allow_webcam: bool = False

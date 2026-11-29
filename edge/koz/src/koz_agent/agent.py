@@ -13,18 +13,20 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 from . import __version__
 from .analysis import CameraAnalyzer, FrameResult
-from .annotate import alert_photo, apply_masks, encode_jpeg, preview
+from .annotate import alert_photo, apply_masks, encode_jpeg, outgoing, preview
 from .client import DaybookClient, DaybookError, OfflineError, RevokedError
 from .clock import Clock, iso, iso_ms, parse_iso
 from .cpu import CpuMeter
 from .detectors import Detector
 from .frames import Frame
+from .heat import Heatmaps
 from .incidents import IncidentEngine
+from .local import LiveHub, LiveState
 from .outbox import Outbox
 from .recorder import Clip, ClipError, Recorder
 from .rules import Rules
@@ -47,6 +49,9 @@ CLIP_GRACE_S = 2.0
 FRAME_MAX_BYTES = 400_000
 FRAME_MAX_WIDTH = 960
 SNAPSHOT_MAX_BYTES = 1_500_000
+START_STAGGER_S = 0.15
+PREDICT_MAX_S = 1.0  # predicted frames (§12.2 ``predict=1``) at most this long after analysis
+PREDICT_SHIFT_S = 0.6  # and boxes moved by at most this much of their velocity
 
 
 @dataclass
@@ -115,6 +120,22 @@ class Cam:
         return self.result
 
 
+def _moved(person, shift_s: float, gap_s: float):
+    """A person ``gap_s`` after their analysed frame: the box moved by ``shift_s`` of their
+    velocity (kept inside the picture), their age and wait grown by the gap."""
+    dx, dy = person.vx * shift_s, person.vy * shift_s
+    x1, y1, x2, y2 = person.box
+    dx = min(max(dx, -x1), 1.0 - x2)
+    dy = min(max(dy, -y1), 1.0 - y2)
+    return replace(
+        person,
+        box=(x1 + dx, y1 + dy, x2 + dx, y2 + dy),
+        foot=(person.foot[0] + dx, person.foot[1] + dy),
+        age_s=person.age_s + gap_s,
+        wait_s=person.wait_s + gap_s if person.wait_s is not None else None,
+    )
+
+
 class Agent:
     def __init__(
         self,
@@ -133,6 +154,9 @@ class Agent:
         nvr_snapshot: Callable[[Cam], bytes | None] | None = None,
         detector_name: str = "sim",
         encoder: str | None = None,
+        max_live_fps: float = 4.0,
+        device: str = "cpu",
+        workers: int = 1,
     ) -> None:
         self.clock = clock
         self.client = client
@@ -144,8 +168,15 @@ class Agent:
         self.nvr_snapshot = nvr_snapshot
         self.detector_name = detector_name
         self.encoder = encoder
+        self.device = device
+        self.max_live_fps = max(1.0, float(max_live_fps))
+        self.workers = max(1, int(workers))
+        self._busy: set[str] = set()  # cameras a worker is analysing right now
         self.defaults = defaults or {}
         self.lock = threading.RLock()
+        # §12: streams to a dashboard on this PC, and where people stood today
+        self.hub = LiveHub(on_change=self._watchers_changed)
+        self.heat = Heatmaps()
         self.cams: dict[str, Cam] = {s.key: Cam(s, detector_for(s)) for s in sources}
         self.rules = Rules()
         self.scheduler = InferenceScheduler(max_inferences_per_s)
@@ -245,7 +276,19 @@ class Agent:
 
     def _apply_rules(self) -> None:
         enabled = {k: c for k, c in self.cams.items() if c.cfg.enabled}
-        self.scheduler.set_cameras({k: self.rules.analysis_fps for k in enabled})
+        # A camera on a same-PC stream is analysed at the stream's rate (§12.2), capped by
+        # max_live_fps; the scheduler's total budget still holds for all cameras together.
+        wanted = self.hub.wanted_fps()
+        self.scheduler.set_cameras(
+            {
+                k: max(self.rules.analysis_fps, min(wanted.get(k, 0.0), self.max_live_fps))
+                for k in enabled
+            }
+        )
+        for key, cam in self.cams.items():  # pictures as often as a stream shows them
+            if hasattr(cam.source, "want_fps"):
+                # a little above the stream's rate: a 15/s camera then gives 12/s, not 7.5
+                cam.source.want_fps = min(25.0, max(8.0, wanted.get(key, 0.0) * 1.3))
         for cam in self.cams.values():
             cam.incidents.rules = self.rules
         if self.recorder is not None:
@@ -253,6 +296,10 @@ class Agent:
             self.recorder.set_cameras(
                 keys if self.rules.record_counter else set(), self.rules.record_hours
             )
+
+    def _watchers_changed(self) -> None:
+        with self.lock:
+            self._apply_rules()
 
     def _snapshot_soon(self, key: str, now: float) -> None:
         cam = self.cams.get(key)
@@ -281,6 +328,42 @@ class Agent:
             self.housekeeping(now)
         return self.scheduler.wait_hint(self.clock.time())
 
+    def analysis_worker(self) -> None:
+        """One of ``workers`` analysis threads of a real run. Workers share the scheduler and
+        its budget; a camera is never analysed by two of them at once, so its frames stay in
+        order. Unlike ``tick`` (tests), a worker never sleeps while something is due."""
+        while not self._stop.is_set():
+            now = self.clock.time()
+
+            def ready(key: str) -> bool:
+                if key in self._busy:
+                    return False
+                frame = self.cams[key].source.latest()
+                return frame is not None and frame.seq != self.cams[key].last_seq
+
+            with self.lock:
+                key = self.scheduler.next(now, ready)
+                if key is not None:
+                    self._busy.add(key)
+                hint = self.scheduler.wait_hint(now) if key is None else 0.0
+            if key is None:
+                self._stop.wait(min(0.05, max(0.002, hint)))
+                continue
+            try:
+                self._analyse(self.cams[key], now)
+            except Exception:  # keep the worker alive; the next turn tries again
+                log.exception("analysis of %s failed", key)
+            finally:
+                with self.lock:
+                    self._busy.discard(key)
+
+    def housekeeping_tick(self) -> float:
+        now = self.clock.time()
+        if now >= self._next["housekeeping"]:
+            self._next["housekeeping"] = now + 1.0
+            self.housekeeping(now)
+        return 1.0
+
     def _analyse(self, cam: Cam, now: float) -> None:
         frame = cam.source.latest()
         if frame is None:
@@ -302,6 +385,8 @@ class Agent:
             events = cam.incidents.step(frame.t, result.queue, result.wait_s, result.staff)
             if events:
                 self._queue_events(cam, events, (frame, result), now)
+        self.heat.add(cam.key, (p.foot for p in result.people), frame.t)
+        self.hub.notify()
 
     def _count_today(self, cam: Cam, result: FrameResult, now: float) -> None:
         day = time.localtime(now).tm_yday
@@ -534,8 +619,11 @@ class Agent:
                     if frame is None or frame.seq == cam.frame_sent_seq:
                         continue
                 zones = cam.zones
+                blur = self.rules.privacy_blur
             jpeg, w, h = self._jpeg(
-                apply_masks(frame.image, zones), FRAME_MAX_BYTES, FRAME_MAX_WIDTH
+                outgoing(frame.image, zones, people, privacy_blur=blur),
+                FRAME_MAX_BYTES,
+                FRAME_MAX_WIDTH,
             )
             meta = {"at": iso_ms(frame.t), "w": w, "h": h, "people": [p.to_meta() for p in people]}
             self.client.frame(key, jpeg, meta)
@@ -775,6 +863,102 @@ class Agent:
             self._cpu_value = self.cpu.sample()
         return self._cpu_value
 
+    # --- the same-PC live view (§12) -------------------------------------------------------
+
+    def live_state(self, key: str, *, predict: bool = False) -> LiveState | None:
+        """A camera's picture for a same-PC stream: the analysed frame with its people when the
+        camera is analysed and fresh, else its latest picture (``analysed: false``).
+
+        ``predict``: when the camera has a newer picture than its last analysed one (at most
+        ``PREDICT_MAX_S`` later), that picture with every box moved along its track's velocity
+        (``predicted: true``), so the wall plays at the stream's rate between analyses."""
+        cam = self.cams.get(key)
+        if cam is None:
+            return None
+        now = self.clock.time()
+        with self.lock:
+            result = cam.fresh_result(now) if cam.cfg.enabled else None
+            frame = cam.frame if result is not None else None
+            analysed = frame is not None
+            if not analysed:
+                frame = cam.source.latest()
+            if frame is None:
+                return None
+            people = list(result.people) if analysed and result is not None else []
+            predicted = False
+            if predict and analysed and result is not None:
+                latest = cam.source.latest()
+                gap = latest.t - result.t if latest is not None else 0.0
+                if latest is not None and latest.seq > frame.seq and 0 < gap <= PREDICT_MAX_S:
+                    frame, predicted = latest, True
+                    people = [_moved(p, min(gap, PREDICT_SHIFT_S), gap) for p in people]
+            meta = {
+                "key": key,
+                "seq": frame.seq,
+                "at": iso_ms(frame.t),
+                "analysed": analysed,
+                "fps": cam.fps(now) if cam.cfg.enabled else 0.0,
+                "queue": result.queue if analysed and result is not None else 0,
+                "staff": result.staff if analysed and result is not None else 0,
+                "entered_today": cam.entered_today,
+                "exited_today": cam.exited_today,
+                "people": [p.to_meta(local=True) for p in people],
+            }
+            if predicted:
+                meta["predicted"] = True
+            return LiveState(
+                seq=frame.seq,
+                image=frame.image,
+                analysed=analysed,
+                meta=meta,
+                people=people,
+                zones=cam.zones,
+                blur=self.rules.privacy_blur,
+                predicted=predicted,
+            )
+
+    def hello(self) -> dict:
+        """§12.1: who this box is and which cameras it has."""
+        now = self.clock.time()
+        with self.lock:
+            info = self.agent_info if self.client is not None else None
+            cameras = []
+            for cam in self.cams.values():
+                size = cam.source.size
+                cameras.append(
+                    {
+                        "key": cam.key,
+                        "name": cam.name,
+                        "online": cam.source.online,
+                        "enabled": cam.cfg.enabled,
+                        "w": size[0] if size else None,
+                        "h": size[1] if size else None,
+                        "fps": cam.fps(now) if cam.cfg.enabled else 0.0,
+                    }
+                )
+        agent = None
+        if info and info.get("id") is not None:
+            branch = info.get("branch") or None
+            agent = {
+                "id": info.get("id"),
+                "name": info.get("name"),
+                "branch": {"id": branch.get("id"), "name": branch.get("name")} if branch else None,
+            }
+        return {
+            "version": __version__,
+            "agent": agent,
+            "server": self.client.base_url if self.client is not None else None,
+            "detector": self.detector_name,
+            "device": self.device,
+            "max_fps": self.max_live_fps,
+            "cameras": cameras,
+        }
+
+    def heatmap(self, key: str) -> dict | None:
+        if key not in self.cams:
+            return None
+        return self.heat.get(key, self.clock.time())
+
     def preview_jpeg(self, key: str, *, max_width: int = 960) -> bytes | None:
         cam = self.cams.get(key)
         if cam is None:
@@ -795,10 +979,22 @@ class Agent:
     # --- running for real -----------------------------------------------------------------
 
     def start(self) -> None:
+        # Streams open one after another, 150 ms apart: 24 RTSP openings (each probes its
+        # stream) at once are a CPU spike for this PC and a burst for the NVR.
+        captures = 0
         for cam in self.cams.values():
+            if cam.source.kind in ("nvr", "rtsp", "file") and captures:
+                self._stop.wait(START_STAGGER_S)
+            captures += cam.source.kind in ("nvr", "rtsp", "file")
             cam.source.start()
+        for index in range(self.workers):
+            thread = threading.Thread(
+                target=self.analysis_worker, name=f"koz-analysis-{index}", daemon=True
+            )
+            thread.start()
+            self._threads.append(thread)
         loops = [
-            ("analysis", self.tick, 0.05),
+            ("housekeeping", self.housekeeping_tick, 1.0),
             ("recorder", self.record_tick, 0.5),
             ("network", self.net_tick, 1.0),
             ("clips", self.clip_tick, 1.0),

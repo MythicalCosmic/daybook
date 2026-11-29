@@ -4,11 +4,16 @@
 ``entrance``). Both look at one shared ``World``, advanced to the clock's time, so a customer who
 comes in through the door later queues at the counter. The scene knows the exact box of every
 figure, which the ``sim`` detector returns.
+
+For trying a camera wall, ``sim_cameras(n)`` gives n cameras: pairs (counter, door) of further
+pharmacies (``sim:cam-03``, ``sim:cam-04``, …), each pair its own world with another seed and
+another moment of the scene's loop, so the wall never moves in step.
 """
 
 from __future__ import annotations
 
 import threading
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -24,9 +29,13 @@ CAMERAS: dict[str, tuple[str, str, str]] = {
     "sim:counter": ("counter", "Kassa", "counter"),
     "sim:door": ("door", "Kirish", "entrance"),
 }
+MAX_SIM_CAMERAS = 64
+WORLD_SEED_STEP = 7  # seed of the k-th further pharmacy: seed + k × 7
+WORLD_TIME_STEP_S = 41.0  # and k × 41 s further into the scene's loop
 
+# view → zones that fit it
 _ZONES: dict[str, list[dict]] = {
-    "sim:counter": [
+    "counter": [
         {
             "id": "q1",
             "kind": "queue",
@@ -48,7 +57,7 @@ _ZONES: dict[str, list[dict]] = {
             "points": [[0.716, 0.408], [0.764, 0.408], [0.764, 0.48], [0.716, 0.48]],
         },
     ],
-    "sim:door": [
+    "door": [
         {"id": "l1", "kind": "line", "points": [[0.22, 0.64], [0.78, 0.64]], "in": "right"},
         {
             "id": "f1",
@@ -59,12 +68,41 @@ _ZONES: dict[str, list[dict]] = {
 }
 
 
-def suggest_zones() -> dict[str, dict]:
+@dataclass(frozen=True)
+class SimCamera:
+    key: str
+    view: str  # "counter" or "door"
+    name: str
+    role: str
+    world: int  # which pharmacy: 0 is the classic pair
+
+
+def sim_cameras(count: int = 2) -> list[SimCamera]:
+    """The first ``count`` cameras of the generated scene (1–64): ``sim:counter``, ``sim:door``,
+    then ``sim:cam-03`` (Kassa 2), ``sim:cam-04`` (Kirish 2), … Keys depend only on the index."""
+    count = max(1, min(MAX_SIM_CAMERAS, int(count)))
+    classic = list(CAMERAS.items())
+    cameras = []
+    for index in range(count):
+        world = index // 2
+        base_key, (view, base_name, role) = classic[index % 2]
+        key = base_key if index < 2 else f"sim:cam-{index + 1:02d}"
+        name = base_name if world == 0 else f"{base_name} {world + 1}"
+        cameras.append(SimCamera(key=key, view=view, name=name, role=role, world=world))
+    return cameras
+
+
+def suggest_zones(count: int = 2) -> dict[str, dict]:
     """Zone JSON (contract §4) that fits the scene, per camera, with its role and name."""
     return {
-        key: {"name": name, "role": role, "zones": [dict(z) for z in _ZONES[key]]}
-        for key, (_view, name, role) in CAMERAS.items()
+        cam.key: {"name": cam.name, "role": cam.role, "zones": [dict(z) for z in _ZONES[cam.view]]}
+        for cam in sim_cameras(count)
     }
+
+
+def sim_camera(key: str) -> SimCamera | None:
+    """The camera behind a sim key, whatever the wall's size."""
+    return next((cam for cam in sim_cameras(MAX_SIM_CAMERAS) if cam.key == key), None)
 
 
 class Scene:
@@ -85,6 +123,9 @@ class Scene:
 
     def frame(self, key: str, t_wall: float) -> tuple[np.ndarray, list[Detection]]:
         view, name, _role = CAMERAS[key]
+        return self.frame_view(view, name, t_wall)
+
+    def frame_view(self, view: str, name: str, t_wall: float) -> tuple[np.ndarray, list[Detection]]:
         with self._lock:
             self.world.advance_to(self.scene_time(t_wall))
             return self.renderer.render(self.world, view, t_wall, name.upper())

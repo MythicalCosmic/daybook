@@ -1,6 +1,7 @@
 """A Hikvision NVR: ISAPI over HTTP with digest auth, and its RTSP streams.
 
 - Channels: ``GET /ISAPI/ContentMgmt/InputProxy/channels`` (ids and names).
+- The RTSP port: ``GET /ISAPI/Security/adminAccesses`` (554 unless the installer changed it).
 - Snapshot: ``GET /ISAPI/Streaming/channels/<ch>01/picture``.
 - Live analysis on the sub-stream ``rtsp://<host>:554/Streaming/Channels/<ch>02``.
 - Playback: ``rtsp://<host>:554/Streaming/tracks/<ch>01?starttime=YYYYMMDDTHHMMSSZ&endtime=…``,
@@ -10,6 +11,10 @@
 
 Passwords are never guessed or retried: a 401 raises ``NvrAuthError`` ("wrong NVR login") at
 once, because Hikvision locks the account after a few failed logins.
+
+Newer firmware can answer plain HTTP with a redirect to HTTPS (as the face terminals on site do);
+the client then talks HTTPS to the same host, accepting the NVR's self-signed certificate (it is
+on the pharmacy's own network, and the login is digest, never sent in clear).
 """
 
 from __future__ import annotations
@@ -18,7 +23,7 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 
@@ -80,6 +85,19 @@ def parse_channels(xml: str | bytes) -> list[Channel]:
         name = _text(item, "name") or f"Camera {raw_id}"
         channels.append(Channel(id=int(raw_id), name=name, ip=_text(item, "ipAddress") or None))
     return sorted(channels, key=lambda c: c.id)
+
+
+def parse_rtsp_port(xml: str | bytes) -> int | None:
+    """``AdminAccessProtocolList`` → the RTSP port, if listed."""
+    root = ET.fromstring(xml)
+    for item in root.iter():
+        if _local(item.tag) != "AdminAccessProtocol":
+            continue
+        protocol = (_text(item, "protocol") or "").upper()
+        port = _text(item, "portNo") or ""
+        if protocol == "RTSP" and port.isdigit() and 0 < int(port) < 65536:
+            return int(port)
+    return None
 
 
 def parse_channel_status(xml: str | bytes) -> dict[int, bool]:
@@ -204,33 +222,60 @@ class NvrClient:
         self.host = host
         self.port = port
         self.auth_failed = False
+        self._auth = httpx.DigestAuth(user, password)
+        self._transport = transport
+        self._timeout = timeout
         base = f"http://{host}" if port == 80 else f"http://{host}:{port}"
         self._http = httpx.Client(
-            base_url=base,
-            auth=httpx.DigestAuth(user, password),
-            transport=transport,
-            timeout=timeout,
+            base_url=base, auth=self._auth, transport=transport, timeout=timeout
         )
 
     def close(self) -> None:
         self._http.close()
+
+    def _to_https(self, location: str) -> bool:
+        """Follow a redirect to HTTPS on the same host, once."""
+        try:
+            target = urlsplit(location)
+            port = target.port or 443
+        except ValueError:
+            return False
+        if target.scheme != "https" or (target.hostname or self.host) != self.host:
+            return False
+        if str(self._http.base_url).startswith("https://"):
+            return False
+        self._http.close()
+        base = f"https://{self.host}" if port == 443 else f"https://{self.host}:{port}"
+        self._http = httpx.Client(
+            base_url=base,
+            auth=self._auth,
+            transport=self._transport,
+            timeout=self._timeout,
+            verify=False,  # an NVR's own self-signed certificate on the pharmacy's network
+        )
+        return True
 
     def _get(self, path: str) -> httpx.Response:
         if self.auth_failed:
             raise NvrAuthError()
         try:
             response = self._http.get(path)
+            if response.is_redirect and self._to_https(response.headers.get("location", "")):
+                response = self._http.get(path)
         except httpx.TransportError as exc:
             raise NvrError(f"cannot reach the NVR at {self.host}: {type(exc).__name__}") from exc
         if response.status_code == 401:
             self.auth_failed = True
             raise NvrAuthError()
-        if response.status_code >= 400:
+        if response.status_code >= 300:
             raise NvrError(f"the NVR answered HTTP {response.status_code} for {mask_url(path)}")
         return response
 
     def channels(self) -> list[Channel]:
-        channels = parse_channels(self._get("/ISAPI/ContentMgmt/InputProxy/channels").content)
+        try:
+            channels = parse_channels(self._get("/ISAPI/ContentMgmt/InputProxy/channels").content)
+        except ET.ParseError as exc:
+            raise NvrError(f"the NVR's channel list is not ISAPI XML ({exc})") from exc
         try:
             status = parse_channel_status(
                 self._get("/ISAPI/ContentMgmt/InputProxy/channels/status").content
@@ -241,8 +286,39 @@ class NvrClient:
             status = {}
         return [Channel(c.id, c.name, c.ip, status.get(c.id)) for c in channels]
 
+    def rtsp_port(self) -> int | None:
+        """The NVR's RTSP port, or None when it does not say."""
+        try:
+            return parse_rtsp_port(self._get("/ISAPI/Security/adminAccesses").content)
+        except NvrAuthError:
+            raise
+        except (NvrError, ET.ParseError):
+            return None
+
     def snapshot(self, channel: int) -> bytes:
         return self._get(f"/ISAPI/Streaming/channels/{channel}01/picture").content
 
     def time(self) -> NvrTime:
-        return parse_time(self._get("/ISAPI/System/time").content)
+        try:
+            return parse_time(self._get("/ISAPI/System/time").content)
+        except ET.ParseError as exc:
+            raise NvrError(f"the NVR's time is not ISAPI XML ({exc})") from exc
+
+
+def parse_channel_list(value: str) -> list[int]:
+    """``--channels``: ``1-24``, ``1,3,5-8`` → sorted channel numbers (1–64)."""
+    numbers: set[int] = set()
+    for part in (value or "").replace(" ", "").split(","):
+        if not part:
+            continue
+        if "-" in part:
+            low, _, high = part.partition("-")
+            a, b = int(low), int(high)
+            if a > b:
+                a, b = b, a
+            numbers.update(range(a, b + 1))
+        else:
+            numbers.add(int(part))
+    if not numbers or min(numbers) < 1 or max(numbers) > 64:
+        raise ValueError("channels are numbers 1–64, such as 1-24 or 1,3,5-8")
+    return sorted(numbers)

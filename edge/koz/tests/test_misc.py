@@ -52,6 +52,17 @@ def test_the_budget_caps_all_cameras_and_shares_it_fairly():
     assert max(counts.values()) - min(counts.values()) <= 2
 
 
+def test_a_short_budget_is_shared_in_proportion_to_each_cameras_rate():
+    scheduler = InferenceScheduler(max_per_s=20)
+    scheduler.set_cameras({"focus": 12, **{f"tile{i}": 8 for i in range(5)}})  # 52 wanted
+    picks = drive(scheduler, 30, step=0.01)
+    counts = Counter(k for _t, k in picks)
+    tiles = [counts[f"tile{i}"] for i in range(5)]
+    assert sum(counts.values()) <= 20 * 30 + 1
+    assert max(tiles) - min(tiles) <= 3  # the tiles share fairly
+    assert 1.3 <= counts["focus"] / (sum(tiles) / 5) <= 1.7  # 12/8 = 1.5
+
+
 def test_a_camera_without_a_new_frame_does_not_block_the_others():
     scheduler = InferenceScheduler(max_per_s=6)
     scheduler.set_cameras({"a": 2, "b": 2})

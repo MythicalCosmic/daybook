@@ -4,9 +4,12 @@
   pictures instead of streaming them.
 - ``/api/status``: what the page shows, as JSON.
 - ``/mjpeg/<key>``: a live MJPEG preview with boxes and zones; ``/frame/<key>.jpg``: one picture.
+- ``/local/hello``, ``/local/stream`` and ``/local/heatmap``: the same-PC live view of contract §12
+  for a Daybook dashboard open in a browser on this PC.
 
 Requests whose ``Host`` is not this machine's loopback are refused, so a web page elsewhere cannot
-read the cameras through the browser (DNS rebinding).
+read the cameras through the browser (DNS rebinding). ``/local/*`` also refuses a browser request
+from any origin but the paired Daybook and ``http://127.0.0.1``/``http://localhost`` (§12.1).
 """
 
 from __future__ import annotations
@@ -17,7 +20,10 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from .clock import iso_ms
+from .local import PING_S, origin_allowed, parse_stream_query, ping
 
 log = logging.getLogger(__name__)
 
@@ -60,8 +66,22 @@ class StatusServer:
                 )
                 return name in ("127.0.0.1", "localhost", "[::1]")
 
-            def _send(self, code: int, body: bytes, content_type: str) -> None:
+            def _cors(self) -> dict[str, str]:
+                """CORS headers for an allowed browser origin of ``/local/*`` (§12.1)."""
+                origin = self.headers.get("Origin")
+                if origin is None:
+                    return {}
+                return {"Access-Control-Allow-Origin": origin, "Vary": "Origin"}
+
+            def _origin_ok(self) -> bool:
+                return origin_allowed(self.headers.get("Origin"), status.server_origin())
+
+            def _send(
+                self, code: int, body: bytes, content_type: str, headers: dict | None = None
+            ) -> None:
                 self.send_response(code)
+                for name, value in (headers or {}).items():
+                    self.send_header(name, value)
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
@@ -80,13 +100,33 @@ class StatusServer:
             def do_HEAD(self) -> None:
                 self.do_GET()
 
+            def do_OPTIONS(self) -> None:
+                path = unquote(urlsplit(self.path).path)
+                if not self._allowed() or not path.startswith("/local/") or not self._origin_ok():
+                    self._send(403, b"forbidden", "text/plain")
+                    return
+                self.send_response(204)
+                for name, value in self._cors().items():
+                    self.send_header(name, value)
+                self.send_header("Access-Control-Allow-Methods", "GET")
+                asked = self.headers.get("Access-Control-Request-Headers")
+                if asked:
+                    self.send_header("Access-Control-Allow-Headers", asked)
+                self.send_header("Access-Control-Allow-Private-Network", "true")
+                self.send_header("Access-Control-Max-Age", "600")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
             def do_GET(self) -> None:
                 if not self._allowed():
                     self._send(403, b"forbidden", "text/plain")
                     return
-                path = unquote(urlsplit(self.path).path)
+                parts = urlsplit(self.path)
+                path = unquote(parts.path)
                 try:
-                    if path in ("/", "/index.html"):
+                    if path.startswith("/local/"):
+                        self._local(path, parts.query)
+                    elif path in ("/", "/index.html"):
                         self._send(200, page_html().encode("utf-8"), "text/html; charset=utf-8")
                     elif path == "/api/status":
                         body = json.dumps(status.agent.status(), ensure_ascii=False).encode()
@@ -105,6 +145,78 @@ class StatusServer:
                         self._send(404, b"not found", "text/plain")
                 except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                     return
+
+            # --- §12: the same-PC live view -------------------------------------------------
+
+            def _local(self, path: str, query: str) -> None:
+                if not self._origin_ok():
+                    self._send(403, b"forbidden origin", "text/plain")
+                    return
+                cors = self._cors()
+                agent = status.agent
+                if path == "/local/hello":
+                    body = json.dumps(agent.hello(), ensure_ascii=False).encode()
+                    self._send(200, body, "application/json; charset=utf-8", cors)
+                elif path == "/local/heatmap":
+                    key = (parse_qs(query).get("key") or [""])[0]
+                    heat = agent.heatmap(key)
+                    if heat is None:
+                        self._send(404, b"no such camera", "text/plain", cors)
+                    else:
+                        body = json.dumps(heat).encode()
+                        self._send(200, body, "application/json; charset=utf-8", cors)
+                elif path == "/local/stream":
+                    self._stream(query, cors)
+                else:
+                    self._send(404, b"not found", "text/plain", cors)
+
+            def _stream(self, query: str, cors: dict) -> None:
+                agent = status.agent
+                hub = agent.hub
+                keys, fps, width = parse_stream_query(query, agent.cams)
+                predict = (parse_qs(query).get("predict") or ["0"])[0] in ("1", "true")
+                self.send_response(200)
+                for name, value in cors.items():
+                    self.send_header(name, value)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.close_connection = True
+                if self.command == "HEAD":
+                    return
+                period = 1.0 / fps
+                sent: dict[str, tuple] = {}
+                due = dict.fromkeys(keys, 0.0)
+                sid = hub.subscribe(keys, fps)
+                last_write = time.monotonic()
+                version = hub.version
+                try:
+                    while not status._stop.is_set():
+                        now = time.monotonic()
+                        wrote = False
+                        for key in keys:
+                            if now < due[key]:
+                                continue
+                            state = agent.live_state(key, predict=predict)
+                            item = hub.message(key, width, state)
+                            if item is None or sent.get(key) == item[0]:
+                                continue
+                            self.wfile.write(item[1])
+                            sent[key] = item[0]
+                            # keep the rhythm, never bank up turns after a pause
+                            due[key] = max(due[key] + period, now + period * 0.5)
+                            wrote = True
+                        if wrote:
+                            last_write = now
+                        elif now - last_write >= PING_S:
+                            self.wfile.write(ping(iso_ms(agent.clock.time())))
+                            last_write = now
+                        soonest = min(due.values(), default=now + 0.25) - time.monotonic()
+                        version = hub.wait(version, min(0.05, max(0.005, soonest)))
+                finally:
+                    hub.unsubscribe(sid)
 
             def _mjpeg(self, key: str) -> None:
                 if key not in status.agent.cams:
@@ -139,8 +251,13 @@ class StatusServer:
         log.info("status page on http://%s:%d", self.host, self.port)
         return self.port
 
+    def server_origin(self) -> str | None:
+        client = getattr(self.agent, "client", None)
+        return client.base_url if client is not None else None
+
     def stop(self) -> None:
         self._stop.set()
+        self.agent.hub.notify()
         if self._server is not None:
             self._server.shutdown()
             self._server.server_close()
