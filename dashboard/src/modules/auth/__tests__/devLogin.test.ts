@@ -81,7 +81,7 @@ describe("development sign-in", () => {
   });
 
   it("ignores a ?tg= that isn't a Telegram id", async () => {
-    const fetcher = vi.fn(async () => json(me()));
+    const fetcher = vi.fn(async (_url: string, _init?: RequestInit) => json(me()));
     vi.stubGlobal("fetch", fetcher);
     const app = await testApp("/dev/login?tg=1002;drop");
     const { wrapper } = mountWithProviders(DevLoginPage, { plugins: app.plugins });
