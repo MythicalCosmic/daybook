@@ -191,8 +191,9 @@ second (the one in focus 3.2), a wall stream of all 24 at 6/s × 480 px (`predic
 predicted) and a focus stream at 12/s × 960 px, steady, 2.8 MB/s on loopback; the agent used
 about 1.4 cores and 1.9 GB of RAM, the GPU 70 % at 20 W. OpenCV opens one stream at a time, so
 FFmpeg's probing is cut to half a second (`OPENCV_FFMPEG_CAPTURE_OPTIONS`): 24 channels open in
-about 10 s instead of 36. A 20 s RTSP outage is noticed at once (channels show offline) and
-mended on its own; no channel moves to its main stream for an outage.
+9 s instead of 36. A 20 s RTSP outage is noticed at once (the channels show offline) and mended
+on its own 25 s after the NVR is back (an NVR channel retries at least every 15 s, and the first
+one back wakes the others); no channel moves to its main stream for an outage.
 
 ## Development
 
