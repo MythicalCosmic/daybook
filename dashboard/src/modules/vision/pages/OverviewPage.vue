@@ -63,7 +63,7 @@ const compareLabel = computed(() => {
 
 function reason(field: Parameters<typeof missingReason>[0]): string | undefined {
   if (!data.value) return undefined;
-  const why = missingReason(field, data.value);
+  const why = missingReason(field, data.value, company.enabled("sales"));
   return why ? t(`vision.missing.${why}`) : undefined;
 }
 

@@ -57,10 +57,17 @@ export function comparedLeft(totals: Totals): number | null {
   return Math.max(compare.visitors - compare.receipts, 0);
 }
 
-export type MissingReason = "no_entrance" | "no_sales" | "undercount" | "no_visitors" | "no_counter";
+export type MissingReason = "no_entrance" | "no_sales" | "no_receipts" | "undercount" | "no_visitors" | "no_counter";
 
-/** Why a headline number is empty, so the tile can say it instead of a bare dash. */
-export function missingReason(field: "visitors" | "receipts" | "conversion" | "left" | "wait", overview: Pick<Overview, "totals" | "setup">): MissingReason | null {
+/** Why a headline number is empty, so the tile can say it instead of a bare dash. Receipts are
+ * null both while the sales module is off and, with it on, on a day without a single receipt (the
+ * backend can't count sales kept as daily totals): `salesOn` tells the two apart. */
+export function missingReason(field: "visitors" | "receipts" | "conversion" | "left" | "wait", overview: Pick<Overview, "totals" | "setup">, salesOn = false): MissingReason | null {
+  const reason = missingReasonRaw(field, overview);
+  return reason === "no_sales" && salesOn ? "no_receipts" : reason;
+}
+
+function missingReasonRaw(field: "visitors" | "receipts" | "conversion" | "left" | "wait", overview: Pick<Overview, "totals" | "setup">): MissingReason | null {
   const { totals, setup } = overview;
   switch (field) {
     case "visitors":

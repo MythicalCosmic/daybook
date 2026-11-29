@@ -51,6 +51,7 @@
   "vision.kpi.noAlerts": "No alerts",
   "vision.missing.no_entrance": "No entrance camera",
   "vision.missing.no_sales": "Sales module is off",
+  "vision.missing.no_receipts": "No receipts",
   "vision.missing.undercount": "More receipts than visitors: check the entrance line",
   "vision.missing.no_visitors": "Nobody came in yet",
   "vision.missing.no_counter": "No counter camera",

@@ -51,6 +51,7 @@
   "vision.kpi.noAlerts": "Тревог нет",
   "vision.missing.no_entrance": "Нет камеры на входе",
   "vision.missing.no_sales": "Модуль продаж выключен",
+  "vision.missing.no_receipts": "Чеков нет",
   "vision.missing.undercount": "Чеков больше, чем посетителей: проверьте линию входа",
   "vision.missing.no_visitors": "Пока никто не зашёл",
   "vision.missing.no_counter": "Нет камеры над кассой",

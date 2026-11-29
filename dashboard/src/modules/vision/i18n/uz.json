@@ -51,6 +51,7 @@
   "vision.kpi.noAlerts": "Ogohlantirish yo‘q",
   "vision.missing.no_entrance": "Kirish kamerasi yo‘q",
   "vision.missing.no_sales": "Savdo moduli o‘chiq",
+  "vision.missing.no_receipts": "Chek yo‘q",
   "vision.missing.undercount": "Cheklar tashrifdan ko‘p: kirish chizig‘ini tekshiring",
   "vision.missing.no_visitors": "Hali hech kim kirmadi",
   "vision.missing.no_counter": "Kassa kamerasi yo‘q",

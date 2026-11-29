@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/core/modules";
 import { mergeModuleMessages } from "@/i18n";
-import { json } from "@/test/fixtures";
+import { company, json, me } from "@/test/fixtures";
+import { useSessionStore } from "@/stores/session";
 import { mountWithProviders, testApp } from "@/test/plugins";
 
 import { bySeverity, comparedLeft, conversionPercent, conversionPoints, hourRange, missingReason, needsSetup, peakHour, percentChange, trimHours, waitHeat } from "../lib/overview";
@@ -98,6 +99,9 @@ describe("the numbers", () => {
     const noSales = { setup: { ...setup, entrance: true }, totals: totals({ receipts: null, conversion: null, left: null }) };
     expect(missingReason("receipts", noSales)).toBe("no_sales");
     expect(missingReason("conversion", noSales)).toBe("no_sales");
+    // With the sales module on, a null is a day without receipts, not a switched-off module.
+    expect(missingReason("receipts", noSales, true)).toBe("no_receipts");
+    expect(missingReason("conversion", noSales, true)).toBe("no_receipts");
     expect(missingReason("left", noSales)).toBe("no_sales");
     const undercount = { setup: { ...setup, entrance: true }, totals: totals({ visitors: 80, receipts: 95, conversion: null, conversion_note: "entrance_undercount" }) };
     expect(missingReason("conversion", undercount)).toBe("undercount");
@@ -149,8 +153,9 @@ describe("the overview page", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  async function render() {
+  async function render(features?: string[]) {
     const app = await testApp("/c/1/vision");
+    if (features) useSessionStore().me = me([company({ features: features as never })]);
     const { wrapper } = mountWithProviders(OverviewPage, { plugins: app.plugins });
     await vi.waitFor(() => expect(wrapper.find("[data-headline], [data-pitch]").exists()).toBe(true), { timeout: 4000 });
     return wrapper;
@@ -183,11 +188,15 @@ describe("the overview page", () => {
     wrapper.unmount();
   });
 
-  it("says when the sales module is off", async () => {
+  it("says when the sales module is off, and when it is on but there were no receipts", async () => {
     answer = overview({ totals: totals({ receipts: null, conversion: null, left: null }) });
-    const wrapper = await render();
-    expect(wrapper.find('[data-kpi="receipts"]').text()).toContain("Sales module is off");
-    wrapper.unmount();
+    const off = await render(["finance", "attendance", "vision"]);
+    expect(off.find('[data-kpi="receipts"]').text()).toContain("Sales module is off");
+    off.unmount();
+    const none = await render();
+    expect(none.find('[data-kpi="receipts"]').text()).toContain("No receipts");
+    expect(none.find('[data-kpi="receipts"]').text()).not.toContain("Sales module is off");
+    none.unmount();
   });
 
   it("sells Ko‘z to a company without boxes and leads to pairing", async () => {
