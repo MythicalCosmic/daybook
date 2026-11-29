@@ -108,6 +108,12 @@ dashboard_built() { # a build with the development sign-in kept (VITE_DEV_LOGIN=
 		VITE_DEV_LOGIN=1 npm run build >>"$STATE/build.log" 2>&1) || die "the dashboard build failed: $STATE/build.log"
 	touch "$mark"
 	ok "dashboard built"
+	# WhiteNoise lists the dashboard's files when Daybook starts, so a running one must restart.
+	if running backend; then
+		stop_one backend
+	elif curl -fs -o /dev/null --max-time 2 "$BACKEND/health/"; then
+		warn "restart the Daybook already running on $BACKEND, so it serves the new dashboard"
+	fi
 }
 
 backend_up() {
