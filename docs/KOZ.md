@@ -384,7 +384,8 @@ saw nobody at the counter (`queue_max == 0` on that camera and minute).
 - Video stays at the pharmacy. What leaves it: live frames while someone watches (kept 10 s in the
   cache, never stored), alert photos (kept `photos_keep_days`), snapshots for setup, and clips
   someone asked for (kept `clips_keep_days`).
-- Masks black out areas on everything sent; heads can be blurred on photos (`privacy_blur`).
+- Masks black out areas on everything sent; with `privacy_blur`, heads are blurred on alert
+  photos and on every live picture (§5.6 and §12), so a wall TV can face the customers.
 - Camera and NVR passwords never leave the agent and are never logged.
 - The audit log records pairing and revoking boxes, settings and zone changes, every clip request
   and the first live view of a camera per member per 10 minutes.
@@ -411,5 +412,84 @@ koz-agent selftest                                     # model, speed, server re
 
 ## 11. Not in the first build
 
-Server-side person re-identification of any kind; heatmaps; after-hours motion alarms; a Windows
-installer or service for the agent; AI-written summaries (every sentence is a template).
+Server-side person re-identification of any kind; stored heatmaps (the day's heat layer of §12.3
+lives only on the box); after-hours motion alarms; a Windows installer or service for the agent;
+AI-written summaries (every sentence is a template).
+
+## 12. Same-PC live view (box-direct)
+
+When the browser runs on the PC of the Ko‘z box (a pharmacy PC that does both, or a laptop shown
+on site), the live view takes its pictures straight from the box instead of through Daybook:
+8–15 pictures a second per camera instead of 1–4, every camera of the wall at once, and the
+pictures never leave the PC. Everything else (numbers, alerts, setup) still goes through Daybook.
+Relay frames (§5.6, §6.3) stay the fallback, and the only path for a browser elsewhere.
+
+### 12.1 `GET http://127.0.0.1:8737/local/hello`
+
+```json
+{"version": "0.2.0", "agent": {"id": 4, "name": "Asosiy qutisi", "branch": {"id": 1, "name": "Asosiy"}},
+ "server": "http://127.0.0.1:28000", "detector": "yolox-s", "device": "cuda", "max_fps": 12,
+ "cameras": [{"key": "nvr:3", "name": "Kassa 1", "online": true, "enabled": true,
+              "w": 640, "h": 360, "fps": 8.1}]}
+```
+
+- `agent` is null until the box is paired; `fps` is the camera's analysed frames per second.
+- **Who may read it**: the status server answers only on loopback (`Host` 127.0.0.1, localhost or
+  [::1], as today). A request with an `Origin` header is answered only when the origin is the
+  paired Daybook's origin, or `http://127.0.0.1:<any port>` or `http://localhost:<any port>`;
+  those get `Access-Control-Allow-Origin: <origin>` and `Vary: Origin`, and any other origin
+  gets 403 with no data. `OPTIONS` preflights get `Access-Control-Allow-Methods: GET`,
+  `Access-Control-Allow-Private-Network: true` and 204. A request without `Origin` (curl, the
+  status page itself) is answered.
+- **The dashboard** asks once when the live page opens (1 s timeout) and again every 30 s while it
+  has no answer, but only when the dashboard itself is served from a loopback or private address,
+  or `localStorage["koz.direct"] === "1"` (so a production page never triggers the browser's
+  local-network prompt). It uses the box only for cameras whose `agent_id` equals `agent.id`.
+
+### 12.2 `GET http://127.0.0.1:8737/local/stream?keys=nvr:1,nvr:3&fps=8&width=640`
+
+- `keys`: up to 32 camera keys, comma-separated; unknown keys are ignored. `fps`: 1–15 per camera
+  (default 8). `width`: 320–1280 (default 640), never upscaled. CORS as in 12.1.
+- 200 `application/octet-stream`, `Cache-Control: no-store`, `Connection: close`; the body runs
+  until the browser closes it. It is a sequence of messages, each: `uint32` big-endian length,
+  the meta (UTF-8 JSON), `uint32` big-endian length, the JPEG (0 bytes for a ping).
+- A frame's meta (§5.6 plus `seq`, `analysed`, `fps`, `age_s`, `score` and the counters):
+
+```json
+{"key": "nvr:3", "seq": 1042, "at": "2026-11-30T09:12:01.250Z", "w": 640, "h": 360,
+ "analysed": true, "fps": 8.1, "queue": 2, "staff": 1, "entered_today": 41, "exited_today": 37,
+ "people": [{"track": 17, "box": [0.31, 0.22, 0.12, 0.55], "role": "customer", "zone": "q1",
+             "wait_s": 45, "age_s": 61, "score": 0.87}]}
+```
+
+  - The JPEG is the very frame the boxes were found on (so they match exactly), masked, heads
+    blurred when `privacy_blur`, never annotated (the dashboard draws).
+  - `age_s`: whole seconds since the person's track began on this camera (it ends when they leave
+    the picture; nothing is kept). `analysed: false`: the camera is not enabled (or not analysed
+    yet), `people` is empty and the picture is its latest one.
+  - A camera is sent only when it has a new frame, at most `fps` a second; streams with the same
+    `width` share one JPEG per frame.
+- With no frame for 2 s the box sends a ping: meta `{"ping": true, "at": "…"}` and an empty JPEG.
+- **Faster analysis while watched**: while any stream asks for a camera, the box analyses it at the
+  stream's `fps` (capped by its `max_fps` and by its total budget, cameras taking turns), even
+  above `analysis_fps`. Minute stats (§5.7) stay per-frame averages, so they are unaffected.
+
+### 12.3 `GET http://127.0.0.1:8737/local/heatmap?key=nvr:3`
+
+```json
+{"key": "nvr:3", "since": "2026-11-30T00:00:00+05:00", "gw": 48, "gh": 27, "max": 913, "cells": [0, 0, 3, …]}
+```
+
+Where people stood today: the foot points of every analysed frame counted on a `gw` × `gh` grid
+(row by row from the top-left), since local midnight. It lives only in the box's memory (a restart
+starts it again) and never goes to Daybook. The dashboard draws it as a soft heat layer under the
+boxes and refreshes it every 10 s.
+
+### 12.4 The box on a strong PC
+
+- `koz-agent run --device auto|cpu|cuda --model tiny|s`: `auto` (the default) uses an NVIDIA GPU
+  through ONNX Runtime's CUDA provider when it is installed and working, else the CPU. `--model s`
+  (YOLOX-s, the same Apache-2.0 release) finds smaller and half-hidden people; it is the default on
+  a GPU, `tiny` on the CPU.
+- The total budget (`--budget`, inferences a second for all cameras) and `--max-fps` (the cap of
+  12.2) default to 6 and 4 on the CPU and to what `selftest` measured on the GPU.
