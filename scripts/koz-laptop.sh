@@ -206,7 +206,7 @@ box_up() { # mode
 			die "the box stopped: $STATE/box.log"
 		fi
 		[[ "$waited" -ge 240 ]] && die "the box didn't start in 4 minutes: $STATE/box.log"
-		now="$(grep -oE 'downloading the [A-Za-z0-9-]+ model|measured [a-z]+-[a-z]+' "$STATE/box.log" 2>/dev/null | tail -1)"
+		now="$(grep -oE 'downloading the [A-Za-z0-9-]+ model|measured [a-z]+-[a-z]+' "$STATE/box.log" 2>/dev/null | tail -1 || true)"
 		[[ -n "$now" && "$now" != "$last" ]] && printf '    %s…\n' "$now" && last="$now"
 		sleep 2
 		waited=$((waited + 2))
