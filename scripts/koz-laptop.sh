@@ -41,8 +41,11 @@ die() {
 	exit 1
 }
 
-mode_company() { [[ "$1" == sim ]] && echo "Ko‘z sinov dorixonasi" || echo "911 Dorixona"; }
-mode_home() { [[ "$1" == sim ]] && echo "$DATA/daybook-koz-sim" || echo "$DATA/daybook-koz"; }
+# KOZ_COMPANY, KOZ_BOX_NAME and KOZ_BOX_HOME point a test run (a fake NVR) elsewhere, so it never
+# touches the real box's login or the real company's cameras.
+mode_company() { [[ -n "${KOZ_COMPANY:-}" ]] && echo "$KOZ_COMPANY" && return; [[ "$1" == sim ]] && echo "Ko‘z sinov dorixonasi" || echo "911 Dorixona"; }
+mode_home() { [[ -n "${KOZ_BOX_HOME:-}" ]] && echo "$KOZ_BOX_HOME" && return; [[ "$1" == sim ]] && echo "$DATA/daybook-koz-sim" || echo "$DATA/daybook-koz"; }
+BOX_NAME="${KOZ_BOX_NAME:-Asosiy qutisi}"
 
 manage() { (cd "$ROOT" && uv run --frozen --quiet backend/manage.py "$@"); }
 # shellcheck disable=SC2086 # KOZ_UV_ARGS holds several words on purpose
@@ -140,13 +143,13 @@ backend_up() {
 company_setup() { # mode → sets COMPANY_ID, BOX_ID; pairs the box with this Daybook if needed
 	local company info paired_to
 	company="$(mode_company "$1")"
-	info="$(manage koz_laptop setup --company "$company" --owner-tg "$OWNER_TG" --json)"
+	info="$(manage koz_laptop setup --company "$company" --box "$BOX_NAME" --owner-tg "$OWNER_TG" --json)"
 	COMPANY_ID="$(helper get company <<<"$info")"
 	BOX_ID="$(helper get box <<<"$info")"
 	paired_to="$(helper paired "$BOX_HOME/agent.json")"
 	if [[ "$paired_to" != "$BACKEND|$BOX_ID" ]]; then
 		local code
-		code="$(manage koz_laptop setup --company "$company" --owner-tg "$OWNER_TG" --pair --json | helper get code)"
+		code="$(manage koz_laptop setup --company "$company" --box "$BOX_NAME" --owner-tg "$OWNER_TG" --pair --json | helper get code)"
 		agent pair "$BACKEND" "$code" | sed 's/^/    /' || die "pairing failed"
 	fi
 	ok "$company · box $BOX_ID paired"
