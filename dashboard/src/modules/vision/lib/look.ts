@@ -13,6 +13,9 @@ export const ROLE_COLOR: Record<PersonRole, string> = {
 
 export const WAIT_COLOR = { calm: "#ffffff", long: "#ffd36b", over: "#ff8466" } as const;
 
+/** A person on a camera without a pharmacist zone: nobody can be told apart, so a calm sky blue. */
+export const NEUTRAL_COLOR = "#a9d6ff";
+
 export const ZONE_COLOR: Record<ZoneKind, string> = {
   queue: "#ffb46e",
   staff: "#74d4a3",

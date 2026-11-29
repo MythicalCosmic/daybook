@@ -25,8 +25,10 @@ const props = withDefaults(
     size?: "page" | "tv";
     /** Show the camera button (not on the TV). */
     actions?: boolean;
+    /** Side by side in one row, one line each: the wall of many cameras needs the screen. */
+    dense?: boolean;
   }>(),
-  { cameras: () => [], liveAt: 0, canVideo: false, size: "page", actions: true },
+  { cameras: () => [], liveAt: 0, canVideo: false, size: "page", actions: true, dense: false },
 );
 
 const emit = defineEmits<{ look: [cameraId: number]; video: [alert: Alert] }>();
@@ -44,7 +46,8 @@ const shown = computed(() =>
       const waiting = camera?.queue ?? alert.peak_queue ?? 0;
       const wait = camera?.wait_s ? tickingWait(camera.wait_s, props.liveAt, clock.value) : alert.peak_wait_s;
       const since = Math.max(0, Math.floor((clock.value - new Date(alert.started_at).getTime()) / 1000));
-      const where = alert.camera ? `${alert.camera.name} (${alert.branch.name})` : alert.branch.name;
+      // Side by side there is room for the camera, not the branch (it is the page's branch).
+      const where = alert.camera ? (props.dense ? alert.camera.name : `${alert.camera.name} (${alert.branch.name})`) : alert.branch.name;
       return {
         alert,
         title: `${t(`vision.alert.kind.${alert.kind}`)} · ${where}`,
@@ -59,13 +62,14 @@ const shown = computed(() =>
 </script>
 
 <template>
-  <TransitionGroup tag="div" name="koz-banner" :class="['flex flex-col', size === 'tv' ? 'gap-3' : 'gap-2']" role="status" aria-live="polite">
+  <TransitionGroup tag="div" name="koz-banner" :class="[dense ? 'grid gap-2 md:grid-cols-2 xl:grid-cols-3' : 'flex flex-col', size === 'tv' ? 'gap-3' : 'gap-2']" role="status" aria-live="polite">
     <article
       v-for="item in shown"
       :key="item.alert.id"
-      class="koz-banner relative flex flex-wrap items-center gap-x-4 gap-y-2 overflow-hidden rounded-[16px] px-4 py-3"
+      :class="['koz-banner relative flex items-center overflow-hidden', dense ? 'min-w-0 gap-3 rounded-[14px] px-3 py-2' : 'flex-wrap gap-x-4 gap-y-2 rounded-[16px] px-4 py-3']"
       :data-kind="item.alert.kind"
       :data-size="size"
+      :data-dense="dense || undefined"
       :data-alert="item.alert.id"
     >
       <span class="koz-banner-sweep pointer-events-none absolute inset-0" aria-hidden="true" />
@@ -77,14 +81,18 @@ const shown = computed(() =>
         <h3 class="koz-banner-title truncate font-semibold">{{ item.title }}</h3>
         <p class="koz-banner-body truncate">{{ item.body }}</p>
       </div>
-      <div class="relative flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full sm:shrink-0">
+      <div :class="['relative flex min-w-0 items-center', dense ? 'shrink-0 gap-1.5' : 'flex-wrap gap-2 max-sm:w-full sm:shrink-0']">
         <span v-if="item.alert.acknowledged_by" class="koz-banner-chip inline-flex max-w-[16rem] items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold">
           <Check :size="13" class="shrink-0" /><span class="truncate">{{ t("vision.banner.going", { name: item.alert.acknowledged_by.name }) }}</span>
         </span>
         <span class="koz-banner-timer inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold tabular-nums" :aria-label="t('vision.banner.since', { time: item.since })">
           <span class="koz-banner-dot size-1.5 rounded-full" aria-hidden="true" />{{ item.since }}
         </span>
-        <template v-if="actions && size !== 'tv'">
+        <template v-if="actions && size !== 'tv' && dense">
+          <button v-if="item.alert.camera" type="button" class="koz-banner-mini" :aria-label="t('vision.banner.look')" :title="t('vision.banner.look')" @click="emit('look', item.alert.camera.id)"><ScanEye :size="15" /></button>
+          <button v-if="canVideo && item.alert.camera" type="button" class="koz-banner-mini" :aria-label="t('vision.video')" :title="t('vision.video')" @click="emit('video', item.alert)"><Play :size="15" /></button>
+        </template>
+        <template v-else-if="actions && size !== 'tv'">
           <UiButton v-if="item.alert.camera" size="sm" variant="secondary" :icon="ScanEye" @click="emit('look', item.alert.camera.id)">{{ t("vision.banner.look") }}</UiButton>
           <UiButton v-if="canVideo && item.alert.camera" size="sm" variant="secondary" :icon="Play" @click="emit('video', item.alert)">{{ t("vision.video") }}</UiButton>
         </template>
@@ -115,6 +123,52 @@ const shown = computed(() =>
 [data-theme="dark"] .koz-banner[data-kind="unattended"] {
   --tone-soft: #3d1711;
   --tone-ink: #ffc2b5;
+}
+/* Dense: one line each, side by side. */
+.koz-banner[data-dense] .koz-banner-icon {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.koz-banner[data-dense] .koz-banner-title {
+  font-size: 0.8125rem;
+  line-height: 1.15rem;
+}
+.koz-banner[data-dense] .koz-banner-body {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.koz-banner[data-dense] .koz-banner-timer {
+  padding: 0.125rem 0.5rem;
+  font-size: 0.75rem;
+}
+/* Dense on the TV: still read from across the room. */
+.koz-banner[data-dense][data-size="tv"] .koz-banner-title {
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+}
+.koz-banner[data-dense][data-size="tv"] .koz-banner-body {
+  font-size: 0.95rem;
+  line-height: 1.3rem;
+}
+.koz-banner[data-dense][data-size="tv"] .koz-banner-timer {
+  font-size: 1rem;
+}
+.koz-banner-mini {
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  place-items: center;
+  border-radius: 999px;
+  color: inherit;
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+  transition: background 0.15s ease;
+}
+.koz-banner-mini:hover {
+  background: color-mix(in srgb, var(--tone) 28%, transparent);
+}
+.koz-banner-mini:focus-visible {
+  outline: 2px solid var(--tone);
+  outline-offset: 1px;
 }
 .koz-banner-sweep {
   background: linear-gradient(105deg, transparent 20%, color-mix(in srgb, var(--tone) 14%, transparent) 45%, transparent 70%);

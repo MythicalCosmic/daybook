@@ -137,6 +137,40 @@ function camera(id: number, key: string, name: string, role: CameraRole, branch:
   };
 }
 
+/**
+ * `localStorage["koz.fixture.cameras"] = "24"`: a big pharmacy with that many cameras on the first
+ * box, to try the wall "on one screen" (the real NVR has 24).
+ */
+function fixtureCameras(): number {
+  try {
+    const value = Number(globalThis.localStorage?.getItem("koz.fixture.cameras"));
+    return Number.isInteger(value) && value > 6 ? Math.min(value, 48) : 6;
+  } catch {
+    return 6;
+  }
+}
+
+const MORE: Array<[string, CameraRole]> = [
+  ["Kassa 3", "counter"],
+  ["Zal 2", "floor"],
+  ["Kirish 2", "entrance"],
+  ["Vitrina", "floor"],
+  ["Retsept bo‘limi", "counter"],
+  ["Yo‘lak", "floor"],
+  ["Kosmetika", "floor"],
+  ["Ombor 2", "storeroom"],
+  ["Kassa 4", "counter"],
+  ["Bolalar bo‘limi", "floor"],
+  ["Orqa eshik", "entrance"],
+  ["Zal 3", "floor"],
+  ["Optika", "floor"],
+  ["Kassa 5", "counter"],
+  ["Hovli", "other"],
+  ["Qabul", "counter"],
+  ["Zal 4", "floor"],
+  ["Ofis", "other"],
+];
+
 export function worldFor(companyId: number): World {
   let world = worlds.get(companyId);
   if (world) return world;
@@ -187,6 +221,12 @@ export function worldFor(companyId: number): World {
           camera(base + 3, "nvr:4", "Ombor", "storeroom", branch, agentId, index),
           camera(base + 4, "nvr:5", "Kamera 5", "other", branch, agentId, index, { snapshot_at: isoAgo(25 * 60) }),
         );
+        const many = fixtureCameras();
+        for (let n = 7; n <= many; n++) {
+          const [name, role] = MORE[(n - 7) % MORE.length]!;
+          world!.cameras.push(camera(base + 10 + n, `nvr:${n}`, n - 7 < MORE.length ? name : `Kamera ${n}`, role, branch, agentId, n % 4));
+        }
+        world!.agents[0]!.cameras = world!.cameras.filter((c) => c.agent_id === agentId).length;
       }
     });
   }

@@ -19,7 +19,8 @@ export const routes: RouteRecordRaw[] = [
     path: "vision/live",
     name: "vision.live",
     component: () => lazy().then((m) => m.pages.live()),
-    meta: { title: "vision.nav.live" },
+    // The whole width: a wall of 24 cameras uses a wide screen (the page pads itself).
+    meta: { title: "vision.nav.live", layout: "full" },
   },
   {
     path: "vision/alerts",

@@ -3,7 +3,8 @@
  * A camera on the live wall or the focus rail: the live picture with its overlay, the name and
  * role on glass in a corner, the live mark, and its numbers at the bottom (people, queue, the
  * longest wait ticking). Pictures are asked for only while the tile is on screen. Clicking a tile
- * opens it in focus.
+ * opens it in focus. `dense` is the wall "on one screen" (up to 24 small tiles at 8 pictures a
+ * second): solid glass instead of blur and only the numbers that matter.
  */
 import { Hourglass, UserRound, Users } from "@lucide/vue";
 import { useIntersectionObserver } from "@vueuse/core";
@@ -33,8 +34,13 @@ const props = withDefaults(
     enabled?: boolean;
     /** Ko‘z counts on this camera (its switch in Cameras and boxes). */
     analysed?: boolean;
+    /** Trails of where people walked, and the day's heat (from the box on this PC). */
+    trails?: boolean;
+    heat?: boolean;
+    /** A small tile of a wall with many cameras. */
+    dense?: boolean;
   }>(),
-  { size: "wall", selected: false, enabled: true, analysed: true },
+  { size: "wall", selected: false, enabled: true, analysed: true, trails: false, heat: false, dense: false },
 );
 
 const emit = defineEmits<{ open: [id: number] }>();
@@ -84,6 +90,7 @@ function open(event?: Event): void {
     :aria-label="clickable ? t('vision.camera.open', { name: camera.name }) : undefined"
     :aria-pressed="clickable ? selected : undefined"
     :data-camera="camera.id"
+    :data-dense="dense || undefined"
     @click="open"
     @keydown.enter.prevent="open"
     @keydown.space.prevent="open"
@@ -100,34 +107,43 @@ function open(event?: Event): void {
       :zones-visible="size !== 'rail'"
       :compact="size !== 'focus'"
       :label="label"
-      :rounded="size === 'rail' ? '12px' : '16px'"
+      :rounded="size === 'rail' ? '12px' : dense ? '12px' : '16px'"
+      :tier="size === 'focus' ? 'focus' : 'wall'"
+      :trails="trails && size !== 'rail'"
+      :heat="heat && size !== 'rail'"
+      :dense="dense"
     >
       <!-- On-screen display: name and role, the live mark, the numbers. -->
-      <div class="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2.5" :class="size === 'focus' && 'p-3.5'">
-        <span class="koz-glass inline-flex min-w-0 items-center gap-2 rounded-full py-1 pl-2.5 pr-3" data-reserve>
-          <span :class="['truncate font-semibold text-white', size === 'focus' ? 'text-sm' : 'text-xs']">{{ camera.name }}</span>
-          <span v-if="size !== 'rail'" class="shrink-0 text-[11px] font-medium text-white/60">{{ t(`vision.role.${camera.role}`) }}</span>
+      <div class="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2" :class="dense ? 'p-1.5' : size === 'focus' ? 'p-3.5' : 'p-2.5'">
+        <span :class="['koz-glass inline-flex min-w-0 items-center rounded-full', dense ? 'gap-1.5 py-0.5 pl-1.5 pr-2' : 'gap-2 py-1 pl-2.5 pr-3']" data-reserve>
+          <span v-if="dense && camera.online && !camera.stale" class="koz-rec size-1.5 shrink-0 rounded-full bg-[#ff5a4e]" />
+          <span :class="['truncate font-semibold text-white', size === 'focus' ? 'text-sm' : dense ? 'text-[11px]' : 'text-xs']">{{ camera.name }}</span>
+          <span v-if="size !== 'rail' && !dense" class="shrink-0 text-[11px] font-medium text-white/60">{{ t(`vision.role.${camera.role}`) }}</span>
         </span>
-        <span v-if="camera.online && !camera.stale && canVideo" class="koz-glass inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-[10.5px] font-bold uppercase tracking-[0.06em] text-white" data-reserve>
+        <span v-if="camera.online && !camera.stale && canVideo && !dense" class="koz-glass inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-[10.5px] font-bold uppercase tracking-[0.06em] text-white" data-reserve>
           <span class="koz-rec size-1.5 rounded-full bg-[#ff5a4e]" />{{ t("vision.live.onAir") }}
         </span>
       </div>
-      <div v-if="camera.online && size !== 'rail' && !analysed" class="pointer-events-none absolute inset-x-0 bottom-0 p-2.5">
-        <span class="koz-glass inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold text-white/80" data-reserve>{{ t("vision.camera.notAnalysed") }}</span>
+      <div v-if="camera.online && size !== 'rail' && !analysed" class="pointer-events-none absolute inset-x-0 bottom-0" :class="dense ? 'p-1.5' : 'p-2.5'">
+        <span :class="['koz-glass inline-flex items-center rounded-full font-semibold text-white/80', dense ? 'px-2 py-0.5 text-[10.5px]' : 'px-2.5 py-1 text-xs']" data-reserve>{{ t("vision.camera.notAnalysed") }}</span>
       </div>
-      <div v-else-if="camera.online && size !== 'rail' && camera.people !== null" class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end gap-1.5 p-2.5" :class="size === 'focus' && 'p-3.5'" data-reserve-children>
-        <span class="koz-glass inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums text-white">
-          <Users :size="13" class="text-white/70" />{{ fmt.number(camera.people) }}
+      <div v-else-if="camera.online && size !== 'rail' && camera.people !== null" class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end gap-1.5" :class="dense ? 'gap-1 p-1.5' : size === 'focus' ? 'p-3.5' : 'p-2.5'" data-reserve-children>
+        <span :class="['koz-glass inline-flex items-center rounded-full font-semibold tabular-nums text-white', dense ? 'gap-1 px-1.5 py-0.5 text-[10.5px]' : 'gap-1.5 px-2.5 py-1 text-xs']">
+          <Users :size="dense ? 11 : 13" class="text-white/70" />{{ fmt.number(camera.people) }}
         </span>
         <template v-if="counter">
-          <span :class="['koz-glass inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums', busy ? 'text-[#ffd36b]' : 'text-white']">
-            <UserRound :size="13" class="opacity-70" />{{ t("vision.counter.queueOf", { n: camera.queue ?? 0 }) }}
+          <span :class="['koz-glass inline-flex items-center rounded-full font-semibold tabular-nums', dense ? 'gap-1 px-1.5 py-0.5 text-[10.5px]' : 'gap-1.5 px-2.5 py-1 text-xs', busy ? 'text-[#ffd36b]' : 'text-white']">
+            <UserRound :size="dense ? 11 : 13" class="opacity-70" />{{ dense ? fmt.number(camera.queue ?? 0) : t("vision.counter.queueOf", { n: camera.queue ?? 0 }) }}
           </span>
           <span
             v-if="wait !== null && wait > 0"
-            :class="['koz-glass inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums', level === 'over' ? 'text-[#ff8466]' : level === 'long' ? 'text-[#ffd36b]' : 'text-white']"
+            :class="[
+              'koz-glass inline-flex items-center rounded-full font-semibold tabular-nums',
+              dense ? 'gap-1 px-1.5 py-0.5 text-[10.5px]' : 'gap-1.5 px-2.5 py-1 text-xs',
+              level === 'over' ? 'text-[#ff8466]' : level === 'long' ? 'text-[#ffd36b]' : 'text-white',
+            ]"
           >
-            <Hourglass :size="13" class="opacity-70" />{{ formatClock(wait) }}
+            <Hourglass :size="dense ? 11 : 13" class="opacity-70" />{{ formatClock(wait) }}
           </span>
         </template>
       </div>
@@ -164,6 +180,15 @@ function open(event?: Event): void {
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+/* 24 tiles at 8 pictures a second: blur under every chip would cost the GPU each frame. */
+.koz-tile[data-dense] .koz-glass {
+  background: rgb(14 11 9 / 0.74);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.koz-tile[data-dense] {
+  border-radius: 12px;
 }
 .koz-rec {
   box-shadow: 0 0 0 0 rgb(255 90 78 / 0.7);
