@@ -32,6 +32,8 @@ KOZ_WIFI="${KOZ_WIFI:-}"
 # The NVR's web (ISAPI) and RTSP ports; only a test NVR needs others.
 KOZ_NVR_PORT="${KOZ_NVR_PORT:-80}"
 KOZ_RTSP_PORT="${KOZ_RTSP_PORT:-554}"
+# Extra `koz-agent nvr set` flags, e.g. "--channels 1-24" for an NVR that can't list its channels.
+KOZ_NVR_ARGS="${KOZ_NVR_ARGS:-}"
 # Extra arguments for `koz-agent run` and for uv.
 KOZ_RUN_ARGS="${KOZ_RUN_ARGS:-}"
 KOZ_UV_ARGS="${KOZ_UV_ARGS:-}"
@@ -191,7 +193,8 @@ nvr_login() { # asks for the login if the box has none for $KOZ_NVR (or when for
 		exit 1
 	fi
 	say "the NVR's login (it is tried once and kept on this laptop only)"
-	agent nvr set "$KOZ_NVR" --port "$KOZ_NVR_PORT" --rtsp-port "$KOZ_RTSP_PORT" </dev/tty ||
+	# shellcheck disable=SC2086 # extra flags, split on purpose
+	agent nvr set "$KOZ_NVR" --port "$KOZ_NVR_PORT" --rtsp-port "$KOZ_RTSP_PORT" $KOZ_NVR_ARGS </dev/tty ||
 		die "the NVR login was not saved"
 }
 
