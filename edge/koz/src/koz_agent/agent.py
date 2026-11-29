@@ -13,7 +13,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 from . import __version__
@@ -49,6 +49,8 @@ CLIP_GRACE_S = 2.0
 FRAME_MAX_BYTES = 400_000
 FRAME_MAX_WIDTH = 960
 SNAPSHOT_MAX_BYTES = 1_500_000
+PREDICT_MAX_S = 1.0  # predicted frames (§12.2 ``predict=1``) at most this long after analysis
+PREDICT_SHIFT_S = 0.6  # and boxes moved by at most this much of their velocity
 
 
 @dataclass
@@ -115,6 +117,22 @@ class Cam:
         if self.result is None or now - self.result.t > FRESH_RESULT_S:
             return None
         return self.result
+
+
+def _moved(person, shift_s: float, gap_s: float):
+    """A person ``gap_s`` after their analysed frame: the box moved by ``shift_s`` of their
+    velocity (kept inside the picture), their age and wait grown by the gap."""
+    dx, dy = person.vx * shift_s, person.vy * shift_s
+    x1, y1, x2, y2 = person.box
+    dx = min(max(dx, -x1), 1.0 - x2)
+    dy = min(max(dy, -y1), 1.0 - y2)
+    return replace(
+        person,
+        box=(x1 + dx, y1 + dy, x2 + dx, y2 + dy),
+        foot=(person.foot[0] + dx, person.foot[1] + dy),
+        age_s=person.age_s + gap_s,
+        wait_s=person.wait_s + gap_s if person.wait_s is not None else None,
+    )
 
 
 class Agent:
@@ -266,6 +284,9 @@ class Agent:
                 for k in enabled
             }
         )
+        for key, cam in self.cams.items():  # pictures as often as a stream shows them
+            if hasattr(cam.source, "want_fps"):
+                cam.source.want_fps = min(25.0, max(8.0, wanted.get(key, 0.0)))
         for cam in self.cams.values():
             cam.incidents.rules = self.rules
         if self.recorder is not None:
@@ -842,9 +863,13 @@ class Agent:
 
     # --- the same-PC live view (§12) -------------------------------------------------------
 
-    def live_state(self, key: str) -> LiveState | None:
+    def live_state(self, key: str, *, predict: bool = False) -> LiveState | None:
         """A camera's picture for a same-PC stream: the analysed frame with its people when the
-        camera is analysed and fresh, else its latest picture (``analysed: false``)."""
+        camera is analysed and fresh, else its latest picture (``analysed: false``).
+
+        ``predict``: when the camera has a newer picture than its last analysed one (at most
+        ``PREDICT_MAX_S`` later), that picture with every box moved along its track's velocity
+        (``predicted: true``), so the wall plays at the stream's rate between analyses."""
         cam = self.cams.get(key)
         if cam is None:
             return None
@@ -858,6 +883,13 @@ class Agent:
             if frame is None:
                 return None
             people = list(result.people) if analysed and result is not None else []
+            predicted = False
+            if predict and analysed and result is not None:
+                latest = cam.source.latest()
+                gap = latest.t - result.t if latest is not None else 0.0
+                if latest is not None and latest.seq > frame.seq and 0 < gap <= PREDICT_MAX_S:
+                    frame, predicted = latest, True
+                    people = [_moved(p, min(gap, PREDICT_SHIFT_S), gap) for p in people]
             meta = {
                 "key": key,
                 "seq": frame.seq,
@@ -870,6 +902,8 @@ class Agent:
                 "exited_today": cam.exited_today,
                 "people": [p.to_meta(local=True) for p in people],
             }
+            if predicted:
+                meta["predicted"] = True
             return LiveState(
                 seq=frame.seq,
                 image=frame.image,
@@ -878,6 +912,7 @@ class Agent:
                 people=people,
                 zones=cam.zones,
                 blur=self.rules.privacy_blur,
+                predicted=predicted,
             )
 
     def hello(self) -> dict:

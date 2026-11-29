@@ -125,6 +125,7 @@ class LiveState:
     people: list = field(default_factory=list)  # Person objects, for the head blur
     zones: object = None
     blur: bool = False
+    predicted: bool = False
 
 
 class LiveHub:
@@ -193,8 +194,8 @@ class LiveHub:
         Returns (identity, bytes); a stream sends it when the identity changed."""
         if state is None:
             return None
-        identity = (state.seq, state.analysed, state.blur)
-        cache_key = (key, width)
+        identity = (state.seq, state.analysed, state.blur, state.predicted)
+        cache_key = (key, width, state.predicted)
         with self._lock:
             hit = self._cache.get(cache_key)
             if hit is not None and hit[0] == identity:

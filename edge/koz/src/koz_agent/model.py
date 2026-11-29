@@ -1,5 +1,9 @@
-"""The YOLOX-tiny model (Apache-2.0), fetched on first use from Megvii's official release and
-checked against a pinned SHA-256. It lives in the agent's data folder and is never committed."""
+"""The YOLOX models (Apache-2.0), fetched on first use from Megvii's official release and checked
+against a pinned SHA-256. They live in the agent's data folder and are never committed.
+
+- ``tiny`` (YOLOX-tiny, 416×416): the CPU's model, about 33 ms a picture on an i5-13420H.
+- ``s`` (YOLOX-s, 640×640): finds smaller and half-hidden people; the default on a GPU (§12.4).
+"""
 
 from __future__ import annotations
 
@@ -7,6 +11,7 @@ import hashlib
 import logging
 import os
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
@@ -15,12 +20,44 @@ from .paths import models_dir
 
 log = logging.getLogger(__name__)
 
-MODEL_URL = (
-    "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_tiny.onnx"
-)
-MODEL_FILE = "yolox_tiny.onnx"
-# Observed on 2026-11-23 (20,219,662 bytes; input "images" 1×3×416×416, output 1×3549×85).
-MODEL_SHA256 = "427cc366d34e27ff7a03e2899b5e3671425c262ea2291f88bb942bc1cc70b0f7"
+RELEASE = "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/"
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    name: str  # "tiny" or "s"
+    label: str
+    file: str
+    sha256: str
+    size: tuple[int, int]  # input (height, width)
+
+    @property
+    def url(self) -> str:
+        return RELEASE + self.file
+
+
+MODELS: dict[str, ModelSpec] = {
+    # Observed on 2026-11-23 (20,219,662 bytes; input "images" 1×3×416×416, output 1×3549×85).
+    "tiny": ModelSpec(
+        "tiny",
+        "YOLOX-tiny",
+        "yolox_tiny.onnx",
+        "427cc366d34e27ff7a03e2899b5e3671425c262ea2291f88bb942bc1cc70b0f7",
+        (416, 416),
+    ),
+    # Observed on 2026-11-30 (35,858,002 bytes; input 1×3×640×640, output 1×8400×85).
+    "s": ModelSpec(
+        "s",
+        "YOLOX-s",
+        "yolox_s.onnx",
+        "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063",
+        (640, 640),
+    ),
+}
+
+MODEL_URL = MODELS["tiny"].url
+MODEL_FILE = MODELS["tiny"].file
+MODEL_SHA256 = MODELS["tiny"].sha256
 
 
 class ModelError(RuntimeError):
@@ -35,8 +72,8 @@ def sha256_of(path: Path) -> str:
     return digest.hexdigest()
 
 
-def model_file(root: Path | None = None) -> Path:
-    return models_dir(root) / MODEL_FILE
+def model_file(root: Path | None = None, name: str = "tiny") -> Path:
+    return models_dir(root) / MODELS[name].file
 
 
 def ensure_model(
@@ -46,11 +83,13 @@ def ensure_model(
     expected: str | None = None,
     transport: httpx.BaseTransport | None = None,
     progress: Callable[[int, int | None], None] | None = None,
+    name: str = "tiny",
 ) -> Path:
     """The model's path, downloading it when missing. A file whose SHA-256 differs from the pinned
     one is deleted and fetched again; a download that does not match is refused."""
-    want = MODEL_SHA256 if expected is None else expected
-    path = model_file(root)
+    spec = MODELS[name]
+    want = spec.sha256 if expected is None else expected
+    path = model_file(root, name)
     if path.exists():
         if not want or sha256_of(path) == want:
             return path
@@ -61,10 +100,10 @@ def ensure_model(
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_suffix(".part")
     digest = hashlib.sha256()
-    log.info("downloading the YOLOX-tiny model from %s", MODEL_URL)
+    log.info("downloading the %s model from %s", spec.label, spec.url)
     with (
         httpx.Client(transport=transport, follow_redirects=True, timeout=60.0) as client,
-        client.stream("GET", MODEL_URL) as response,
+        client.stream("GET", spec.url) as response,
     ):
         if response.status_code != 200:
             raise ModelError(f"model download failed: HTTP {response.status_code}")

@@ -113,7 +113,7 @@ def cmd_pair(args) -> int:
 
 
 def cmd_nvr(args) -> int:
-    from .nvr import NvrAuthError, NvrClient, NvrError, parse_offset
+    from .nvr import NvrAuthError, NvrClient, NvrError, parse_channel_list, parse_offset
     from .settings import NvrSettings, Settings
 
     paths = _paths()
@@ -124,9 +124,11 @@ def cmd_nvr(args) -> int:
             _print("No NVR yet. Add one with `koz-agent nvr set <host>`.")
         for nvr in settings.nvrs:
             state = "wrong login — run `nvr set` again" if nvr.auth_failed_at else "ok"
+            kind = "main stream" if nvr.stream == 1 else "sub-stream"
+            listed = "typed" if nvr.manual_channels else "from the NVR"
             _print(
-                f"{nvr.host}:{nvr.port}  user {nvr.user}  time {nvr.time}  "
-                f"{len(nvr.channels)} channels  {state}"
+                f"{nvr.host}:{nvr.port} (RTSP {nvr.rtsp_port})  user {nvr.user}  time {nvr.time}  "
+                f"{len(nvr.channels)} channels {listed}, {kind}  {state}"
             )
         return 0
     if args.nvr_cmd == "remove":
@@ -143,6 +145,13 @@ def cmd_nvr(args) -> int:
         except ValueError:
             _print("--time is auto, utc or an offset such as +05:00")
             return 2
+    typed: list[int] | None = None
+    if args.channels:
+        try:
+            typed = parse_channel_list(args.channels)
+        except ValueError as exc:
+            _print(f"--channels: {exc}")
+            return 2
     default_user = settings.nvr(args.host).user if settings.nvr(args.host) else "admin"
     user = args.user or input(f"NVR user [{default_user}]: ").strip() or default_user
     password = getpass.getpass("NVR password (not shown): ")
@@ -150,23 +159,57 @@ def cmd_nvr(args) -> int:
         _print("No password given; nothing changed.")
         return 2
     nvr = settings.nvr(args.host) or NvrSettings(host=args.host)
-    nvr.port, nvr.rtsp_port, nvr.user, nvr.time = args.port, args.rtsp_port, user, args.time
+    nvr.port, nvr.user, nvr.time = args.port, user, args.time
+    nvr.rtsp_port = args.rtsp_port or 554
+    nvr.stream = 1 if args.stream == "main" else 2
     client = NvrClient(args.host, user, password, port=args.port)
+    wrong = "Wrong NVR login: the NVR refused this user and password. Nothing was saved."
+    careful = "Hikvision locks an account after a few wrong logins, so check it before retrying."
     try:
         channels = client.channels()
     except NvrAuthError:
-        _print("Wrong NVR login: the NVR refused this user and password. Nothing was saved.")
-        _print("Hikvision locks an account after a few wrong logins, so check it before retrying.")
+        _print(wrong)
+        _print(careful)
+        client.close()
         return 2
     except NvrError as exc:
-        _print(
-            f"Could not check the login now ({exc}). Saved anyway; the agent will try when it runs."
-        )
         channels = None
-    finally:
-        client.close()
-    if channels is not None:
+        checked = False
+        if typed is not None:  # no channel list here: the login can still be checked once
+            try:
+                client.time()
+                checked = True
+            except NvrAuthError:
+                _print(wrong)
+                _print(careful)
+                client.close()
+                return 2
+            except NvrError:
+                pass
+        if checked:
+            _print(f"Login OK. The NVR did not list its channels ({exc}); using --channels.")
+        else:
+            _print(
+                f"Could not check the login now ({exc}). Saved anyway; the agent will try when "
+                "it runs."
+            )
+    if args.rtsp_port is None and channels is not None:
+        try:
+            found = client.rtsp_port()
+        except NvrError:
+            found = None
+        if found:
+            nvr.rtsp_port = found
+        _print(f"RTSP port {nvr.rtsp_port} ({'from the NVR' if found else 'the default'})")
+    client.close()
+    if typed is not None:
+        names = {c.id: c.name for c in channels or []}
+        nvr.channels = [{"id": n, "name": names.get(n) or f"Kamera {n}"} for n in typed]
+        nvr.manual_channels = True
+        _print(f"{len(typed)} channels as typed: {args.channels}")
+    elif channels is not None:
         nvr.channels = [{"id": c.id, "name": c.name} for c in channels]
+        nvr.manual_channels = False
         _print(
             f"Login OK. {len(channels)} channels: "
             + ", ".join(f"{c.id} {c.name}" for c in channels[:12])
@@ -191,7 +234,7 @@ def cmd_sources(args) -> int:
     paths = _paths()
     settings = Settings.load(paths["settings"])
     if args.suggest_zones:
-        _print(zones_json(suggest_zones()))
+        _print(zones_json(suggest_zones(args.sim_cameras)))
         return 0
     if args.src_cmd == "add":
         key = f"{args.kind}:{slug(args.name)}"
@@ -336,7 +379,10 @@ def _build_sources(settings, clock, store, args, settings_path: Path):
         if not password:
             log.error("%s: no NVR password stored; run `koz-agent nvr set %s`", nvr.host, nvr.host)
             continue
-        channels = _refresh_channels(settings, nvr) or nvr.channels
+        if nvr.manual_channels:
+            channels = nvr.channels
+        else:
+            channels = _refresh_channels(settings, nvr) or nvr.channels
         if nvr.auth_failed_at:
             settings.save(settings_path)
             continue
@@ -344,10 +390,21 @@ def _build_sources(settings, clock, store, args, settings_path: Path):
         prefix = "nvr" if index == 0 else f"nvr{index + 1}"
         for ch in channels:
             key = f"{prefix}:{ch['id']}"
-            url = live_url(nvr.host, int(ch["id"]), nvr.user, password, port=nvr.rtsp_port)
+            url = live_url(
+                nvr.host, int(ch["id"]), nvr.user, password, port=nvr.rtsp_port, stream=nvr.stream
+            )
+            main = live_url(
+                nvr.host, int(ch["id"]), nvr.user, password, port=nvr.rtsp_port, stream=1
+            )
             sources.append(
                 NvrSource(
-                    key, ch["name"], url, int(ch["id"]), clock=clock, login_check=link.login_ok
+                    key,
+                    ch["name"],
+                    url,
+                    int(ch["id"]),
+                    clock=clock,
+                    login_check=link.login_ok,
+                    main_url=main if nvr.stream == 2 else None,
                 )
             )
             links[key] = link
@@ -374,7 +431,7 @@ def _build_sources(settings, clock, store, args, settings_path: Path):
 def cmd_run(args) -> int:
     from .agent import Agent, CameraConfig
     from .client import DaybookClient
-    from .detectors import SimDetector, YoloxDetector
+    from .detectors import DetectorError, SimDetector, plan_detectors
     from .logutil import setup_logging
     from .model import ModelError, ensure_model
     from .outbox import Outbox
@@ -405,12 +462,21 @@ def cmd_run(args) -> int:
     detector_name = args.detector or ("sim" if args.scene else settings.detector)
     sim = SimDetector()
     yolox = None
+    detectors = None
     if detector_name == "yolox":
         try:
-            yolox = YoloxDetector(ensure_model(paths["root"]), legacy_norm=settings.legacy_norm)
-        except (ModelError, OSError) as exc:
+            detectors = plan_detectors(
+                lambda name: ensure_model(paths["root"], name=name),
+                device=args.device or settings.device,
+                model=args.model or settings.model,
+                legacy_norm=settings.legacy_norm,
+                cpu_helpers=args.cpu_helpers,
+            )
+        except (ModelError, OSError, DetectorError, ValueError) as exc:
             _print(f"The detector cannot start: {exc}")
             return 2
+        yolox = detectors.pool
+    plan = _speed_plan(args, settings, detectors)
 
     def detector_for(source):
         if source.kind == "sim" and detector_name == "sim":
@@ -450,14 +516,15 @@ def cmd_run(args) -> int:
         outbox=outbox,
         recorder=recorder,
         defaults=defaults,
-        max_inferences_per_s=args.budget or settings.max_inferences_per_s,
-        max_live_fps=args.max_fps or settings.max_live_fps,
-        workers=args.workers or 1,
+        max_inferences_per_s=plan["budget"],
+        max_live_fps=plan["max_fps"],
+        workers=plan["workers"],
+        device=plan["device"],
         lang=args.lang or settings.language,
         config_cache=paths["config"],
         nvr_clip=nvr_clip,
         nvr_snapshot=nvr_snapshot,
-        detector_name=detector_name,
+        detector_name=yolox.full_name if yolox is not None else detector_name,
         encoder=encoder,
     )
     if client is not None and agent.agent_info is None:
@@ -471,9 +538,12 @@ def cmd_run(args) -> int:
     agent.start()
     what = f"scene {args.scene}" if args.scene else f"{len(sources)} cameras"
     server = settings.server if client else "not paired (local only)"
+    label = detectors.note if detectors is not None else detector_name
+    _print(f"Ko‘z agent {__version__} · {what} · detector {label} · encoder {encoder or 'none'}")
     _print(
-        f"Ko‘z agent {__version__} · {what} · detector {detector_name} · "
-        f"encoder {encoder or 'none'}"
+        f"Speed: {plan['budget']:g} analyses/s for all cameras, {plan['workers']} workers, "
+        f"up to {plan['max_fps']:g}/s per camera while watched on this PC"
+        + (f" (measured {plan['measured']})" if plan.get("measured") else "")
     )
     _print(f"Daybook: {server}")
     _print(f"Status page: http://{args.host}:{port}   (Ctrl+C to stop)")
@@ -492,6 +562,32 @@ def cmd_run(args) -> int:
     if outbox:
         outbox.close()
     return 0
+
+
+def _speed_plan(args, settings, detectors) -> dict:
+    """How fast to analyse (§12.4): what was asked, else, on the CPU, 6 analyses a second and 4
+    per watched camera (a pharmacy PC stays quiet); on a GPU, 80 % of what was measured here and
+    12 per watched camera; for the generated scene (no detector at all), plenty."""
+    from .detectors import _rates
+
+    if detectors is None:
+        plan = {"device": "cpu", "workers": 2, "budget": 400.0, "max_fps": 12.0}
+    else:
+        pool = detectors.pool
+        plan = {
+            "device": pool.device,
+            "workers": pool.size,
+            "budget": detectors.budget,
+            "max_fps": 12.0 if pool.device == "cuda" else settings.max_live_fps,
+            "measured": _rates(detectors.measured) if detectors.measured else None,
+        }
+    if args.workers:
+        plan["workers"] = args.workers
+    if args.budget:
+        plan["budget"] = args.budget
+    if args.max_fps:
+        plan["max_fps"] = args.max_fps
+    return plan
 
 
 def _nvr_callbacks(links: dict, ffmpeg: str | None, encoder: str | None):
@@ -538,8 +634,8 @@ def cmd_selftest(args) -> int:
     import numpy as np
 
     from .client import DaybookClient, DaybookError, OfflineError, RevokedError
-    from .detectors import YoloxDetector
-    from .model import MODEL_SHA256, ModelError, ensure_model
+    from .detectors import YoloxDetector, cuda_available, plan_detectors
+    from .model import MODELS, ModelError, ensure_model
     from .recorder import ffmpeg_exe, listed_encoders, pick_encoder
     from .settings import Settings
 
@@ -560,32 +656,64 @@ def cmd_selftest(args) -> int:
             sys.stdout.write(f"\r  downloading the model… {percent}%")
             sys.stdout.flush()
 
-    try:
-        started = time.perf_counter()
-        model = ensure_model(paths["root"], download=not args.no_download, progress=progress)
-        took = time.perf_counter() - started
-        if took > 2:
-            _print("")
-        _print(
-            f"Model: {model.name} ({model.stat().st_size / 1e6:.1f} MB), "
-            f"SHA-256 {MODEL_SHA256[:12]}… ok"
-        )
-        load_started = time.perf_counter()
-        detector = YoloxDetector(model)
-        load_ms = (time.perf_counter() - load_started) * 1000
-        blank = np.zeros((540, 960, 3), np.uint8)
-        first_started = time.perf_counter()
-        detector.detect_image(blank)
-        first_ms = (time.perf_counter() - first_started) * 1000
-        median_ms = detector.benchmark(blank, runs=args.runs, warmup=1)
-        _print(
-            f"Inference (YOLOX-tiny 416×416, CPU, 2 threads) on a blank 960×540 frame: "
-            f"{median_ms:.1f} ms median of {args.runs} (first {first_ms:.0f} ms, "
-            f"load {load_ms:.0f} ms) → up to {1000 / median_ms:.0f} frames/s"
-        )
-    except (ModelError, OSError) as exc:
-        ok = False
-        _print(f"Model: FAILED — {exc}")
+    blank = np.zeros((540, 960, 3), np.uint8)
+    have: dict[str, Path] = {}
+    for name in ("tiny", "s"):
+        spec = MODELS[name]
+        try:
+            shown[0] = -1
+            started = time.perf_counter()
+            path = ensure_model(
+                paths["root"], name=name, download=not args.no_download, progress=progress
+            )
+            if time.perf_counter() - started > 2:
+                _print("")
+            have[name] = path
+            _print(
+                f"Model: {spec.label} ({path.stat().st_size / 1e6:.1f} MB), "
+                f"SHA-256 {spec.sha256[:12]}… ok"
+            )
+        except (ModelError, OSError) as exc:
+            if name == "tiny":
+                ok = False
+            _print(f"Model: {spec.label} FAILED — {exc}")
+    devices = ["cpu"] + (["cuda"] if cuda_available() else [])
+    if not cuda_available():
+        _print("GPU: this ONNX Runtime has no CUDA provider (CPU only; see README for the GPU)")
+    for device in devices:
+        workers = 1  # one caller per session: more were measured slower on the GPU
+        for name, path in have.items():
+            spec = MODELS[name]
+            try:
+                load_started = time.perf_counter()
+                detector = YoloxDetector(path, device=device, label=spec.label)
+                load_ms = (time.perf_counter() - load_started) * 1000
+                first_started = time.perf_counter()
+                detector.detect_image(blank)
+                first_ms = (time.perf_counter() - first_started) * 1000
+                median_ms = detector.benchmark(blank, runs=args.runs, warmup=1)
+                rate = detector.throughput(blank, threads=workers, seconds=1.0)
+            except Exception as exc:  # a broken GPU must not hide the CPU's numbers
+                if device == "cpu" and name == "tiny":
+                    ok = False
+                _print(f"Inference ({spec.label}, {device.upper()}): FAILED — {exc}")
+                continue
+            h, w = spec.size
+            _print(
+                f"Inference ({spec.label} {w}×{h}, {device.upper()}) on a blank 960×540 frame: "
+                f"{median_ms:.1f} ms median of {args.runs} (first {first_ms:.0f} ms, load "
+                f"{load_ms:.0f} ms) → {rate:.0f} frames/s with {workers} "
+                f"worker{'s' if workers > 1 else ''}"
+            )
+    if "tiny" in have:
+        try:
+            plan = plan_detectors(lambda name: have.get(name) or have["tiny"])
+            _print(
+                f"`koz-agent run` uses: {plan.note}, about {plan.budget:g} analyses a second for "
+                "all cameras (change with --device, --model, --cpu-helpers and --budget)"
+            )
+        except Exception as exc:
+            _print(f"`koz-agent run`: the detector plan FAILED — {exc}")
 
     ffmpeg = ffmpeg_exe()
     if ffmpeg:
@@ -675,12 +803,25 @@ def build_parser() -> argparse.ArgumentParser:
     s = nvr_sub.add_parser("set", help="store the NVR's user and password (asked, not shown)")
     s.add_argument("host")
     s.add_argument("--port", type=int, default=80, help="ISAPI (HTTP) port, default 80")
-    s.add_argument("--rtsp-port", type=int, default=554)
+    s.add_argument(
+        "--rtsp-port", type=int, help="the NVR's RTSP port (default: asked from the NVR, else 554)"
+    )
     s.add_argument("--user", help="the NVR user (asked when left out)")
     s.add_argument(
         "--time",
         default="auto",
         help="how the NVR reads playback times: auto (its own zone), utc, or +05:00",
+    )
+    s.add_argument(
+        "--channels",
+        metavar="LIST",
+        help="the channels to read, e.g. 1-24 or 1,3,5-8, when the NVR cannot list them",
+    )
+    s.add_argument(
+        "--stream",
+        choices=("sub", "main"),
+        default="sub",
+        help="sub-stream (default, light) or main stream (sharp, heavy: few cameras only)",
     )
     nvr_sub.add_parser("list", help="the NVRs this box knows")
     r = nvr_sub.add_parser("remove", help="forget an NVR and its password")
@@ -692,6 +833,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--suggest-zones", action="store_true", help="print zone JSON that fits the generated scene"
     )
     p.add_argument("--refresh", action="store_true", help="ask the NVRs for their channels now")
+    p.add_argument(
+        "--sim-cameras", type=int, default=2, metavar="N", help="with --suggest-zones: a wall of N"
+    )
     src_sub = p.add_subparsers(dest="src_cmd")
     a = src_sub.add_parser("add", help="add an RTSP stream or a video file")
     a.add_argument("kind", choices=("rtsp", "file"))
@@ -720,6 +864,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--detector", choices=("yolox", "sim"))
     p.add_argument(
+        "--device",
+        choices=("auto", "cpu", "cuda"),
+        help="where YOLOX runs: auto (an NVIDIA GPU when it works, else the CPU), cpu or cuda",
+    )
+    p.add_argument(
+        "--model",
+        choices=("auto", "tiny", "s"),
+        help="YOLOX-tiny or YOLOX-s (auto: s on a GPU, tiny on the CPU)",
+    )
+    p.add_argument(
         "--host", default="127.0.0.1", help="status page address (default 127.0.0.1, loopback)"
     )
     p.add_argument("--port", type=int, help="status page port (default 8737)")
@@ -730,7 +884,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="inferences a second for all cameras together (default 6 on the CPU)",
     )
     p.add_argument(
-        "--workers", type=int, metavar="N", help="analysis threads (default 1 on the CPU)"
+        "--workers", type=int, metavar="N", help="analysis threads (default: one per detector)"
+    )
+    p.add_argument(
+        "--cpu-helpers",
+        type=int,
+        metavar="N",
+        help="extra YOLOX-tiny sessions on the CPU, next to the GPU or the first CPU one "
+        "(default 0; each adds speed and heat)",
     )
     p.add_argument(
         "--max-fps",

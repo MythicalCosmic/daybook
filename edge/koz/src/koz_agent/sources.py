@@ -144,6 +144,11 @@ class CaptureSource(Source):
         """Asked after a few failed opens: False means the login is wrong, so stop for good."""
         return True
 
+    def fallback(self) -> bool:
+        """Asked after a few failed opens with a good login: True when the source switched to
+        another address worth trying at once (an NVR channel's main stream)."""
+        return False
+
     def _run(self) -> None:
         attempt = 0
         while not self._stop.is_set():
@@ -153,10 +158,14 @@ class CaptureSource(Source):
                 log.warning("%s: cannot open %s", self.key, self.display_target)
                 cap.release()
                 attempt += 1
-                if attempt % AUTH_CHECK_AFTER == 0 and not self.login_ok():
-                    self.error = "wrong NVR login"
-                    log.error("%s: wrong NVR login; not trying again", self.key)
-                    return
+                if attempt % AUTH_CHECK_AFTER == 0:
+                    if not self.login_ok():
+                        self.error = "wrong NVR login"
+                        log.error("%s: wrong NVR login; not trying again", self.key)
+                        return
+                    if self.fallback():
+                        attempt = 0
+                        continue
                 pause = RECONNECT_S[min(attempt - 1, len(RECONNECT_S) - 1)]
                 if self._stop.wait(pause):
                     break
@@ -201,7 +210,9 @@ class NvrSource(CaptureSource):
     """One NVR channel's sub-stream (``…/Streaming/Channels/<ch>02``).
 
     Hikvision counts failed RTSP logins too, so after a few failed opens the login is checked
-    once over ISAPI (``login_check``); a wrong login stops the stream for good."""
+    once over ISAPI (``login_check``); a wrong login stops the stream for good. When the login is
+    fine but the sub-stream will not open (switched off on that camera), the channel moves to its
+    main stream (``main_url``, ``…01``) for good, logged once."""
 
     kind = "nvr"
 
@@ -213,14 +224,25 @@ class NvrSource(CaptureSource):
         channel: int,
         *,
         login_check: Callable[[], bool] | None = None,
+        main_url: str | None = None,
         **kwargs,
     ) -> None:
         super().__init__(key, name, url, **kwargs)
         self.channel = channel
         self._login_check = login_check
+        self._main_url = main_url
+        self.on_main = False
 
     def login_ok(self) -> bool:
         return self._login_check() if self._login_check is not None else True
+
+    def fallback(self) -> bool:
+        if self._main_url is None or self.on_main:
+            return False
+        self._target = self._main_url
+        self.on_main = True
+        log.warning("%s: the sub-stream does not open; reading the main stream instead", self.key)
+        return True
 
 
 class FileSource(CaptureSource):

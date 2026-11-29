@@ -174,6 +174,7 @@ class StatusServer:
                 agent = status.agent
                 hub = agent.hub
                 keys, fps, width = parse_stream_query(query, agent.cams)
+                predict = (parse_qs(query).get("predict") or ["0"])[0] in ("1", "true")
                 self.send_response(200)
                 for name, value in cors.items():
                     self.send_header(name, value)
@@ -198,7 +199,8 @@ class StatusServer:
                         for key in keys:
                             if now < due[key]:
                                 continue
-                            item = hub.message(key, width, agent.live_state(key))
+                            state = agent.live_state(key, predict=predict)
+                            item = hub.message(key, width, state)
                             if item is None or sent.get(key) == item[0]:
                                 continue
                             self.wfile.write(item[1])

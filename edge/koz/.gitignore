@@ -3,3 +3,6 @@
 *.ts
 *.mp4
 /data/
+
+# The GPU environment of ./koz-gpu (onnxruntime-gpu and NVIDIA wheels)
+.venv-gpu/
