@@ -473,6 +473,11 @@ Relay frames (§5.6, §6.3) stay the fallback, and the only path for a browser e
     yet), `people` is empty and the picture is its latest one.
   - A camera is sent only when it has a new frame, at most `fps` a second; streams with the same
     `width` share one JPEG per frame.
+- `predict=1` (optional): between two analyses the box also sends the camera's newer pictures,
+  with every box moved along its track's velocity, marked `"predicted": true` in the meta. A slow
+  analysis (24 cameras on a modest GPU: under 2 a second each) still plays at the stream's `fps`.
+  The dashboard asks the wall for `fps=6&width=480&predict=1` and the focus for
+  `fps=12&width=960&predict=1`.
 - With no frame for 2 s the box sends a ping: meta `{"ping": true, "at": "…"}` and an empty JPEG.
 - **Faster analysis while watched**: while any stream asks for a camera, the box analyses it at the
   stream's `fps` (capped by its `max_fps` and by its total budget, cameras taking turns), even
@@ -491,9 +496,12 @@ boxes and refreshes it every 10 s.
 
 ### 12.4 The box on a strong PC
 
-- `koz-agent run --device auto|cpu|cuda --model tiny|s`: `auto` (the default) uses an NVIDIA GPU
-  through ONNX Runtime's CUDA provider when it is installed and working, else the CPU. `--model s`
-  (YOLOX-s, the same Apache-2.0 release) finds smaller and half-hidden people; it is the default on
-  a GPU, `tiny` on the CPU.
-- The total budget (`--budget`, inferences a second for all cameras) and `--max-fps` (the cap of
-  12.2) default to 6 and 4 on the CPU and to what `selftest` measured on the GPU.
+- `koz-agent run --device auto|cpu|cuda --model auto|tiny|s`: `auto` (the default) uses an NVIDIA
+  GPU through ONNX Runtime's CUDA provider when it is installed and working, else the CPU. YOLOX-s
+  (the same Apache-2.0 release) finds smaller and half-hidden people; `--model auto` takes it only
+  when the GPU runs it at 150 a second or more, else YOLOX-tiny. The GPU build lives in its own
+  environment (`edge/koz/koz-gpu`, `.venv-gpu`), so the CPU install stays as it was.
+- The total budget (`--budget`, inferences a second for all cameras) is measured when `run`
+  starts (80 % of the measured rate on the GPU; 6 on the CPU), and `--max-fps` (the cap of 12.2) is
+  12 on the GPU and 4 on the CPU. Under a short budget each camera gets a share in proportion to its
+  rate.

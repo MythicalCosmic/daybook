@@ -70,6 +70,8 @@ describe("the stream", () => {
     expect(url.searchParams.get("keys")).toBe("nvr:1,nvr:3");
     expect(url.searchParams.get("fps")).toBe("8");
     expect(url.searchParams.get("width")).toBe("640");
+    // Newer pictures between analyses, with the boxes moved along their tracks.
+    expect(url.searchParams.get("predict")).toBe("1");
   });
 
   it("asks for at most 32 cameras per stream, in a stable order", () => {

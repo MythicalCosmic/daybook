@@ -13,8 +13,11 @@ export const DIRECT_FLAG = "koz.direct";
 /** The contract's limit of cameras in one stream. */
 export const STREAM_MAX_KEYS = 32;
 
-export const WALL = { fps: 8, width: 640 } as const;
-export const FOCUS = { fps: 15, width: 1280 } as const;
+// What the box sustains for 24 cameras on this kind of PC (measured with its fake 24-channel NVR):
+// small tiles at 480 px, the focus at 960 px, both with `predict=1`, so between two analyses the
+// box sends the camera's newer pictures with each box moved along its track (docs/KOZ.md §12.2).
+export const WALL = { fps: 6, width: 480 } as const;
+export const FOCUS = { fps: 12, width: 960 } as const;
 
 function ipv4(host: string): number[] | null {
   const parts = host.split(".");
@@ -74,7 +77,7 @@ export function directKeys(cameras: readonly Pick<Camera, "id" | "key" | "agent_
 }
 
 export function streamUrl(base: string, keys: readonly string[], fps: number, width: number): string {
-  const query = new URLSearchParams({ keys: keys.join(","), fps: String(Math.round(fps)), width: String(Math.round(width)) });
+  const query = new URLSearchParams({ keys: keys.join(","), fps: String(Math.round(fps)), width: String(Math.round(width)), predict: "1" });
   return `${base}/local/stream?${query.toString()}`;
 }
 

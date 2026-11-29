@@ -99,7 +99,7 @@ describe("the box-direct hub", () => {
     ]);
   });
 
-  it("streams the wall at 8 a second and the focus up to the box's cap, wider", async () => {
+  it("streams the wall at 6 a second and the focus at 12 (within the box's cap), wider", async () => {
     const box = fakeBox(HELLO);
     const direct = hub(box.transport);
     await wait(10);
@@ -107,8 +107,8 @@ describe("the box-direct hub", () => {
     direct.subscribe("nvr:2", "focus", () => undefined);
     await wait(220);
     const byKeys = Object.fromEntries(box.streams.map((s) => [s.keys.join(","), s]));
-    expect(byKeys["nvr:1"]).toMatchObject({ fps: 8, width: 640 });
-    expect(byKeys["nvr:2"]).toMatchObject({ fps: 12, width: 1280 });
+    expect(byKeys["nvr:1"]).toMatchObject({ fps: 6, width: 480 });
+    expect(byKeys["nvr:2"]).toMatchObject({ fps: 12, width: 960 });
     expect(box.streams).toHaveLength(2);
   });
 
