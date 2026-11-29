@@ -593,7 +593,8 @@ function paint(): void {
     people: people.value.map((person) => ({ x: person.x, y: person.y, w: person.w, h: person.h, color: person.color, stroke: person.waitColor === WAIT_COLOR.over ? WAIT_COLOR.over : person.color, opacity: person.opacity })),
     pills: canvasPills,
     compact: props.compact,
-    font: `600 ${font.value}px "Figtree Variable", Figtree, system-ui, sans-serif`,
+    // The canvas is in device pixels: the type is too.
+    font: `600 ${font.value * dpr}px "Figtree Variable", Figtree, system-ui, sans-serif`,
   });
 }
 watch([people, pills, trailData, size, () => props.zones, () => props.zonesVisible, tileCanvas], queueDraw);

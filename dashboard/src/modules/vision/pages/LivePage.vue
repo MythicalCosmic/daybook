@@ -151,6 +151,8 @@ const wallStyle = computed(() =>
 const dense = computed(() => !!fit.value && fit.value.tile < 340);
 /** With many cameras the alerts and numbers take one slim row each: the pictures need the screen. */
 const compactTop = computed(() => manyCameras.value && !isPhone.value && (view.value === "focus" || fitting.value));
+/** On a phone the alerts keep their big buttons; the numbers still take one slim block. */
+const denseCounters = computed(() => compactTop.value || (manyCameras.value && isPhone.value));
 
 function openCamera(id: number): void {
   focusId.value = id;
@@ -226,7 +228,7 @@ const empty = computed(() => !loading.value && !live.isError.value && !(allCamer
     <template v-else>
       <AlertBanner :alerts="alerts" :cameras="cameras" :live-at="liveAt" :can-video="canVideo" :dense="compactTop" @look="openCamera" @video="video" />
 
-      <LiveCounters :live="report" :live-at="liveAt" :queue-people="rules.queue_people" :queue-wait-s="rules.queue_wait_s" :loading="loading" :in-view="inView" :dense="compactTop" />
+      <LiveCounters :live="report" :live-at="liveAt" :queue-people="rules.queue_people" :queue-wait-s="rules.queue_wait_s" :loading="loading" :in-view="inView" :dense="denseCounters" />
 
       <div v-if="!loading && cameras.length" class="flex flex-wrap items-center gap-2" role="toolbar" :aria-label="t('vision.live.layers')">
         <SegmentedControl v-if="view === 'wall' && manyCameras" v-model="density" size="sm" :options="densityOptions" :aria-label="t('vision.live.density')" />
