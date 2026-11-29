@@ -271,7 +271,7 @@ stop)
 	say "stopped (Postgres and Redis keep running in Docker; the data stays)"
 	;;
 *)
-	sed -n '2,13p' "$0" | sed 's/^# {0,1}//'
+	sed -n '2,13p' "$0" | sed -E 's/^# ?//'
 	exit 2
 	;;
 esac
