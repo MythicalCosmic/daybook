@@ -56,6 +56,10 @@ export interface OverviewParams {
 export const getOverview = (companyId: number, params: OverviewParams, signal?: AbortSignal) =>
   call<Overview>(companyId, "overview/", { query: { branch: params.branch ?? undefined, day: params.day ?? undefined }, signal });
 export const getLive = (companyId: number, branch: number | null, signal?: AbortSignal) => call<Live>(companyId, "live/", { query: { branch: branch ?? undefined }, signal });
+/** The live view shows a camera straight from the box on this PC (§12): the audit log notes the
+ * first look per member in 10 minutes, as `frame/` does, without turning relay frames on. */
+export const noteDirectView = (companyId: number, cameraId: number) =>
+  call<void>(companyId, `cameras/${cameraId}/viewed/`, { method: "POST", toast: false });
 /** The latest picture of a camera with its people, or null while there is no fresh one (204). */
 export const getFrame = async (companyId: number, cameraId: number, signal?: AbortSignal) => (await call<Frame | undefined>(companyId, `cameras/${cameraId}/frame/`, { signal })) ?? null;
 export const listCameras = (companyId: number, branch: number | null, signal?: AbortSignal) => call<Camera[]>(companyId, "cameras/", { query: { branch: branch ?? undefined }, signal });

@@ -29,7 +29,7 @@ import { useBreakpoints } from "@/lib/useBreakpoints";
 import { rs, useRouteState } from "@/lib/useRouteState";
 import { useCompanyStore, useCompanyToday } from "@/stores/company";
 
-import { useCameras, useLive, useOverview, useSettings } from "../api";
+import { noteDirectView, useCameras, useLive, useOverview, useSettings } from "../api";
 import AlertBanner from "../components/AlertBanner.vue";
 import CameraTile from "../components/CameraTile.vue";
 import ClipPlayer from "../components/ClipPlayer.vue";
@@ -55,7 +55,12 @@ const canManage = computed(() => company.can("vision.manage"));
 const allCameras = useCameras(null);
 const settings = useSettings();
 // The box on this PC, when there is one: the pictures below take their frames from it.
-const box = provideBoxDirect(() => allCameras.data.value ?? []);
+// Pictures straight from the box still reach the audit log (a first look per 10 minutes).
+const box = provideBoxDirect(() => allCameras.data.value ?? [], {
+  onView: (cameraId) => {
+    if (company.currentId) void noteDirectView(company.currentId, cameraId).catch(() => undefined);
+  },
+});
 const rules = computed(() => ({ ...DEFAULT_RULES, ...(settings.data.value ?? {}) }));
 
 const branchParam = useRouteState("branch", rs.optionalNumber());

@@ -36668,6 +36668,32 @@ paths:
               schema:
                 $ref: '#/components/schemas/VisionSnapshotRequested'
           description: ''
+  /api/v1/owner/companies/{company_id}/vision/cameras/{id}/viewed/:
+    post:
+      operationId: companies_vision_cameras_viewed_create
+      description: 'The live view shows this camera straight from the Ko‘z box on
+        the viewer''s PC (docs/KOZ.md §12): the first view per member and camera in
+        10 minutes goes to the audit log, as with `frame/`. Unlike `frame/`, it doesn''t
+        turn the box''s relay frames on.'
+      parameters:
+      - in: path
+        name: company_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - companies
+      security:
+      - ownerJwtAuth: []
+      responses:
+        '204':
+          description: Noted for the audit log.
   /api/v1/owner/companies/{company_id}/vision/clips/:
     post:
       operationId: companies_vision_clips_create

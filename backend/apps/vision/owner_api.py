@@ -166,7 +166,7 @@ class CameraViewSet(VisionOn, Scope, OwnerViewSet):
     lookup_value_regex = r"\d+"
     pagination_class = None
     perm = READ
-    perms_by_action = {"partial_update": MANAGE, "frame": VIDEO}
+    perms_by_action = {"partial_update": MANAGE, "frame": VIDEO, "viewed": VIDEO}
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
@@ -218,6 +218,23 @@ class CameraViewSet(VisionOn, Scope, OwnerViewSet):
                 "image_b64": base64.b64encode(found["jpeg"]).decode(),
             }
         )
+
+    @extend_schema(
+        request=None,
+        responses={204: OpenApiResponse(description="Noted for the audit log.")},
+        description=(
+            "The live view shows this camera straight from the Ko‘z box on the viewer's PC "
+            "(docs/KOZ.md §12): the first view per member and camera in 10 minutes goes to the "
+            "audit log, as with `frame/`. Unlike `frame/`, it doesn't turn the box's relay "
+            "frames on."
+        ),
+    )
+    @action(detail=True, methods=["post"])
+    def viewed(self, request, company_id, pk=None):
+        camera = self.camera(pk)
+        if live.first_view(self.membership.pk, camera.pk):
+            self.audit(VisionAction.LIVE_VIEWED, camera, camera=camera.name, direct=True)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @extend_schema(
         methods=["GET"],

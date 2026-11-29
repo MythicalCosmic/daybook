@@ -278,6 +278,21 @@ def test_the_live_view_marks_the_camera_watched_and_audits_the_first_look(
     assert base64.b64decode(body["image_b64"]) == b"\xff\xd8x"
 
 
+def test_a_view_straight_from_the_box_is_audited_without_turning_relay_frames_on(
+    owner_api, people, cameras
+):
+    company = cameras.counter.company
+    url = owner_url(company, f"cameras/{cameras.counter.pk}/viewed/")
+
+    assert owner_api(people.reader).post(url).status_code == 403
+    for _look in range(3):
+        assert owner_api(people.manager).post(url).status_code == 204
+    entries = AuditLog.objects.filter(action=VisionAction.LIVE_VIEWED)
+    assert entries.count() == 1
+    assert entries.get().details.get("direct") is True
+    assert live.watched([cameras.counter.pk]) == set()
+
+
 # Settings ----------------------------------------------------------------------------------
 
 

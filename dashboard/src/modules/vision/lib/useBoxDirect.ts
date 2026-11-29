@@ -129,7 +129,18 @@ function fixtureTransport(): BoxTransport | null {
   };
 }
 
-export function createBoxDirect(cameras: MaybeRefOrGetter<readonly Camera[] | undefined>, options: { transport?: BoxTransport; allowed?: boolean } = {}): BoxDirect {
+/** How often the audit log hears again that a camera is being watched straight from the box. */
+export const VIEW_NOTE_MS = 10 * 60_000;
+
+export interface BoxDirectOptions {
+  transport?: BoxTransport;
+  allowed?: boolean;
+  /** A camera's pictures started (or are still) arriving from the box: at most once per camera
+   * every VIEW_NOTE_MS, for the audit log (docs/KOZ.md §8, §12). */
+  onView?: (cameraId: number) => void;
+}
+
+export function createBoxDirect(cameras: MaybeRefOrGetter<readonly Camera[] | undefined>, options: BoxDirectOptions = {}): BoxDirect {
   const transport = options.transport ?? ((FIXTURES && readFlag() !== "0" && fixtureTransport()) || httpTransport());
   const allowed = options.allowed ?? (typeof location !== "undefined" && (FIXTURES ? readFlag() !== "0" : directAllowed(location.hostname, readFlag())));
   const state = ref<BoxState>(allowed ? "probing" : "off");
@@ -143,6 +154,7 @@ export function createBoxDirect(cameras: MaybeRefOrGetter<readonly Camera[] | un
   const lastAt = new Map<string, number>();
   const retired: Array<{ shot: Shot; at: number }> = [];
   const runs = new Map<string, Run>();
+  const noted = new Map<string, number>();
   let disposed = false;
   let helloTimer: ReturnType<typeof setTimeout> | undefined;
   let syncTimer: ReturnType<typeof setTimeout> | undefined;
@@ -252,6 +264,7 @@ export function createBoxDirect(cameras: MaybeRefOrGetter<readonly Camera[] | un
     stats.byKey.set(meta.key, (stats.byKey.get(meta.key) ?? 0) + 1);
     const tiers = subs.get(meta.key);
     if (!tiers || (!tiers.wall.size && !tiers.focus.size)) return;
+    noteView(meta.key, now);
     const blob = new Blob([jpeg as Uint8Array<ArrayBuffer>], { type: "image/jpeg" });
     const previous = latest.get(meta.key);
     if (previous) retire(previous);
@@ -259,6 +272,16 @@ export function createBoxDirect(cameras: MaybeRefOrGetter<readonly Camera[] | un
     latest.set(meta.key, frame);
     for (const listener of tiers.focus) listener(frame);
     for (const listener of tiers.wall) listener(frame);
+  }
+
+  function noteView(key: string, now: number): void {
+    if (!options.onView) return;
+    const last = noted.get(key);
+    if (last !== undefined && now - last < VIEW_NOTE_MS) return;
+    noted.set(key, now);
+    for (const [cameraId, boxKey] of keys.value) {
+      if (boxKey === key) options.onView(cameraId);
+    }
   }
 
   function retire(shot: Shot): void {
@@ -328,7 +351,7 @@ export function createBoxDirect(cameras: MaybeRefOrGetter<readonly Camera[] | un
 const KEY: InjectionKey<BoxDirect> = Symbol("koz-box-direct");
 
 /** On the live page: one hub for every picture below it (the wall, the focus, the TV). */
-export function provideBoxDirect(cameras: MaybeRefOrGetter<readonly Camera[] | undefined>, options?: { transport?: BoxTransport; allowed?: boolean }): BoxDirect {
+export function provideBoxDirect(cameras: MaybeRefOrGetter<readonly Camera[] | undefined>, options?: BoxDirectOptions): BoxDirect {
   const hub = createBoxDirect(cameras, options);
   provide(KEY, hub);
   return hub;

@@ -82,8 +82,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function hub(transport: BoxTransport, allowed = true): BoxDirect {
-  return scope.run(() => createBoxDirect(CAMERAS, { transport, allowed }))!;
+function hub(transport: BoxTransport, allowed = true, onView?: (cameraId: number) => void): BoxDirect {
+  return scope.run(() => createBoxDirect(CAMERAS, { transport, allowed, onView }))!;
 }
 
 describe("the box-direct hub", () => {
@@ -131,6 +131,19 @@ describe("the box-direct hub", () => {
     expect(got[1]!.gap).not.toBeNull();
     expect(direct.latest("nvr:1")?.meta.seq).toBe(2);
     expect(direct.stats.frames).toBe(2);
+  });
+
+  it("tells the audit log once per camera when its pictures come straight from the box", async () => {
+    const box = fakeBox(HELLO);
+    const views: number[] = [];
+    const direct = hub(box.transport, true, (id) => views.push(id));
+    await wait(10);
+    direct.subscribe("nvr:1", "wall", () => undefined);
+    await wait(220);
+    box.streams[0]!.push(new Uint8Array([...frame("nvr:1", 1), ...frame("nvr:1", 2), ...frame("nvr:1", 3)]));
+    await wait(20);
+    // Camera 11 is this box's nvr:1; camera 21 (the same key on another box) is not.
+    expect(views).toEqual([11]);
   });
 
   it("stops the stream when nobody watches its cameras any more", async () => {
