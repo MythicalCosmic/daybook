@@ -160,8 +160,12 @@ nvr_login() { # asks for the login if the box has none for $KOZ_NVR (or when for
 		return
 	fi
 	if ! timeout 3 bash -c "</dev/tcp/$KOZ_NVR/$KOZ_NVR_PORT" 2>/dev/null; then
-		warn "the NVR at $KOZ_NVR doesn't answer. Join the pharmacy's Wi-Fi (911-911) first,"
-		warn "or show the generated pharmacy: scripts/koz-laptop.sh sim"
+		local wifi ip
+		wifi="$(nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | sed -n 's/^yes://p' | head -1)"
+		ip="$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | head -1)"
+		warn "the NVR at $KOZ_NVR doesn't answer (this laptop: Wi-Fi ${wifi:-none}, address ${ip:-none})."
+		warn "The 24-camera NVR is on the pharmacy's Wi-Fi \"911-911\" (addresses 192.168.0.x)."
+		warn "Join it and run this again, or show the generated pharmacy: koz sim"
 		exit 1
 	fi
 	say "the NVR's login (it is tried once and kept on this laptop only)"
