@@ -24,13 +24,15 @@ VITE_ASSET = re.compile(r"^/(app|dashboard)/assets/.+-[A-Za-z0-9_-]{8}\.\w+$")
 # Telegram Web runs the dashboard in an iframe on web.telegram.org: frame-ancestors allows
 # exactly that, instead of X-Frame-Options (which can't name an origin). A lesson's preview plays
 # its video (signed same-origin links) or a YouTube link through the privacy-enhanced player
-# (docs/PLAN-LEARNING.md §5); PdfPreview frames signed PDFs of the same origin.
+# (docs/PLAN-LEARNING.md §5); PdfPreview frames signed PDFs of the same origin. Ko‘z's live view
+# may read the Ko‘z box on this PC (docs/KOZ.md §12): its status server answers only on loopback
+# and only to the paired Daybook's or a loopback origin.
 DASHBOARD_CSP = "; ".join(
     (
         "default-src 'self'",
         "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://i.ytimg.com",
         "media-src 'self' blob:",
-        "connect-src 'self'",
+        "connect-src 'self' http://127.0.0.1:8737 http://localhost:8737",
         "style-src 'self' 'unsafe-inline'",
         "script-src 'self' https://telegram.org https://www.youtube.com",
         "frame-src 'self' https://www.youtube-nocookie.com",
