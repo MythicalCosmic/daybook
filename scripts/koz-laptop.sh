@@ -1,0 +1,257 @@
+#!/usr/bin/env bash
+# Ko‘z on one laptop: Daybook (the backend and the built dashboard) and the Ko‘z box on this PC,
+# for showing Ko‘z on site without installing anything at the pharmacy.
+#
+#   scripts/koz-laptop.sh start    the real cameras: the NVR at $KOZ_NVR (192.168.0.250)
+#   scripts/koz-laptop.sh sim      the generated pharmacy (24 cameras), no cameras needed
+#   scripts/koz-laptop.sh nvr      type the NVR's login (again)
+#   scripts/koz-laptop.sh status   what runs, the cameras, the addresses
+#   scripts/koz-laptop.sh open     the live wall in the browser
+#   scripts/koz-laptop.sh logs     follow the logs
+#   scripts/koz-laptop.sh stop     stop the box and Daybook (the data stays)
+#
+# Everything stays on this PC: Postgres and Redis in Docker, Daybook on http://127.0.0.1:28000,
+# the box's status page on http://127.0.0.1:8737. Pictures go from the box straight to the
+# browser (docs/KOZ.md §12). The dashboard signs in as the demo owner (Telegram id 1001) through
+# the development login, so .env must have DJANGO_DEBUG and DASHBOARD_DEV_LOGIN on and no real
+# bot tokens (TELEGRAM_DRY_RUN=true).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/daybook-koz-laptop"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+BACKEND="http://127.0.0.1:28000"
+STATUS="http://127.0.0.1:8737"
+OWNER_TG="${KOZ_OWNER_TG:-1001}"
+KOZ_NVR="${KOZ_NVR:-192.168.0.250}"
+# Extra arguments for `koz-agent run` and for uv (the GPU build of ONNX Runtime).
+KOZ_RUN_ARGS="${KOZ_RUN_ARGS:-}"
+KOZ_UV_ARGS="${KOZ_UV_ARGS:-}"
+mkdir -p "$STATE"
+
+bold=$'\e[1m' dim=$'\e[2m' green=$'\e[32m' yellow=$'\e[33m' red=$'\e[31m' off=$'\e[0m'
+say() { printf '%s\n' "${bold}Ko‘z${off} · $*"; }
+ok() { printf '  %s✓%s %s\n' "$green" "$off" "$*"; }
+warn() { printf '  %s!%s %s\n' "$yellow" "$off" "$*"; }
+die() {
+	printf '  %s✗ %s%s\n' "$red" "$*" "$off" >&2
+	exit 1
+}
+
+mode_company() { [[ "$1" == sim ]] && echo "Ko‘z sinov dorixonasi" || echo "911 Dorixona"; }
+mode_home() { [[ "$1" == sim ]] && echo "$DATA/daybook-koz-sim" || echo "$DATA/daybook-koz"; }
+
+manage() { (cd "$ROOT" && uv run --frozen --quiet backend/manage.py "$@"); }
+# shellcheck disable=SC2086 # KOZ_UV_ARGS holds several words on purpose
+agent() { (cd "$ROOT/edge/koz" && KOZ_HOME="$BOX_HOME" uv run --frozen --quiet $KOZ_UV_ARGS koz-agent "$@"); }
+helper() { python3 -I "$ROOT/scripts/koz_laptop_helper.py" "$@"; }
+
+running() { [[ -f "$STATE/$1.pid" ]] && kill -0 "$(cat "$STATE/$1.pid")" 2>/dev/null; }
+stop_one() {
+	if running "$1"; then
+		local pid
+		pid="$(cat "$STATE/$1.pid")"
+		kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
+		for _ in $(seq 1 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
+		kill -9 -- "-$pid" 2>/dev/null || true
+		ok "stopped $1"
+	fi
+	rm -f "$STATE/$1.pid"
+}
+start_bg() { # name, then the command; its own process group, so stop takes all of it
+	local name="$1"
+	shift
+	setsid "$@" >>"$STATE/$name.log" 2>&1 </dev/null &
+	echo $! >"$STATE/$name.pid"
+}
+wait_url() { # url, seconds
+	for _ in $(seq 1 "$2"); do
+		curl -fs -o /dev/null --max-time 2 "$1" && return 0
+		sleep 1
+	done
+	return 1
+}
+
+# --- the parts ------------------------------------------------------------------------------
+
+check_tools() {
+	for tool in docker uv npm curl python3 setsid; do
+		command -v "$tool" >/dev/null || die "$tool is missing"
+	done
+	[[ -f "$ROOT/.env" ]] || die "$ROOT/.env is missing (copy .env.example; DEBUG and DASHBOARD_DEV_LOGIN on)"
+	grep -qE '^DASHBOARD_DEV_LOGIN=true' "$ROOT/.env" || die ".env needs DASHBOARD_DEV_LOGIN=true"
+	grep -qE '^TELEGRAM_DRY_RUN=true' "$ROOT/.env" || die ".env needs TELEGRAM_DRY_RUN=true (never real bots here)"
+}
+
+database_up() {
+	docker info >/dev/null 2>&1 || die "Docker isn't running (start it: systemctl start docker)"
+	(cd "$ROOT" && docker compose up -d db redis >/dev/null 2>&1) || die "docker compose up failed"
+	for _ in $(seq 1 60); do
+		(cd "$ROOT" && docker compose exec -T db pg_isready -U trello -q) 2>/dev/null && {
+			ok "Postgres and Redis"
+			return
+		}
+		sleep 1
+	done
+	die "Postgres didn't start"
+}
+
+dashboard_built() { # a build with the development sign-in kept (VITE_DEV_LOGIN=1), once
+	local dist="$ROOT/dashboard/dist" mark="$ROOT/dashboard/dist/.koz-laptop"
+	if [[ -f "$mark" && -f "$dist/index.html" ]] &&
+		[[ -z "$(find "$ROOT/dashboard/src" "$ROOT/dashboard/index.html" -newer "$mark" -print -quit)" ]]; then
+		ok "dashboard (built)"
+		return
+	fi
+	say "building the dashboard (a minute)…"
+	(cd "$ROOT/dashboard" && { [[ -d node_modules ]] || npm ci --no-audit --no-fund >>"$STATE/build.log" 2>&1; } &&
+		VITE_DEV_LOGIN=1 npm run build >>"$STATE/build.log" 2>&1) || die "the dashboard build failed: $STATE/build.log"
+	touch "$mark"
+	ok "dashboard built"
+}
+
+backend_up() {
+	if curl -fs -o /dev/null --max-time 2 "$BACKEND/health/"; then
+		ok "Daybook already running on $BACKEND"
+		return
+	fi
+	(cd "$ROOT" && [[ -d .venv ]] || uv sync --frozen --quiet) || die "uv sync failed"
+	manage migrate --noinput >>"$STATE/backend.log" 2>&1 || die "migrate failed: $STATE/backend.log"
+	if ! manage shell -c "from apps.accounts.models import User; import sys; sys.exit(0 if User.objects.filter(telegram_id=$OWNER_TG).exists() else 1)" 2>/dev/null; then
+		say "first run: building the demo pharmacies (a few minutes)…"
+		manage seed_demo --reset >>"$STATE/backend.log" 2>&1 || die "seed_demo failed: $STATE/backend.log"
+	fi
+	start_bg backend env -C "$ROOT/backend" DJANGO_SETTINGS_MODULE=config.settings.dev \
+		GUNICORN_BIND=127.0.0.1:28000 GUNICORN_WORKERS=3 GUNICORN_THREADS=6 DB_CONN_MAX_AGE=0 \
+		uv run --frozen gunicorn -c config/gunicorn.conf.py config.wsgi
+	wait_url "$BACKEND/health/" 60 || die "Daybook didn't start: $STATE/backend.log"
+	ok "Daybook on $BACKEND"
+}
+
+company_setup() { # mode → sets COMPANY_ID, BOX_ID; pairs the box with this Daybook if needed
+	local company info paired_to
+	company="$(mode_company "$1")"
+	info="$(manage koz_laptop setup --company "$company" --owner-tg "$OWNER_TG" --json)"
+	COMPANY_ID="$(helper get company <<<"$info")"
+	BOX_ID="$(helper get box <<<"$info")"
+	paired_to="$(helper paired "$BOX_HOME/agent.json")"
+	if [[ "$paired_to" != "$BACKEND|$BOX_ID" ]]; then
+		local code
+		code="$(manage koz_laptop setup --company "$company" --owner-tg "$OWNER_TG" --pair --json | helper get code)"
+		agent pair "$BACKEND" "$code" | sed 's/^/    /' || die "pairing failed"
+	fi
+	ok "$company · box $BOX_ID paired"
+}
+
+nvr_login() { # asks for the login if the box has none for $KOZ_NVR (or when forced)
+	local force="${1:-}"
+	if [[ -z "$force" ]] && agent nvr list 2>/dev/null | grep -q "^$KOZ_NVR:" &&
+		! agent nvr list 2>/dev/null | grep "^$KOZ_NVR:" | grep -q "wrong login"; then
+		ok "NVR $KOZ_NVR (login saved)"
+		return
+	fi
+	if ! timeout 3 bash -c "</dev/tcp/$KOZ_NVR/80" 2>/dev/null; then
+		warn "the NVR at $KOZ_NVR doesn't answer. Join the pharmacy's Wi-Fi (911-911) first,"
+		warn "or show the generated pharmacy: scripts/koz-laptop.sh sim"
+		exit 1
+	fi
+	say "the NVR's login (it is tried once and kept on this laptop only)"
+	agent nvr set "$KOZ_NVR" </dev/tty || die "the NVR login was not saved"
+}
+
+box_up() { # mode
+	stop_one box
+	local args=(run --port 8737)
+	[[ "$1" == sim ]] && args+=(--scene demo --sim-cameras 24)
+	# shellcheck disable=SC2206 # extra flags, split on purpose
+	args+=($KOZ_RUN_ARGS)
+	(cd "$ROOT/edge/koz" && start_bg box env KOZ_HOME="$BOX_HOME" uv run --frozen $KOZ_UV_ARGS koz-agent "${args[@]}")
+	wait_url "$STATUS/api/status" 60 || die "the box didn't start: $STATE/box.log"
+	ok "the box on $STATUS"
+}
+
+cameras_first_time() { # mode; switches the cameras on the first time they arrive
+	local listing count enabled apply=()
+	for _ in $(seq 1 90); do
+		listing="$(manage koz_laptop cameras --company "$COMPANY_ID" --json)"
+		count="$(helper count all <<<"$listing")"
+		[[ "$count" -gt 0 ]] && break
+		sleep 2
+	done
+	[[ "$count" -gt 0 ]] || {
+		warn "no cameras yet; see scripts/koz-laptop.sh logs"
+		return
+	}
+	enabled="$(helper count enabled <<<"$listing")"
+	if [[ "$enabled" -eq 0 ]]; then
+		if [[ "$1" == sim ]]; then
+			agent sources --suggest-zones --sim-cameras 24 >"$STATE/sim-zones.json" 2>/dev/null &&
+				apply=(--apply "$STATE/sim-zones.json")
+		fi
+		manage koz_laptop cameras --company "$COMPANY_ID" --enable-all --roles "${apply[@]}" --json >/dev/null
+		ok "$count cameras switched on"
+	else
+		ok "$count cameras ($enabled on)"
+	fi
+}
+
+live_url() { echo "$BACKEND/dashboard/dev/login?tg=$OWNER_TG&next=/dashboard/c/$COMPANY_ID/vision/live"; }
+
+open_browser() {
+	local url
+	url="$(live_url)"
+	(xdg-open "$url" >/dev/null 2>&1 &) || true
+	ok "live wall: $url"
+}
+
+show_status() {
+	if curl -fs -o /dev/null --max-time 2 "$BACKEND/health/"; then ok "Daybook on $BACKEND"; else warn "Daybook is not running"; fi
+	if curl -fs --max-time 2 "$STATUS/api/status" -o "$STATE/status.json"; then
+		helper status "$STATE/status.json"
+	else
+		warn "the box is not running"
+	fi
+}
+
+# --- commands -------------------------------------------------------------------------------
+
+cmd="${1:-start}"
+case "$cmd" in
+start | sim)
+	mode=real
+	[[ "$cmd" == sim ]] && mode=sim
+	BOX_HOME="$(mode_home "$mode")"
+	check_tools
+	say "starting ($mode) · logs in $STATE"
+	database_up
+	dashboard_built
+	backend_up
+	company_setup "$mode"
+	[[ "$mode" == real ]] && nvr_login
+	box_up "$mode"
+	cameras_first_time "$mode"
+	open_browser
+	say "ready. ${dim}scripts/koz-laptop.sh status · logs · stop${off}"
+	;;
+nvr)
+	BOX_HOME="$(mode_home real)"
+	nvr_login force
+	running box && warn "restart the box to use it: scripts/koz-laptop.sh start"
+	;;
+status) show_status ;;
+open)
+	BOX_HOME="$(mode_home real)"
+	COMPANY_ID="$(manage koz_laptop setup --company "$(mode_company "${2:-real}")" --owner-tg "$OWNER_TG" --json | helper get company)"
+	open_browser
+	;;
+logs) tail -n 50 -F "$STATE/box.log" "$STATE/backend.log" ;;
+stop)
+	stop_one box
+	stop_one backend
+	say "stopped (Postgres and Redis keep running in Docker; the data stays)"
+	;;
+*)
+	sed -n '2,12p' "$0"
+	exit 2
+	;;
+esac
