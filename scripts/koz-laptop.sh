@@ -24,6 +24,9 @@ BACKEND="http://127.0.0.1:28000"
 STATUS="http://127.0.0.1:8737"
 OWNER_TG="${KOZ_OWNER_TG:-1001}"
 KOZ_NVR="${KOZ_NVR:-192.168.0.250}"
+# The NVR's web (ISAPI) and RTSP ports; only a test NVR needs others.
+KOZ_NVR_PORT="${KOZ_NVR_PORT:-80}"
+KOZ_RTSP_PORT="${KOZ_RTSP_PORT:-554}"
 # Extra arguments for `koz-agent run` and for uv (the GPU build of ONNX Runtime).
 KOZ_RUN_ARGS="${KOZ_RUN_ARGS:-}"
 KOZ_UV_ARGS="${KOZ_UV_ARGS:-}"
@@ -156,13 +159,14 @@ nvr_login() { # asks for the login if the box has none for $KOZ_NVR (or when for
 		ok "NVR $KOZ_NVR (login saved)"
 		return
 	fi
-	if ! timeout 3 bash -c "</dev/tcp/$KOZ_NVR/80" 2>/dev/null; then
+	if ! timeout 3 bash -c "</dev/tcp/$KOZ_NVR/$KOZ_NVR_PORT" 2>/dev/null; then
 		warn "the NVR at $KOZ_NVR doesn't answer. Join the pharmacy's Wi-Fi (911-911) first,"
 		warn "or show the generated pharmacy: scripts/koz-laptop.sh sim"
 		exit 1
 	fi
 	say "the NVR's login (it is tried once and kept on this laptop only)"
-	agent nvr set "$KOZ_NVR" </dev/tty || die "the NVR login was not saved"
+	agent nvr set "$KOZ_NVR" --port "$KOZ_NVR_PORT" --rtsp-port "$KOZ_RTSP_PORT" </dev/tty ||
+		die "the NVR login was not saved"
 }
 
 box_up() { # mode
@@ -191,8 +195,9 @@ cameras_first_time() { # mode; switches the cameras on the first time they arriv
 	enabled="$(helper count enabled <<<"$listing")"
 	if [[ "$enabled" -eq 0 ]]; then
 		if [[ "$1" == sim ]]; then
-			agent sources --suggest-zones --sim-cameras 24 >"$STATE/sim-zones.json" 2>/dev/null &&
-				apply=(--apply "$STATE/sim-zones.json")
+			(cd "$ROOT/edge/koz" && uv run --frozen --quiet python -c \
+				'import json; from koz_agent.scene import suggest_zones; print(json.dumps(suggest_zones(24)))') \
+				>"$STATE/sim-zones.json" 2>/dev/null && apply=(--apply "$STATE/sim-zones.json")
 		fi
 		manage koz_laptop cameras --company "$COMPANY_ID" --enable-all --roles "${apply[@]}" --json >/dev/null
 		ok "$count cameras switched on"
