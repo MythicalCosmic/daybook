@@ -26,6 +26,9 @@ BACKEND="http://127.0.0.1:28000"
 STATUS="http://127.0.0.1:8737"
 OWNER_TG="${KOZ_OWNER_TG:-1001}"
 KOZ_NVR="${KOZ_NVR:-192.168.0.250}"
+# The Wi-Fi with the cameras, only for the hint when the NVR doesn't answer (set it in a local
+# wrapper; site details stay out of the repository).
+KOZ_WIFI="${KOZ_WIFI:-}"
 # The NVR's web (ISAPI) and RTSP ports; only a test NVR needs others.
 KOZ_NVR_PORT="${KOZ_NVR_PORT:-80}"
 KOZ_RTSP_PORT="${KOZ_RTSP_PORT:-554}"
@@ -183,8 +186,8 @@ nvr_login() { # asks for the login if the box has none for $KOZ_NVR (or when for
 		wifi="$(nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | sed -n 's/^yes://p' | head -1 || true)"
 		ip="$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | head -1 || true)"
 		warn "the NVR at $KOZ_NVR doesn't answer (this laptop: Wi-Fi ${wifi:-none}, address ${ip:-none})."
-		warn "The 24-camera NVR is on the pharmacy's Wi-Fi \"911-911\" (addresses 192.168.0.x)."
-		warn "Join it and run this again, or show the generated pharmacy: koz sim"
+		warn "Join the pharmacy's network with the cameras${KOZ_WIFI:+ (Wi-Fi \"$KOZ_WIFI\")} and run this again,"
+		warn "or show the generated pharmacy: koz sim"
 		exit 1
 	fi
 	say "the NVR's login (it is tried once and kept on this laptop only)"

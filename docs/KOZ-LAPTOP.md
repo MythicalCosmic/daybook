@@ -37,6 +37,7 @@ numbers for the overview).
 |---|---|---|
 | `KOZ_NVR` | `192.168.0.250` | The NVR's address. |
 | `KOZ_NVR_PORT`, `KOZ_RTSP_PORT` | `80`, `554` | Its web (ISAPI) and RTSP ports. |
+| `KOZ_WIFI` | | The Wi-Fi with the cameras, named in the hint when the NVR doesn't answer. |
 | `KOZ_RUN_ARGS` | | Extra `koz-agent run` flags (`--device`, `--model`, `--budget`, `--max-fps`). |
 | `KOZ_UV_ARGS` | | Extra `uv run` flags for the box (the GPU build of ONNX Runtime). |
 | `KOZ_OWNER_TG` | `1001` | The demo owner the dashboard signs in as. |
