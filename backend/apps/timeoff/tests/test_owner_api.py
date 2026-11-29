@@ -187,7 +187,9 @@ def test_calendar_and_stats(owner_api, company, setup, today):
         last_day=today,
         status=TimeOff.Status.APPROVED,
     )
-    asks(setup["far"], today + timedelta(days=1))
+    # The calendar shows this month: on its last day, tomorrow already belongs to the next one.
+    tomorrow = today + timedelta(days=1)
+    asks(setup["far"], tomorrow if tomorrow.month == today.month else today)
     Holiday.objects.create(company=company, date=today.replace(day=1), name="First")
     api = owner_api(setup["owner"])
 
