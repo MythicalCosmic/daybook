@@ -10,6 +10,8 @@
 #   scripts/koz-laptop.sh logs     follow the logs
 #   scripts/koz-laptop.sh stop     stop the box and Daybook (the data stays)
 #
+# docs/KOZ-LAPTOP.md has the details and the settings.
+#
 # Everything stays on this PC: Postgres and Redis in Docker, Daybook on http://127.0.0.1:28000,
 # the box's status page on http://127.0.0.1:8737. Pictures go from the box straight to the
 # browser (docs/KOZ.md §12). The dashboard signs in as the demo owner (Telegram id 1001) through
