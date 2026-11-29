@@ -29,9 +29,21 @@ KOZ_NVR="${KOZ_NVR:-192.168.0.250}"
 # The NVR's web (ISAPI) and RTSP ports; only a test NVR needs others.
 KOZ_NVR_PORT="${KOZ_NVR_PORT:-80}"
 KOZ_RTSP_PORT="${KOZ_RTSP_PORT:-554}"
-# Extra arguments for `koz-agent run` and for uv (the GPU build of ONNX Runtime).
+# Extra arguments for `koz-agent run` and for uv.
 KOZ_RUN_ARGS="${KOZ_RUN_ARGS:-}"
 KOZ_UV_ARGS="${KOZ_UV_ARGS:-}"
+# The box uses ONNX Runtime's GPU build (edge/koz/koz-gpu, its own .venv-gpu) when an NVIDIA GPU
+# answers; KOZ_GPU=0 forces the CPU, KOZ_GPU=1 the GPU.
+if [[ -z "${KOZ_GPU:-}" ]]; then
+	if nvidia-smi -L >/dev/null 2>&1; then KOZ_GPU=1; else KOZ_GPU=0; fi
+fi
+if [[ "$KOZ_GPU" == 1 ]]; then
+	export UV_PROJECT_ENVIRONMENT="$ROOT/edge/koz/.venv-gpu"
+	KOZ_UV_ARGS="--no-group cpu --group gpu $KOZ_UV_ARGS"
+fi
+# The rolling recording of counter cameras costs an H.264 encoder per camera: off for a show
+# (KOZ_RECORD=1 keeps it; clips then come from the box instead of the NVR).
+[[ "${KOZ_RECORD:-0}" == 1 ]] || KOZ_RUN_ARGS="--no-record $KOZ_RUN_ARGS"
 mkdir -p "$STATE"
 
 bold=$'\e[1m' dim=$'\e[2m' green=$'\e[32m' yellow=$'\e[33m' red=$'\e[31m' off=$'\e[0m'
@@ -49,7 +61,7 @@ mode_company() { [[ -n "${KOZ_COMPANY:-}" ]] && echo "$KOZ_COMPANY" && return; [
 mode_home() { [[ -n "${KOZ_BOX_HOME:-}" ]] && echo "$KOZ_BOX_HOME" && return; [[ "$1" == sim ]] && echo "$DATA/daybook-koz-sim" || echo "$DATA/daybook-koz"; }
 BOX_NAME="${KOZ_BOX_NAME:-Asosiy qutisi}"
 
-manage() { (cd "$ROOT" && uv run --frozen --quiet backend/manage.py "$@"); }
+manage() { (cd "$ROOT" && env -u UV_PROJECT_ENVIRONMENT uv run --frozen --quiet backend/manage.py "$@"); }
 # shellcheck disable=SC2086 # KOZ_UV_ARGS holds several words on purpose
 agent() { (cd "$ROOT/edge/koz" && KOZ_HOME="$BOX_HOME" uv run --frozen --quiet $KOZ_UV_ARGS koz-agent "$@"); }
 helper() { python3 -I "$ROOT/scripts/koz_laptop_helper.py" "$@"; }
@@ -129,13 +141,13 @@ backend_up() {
 		ok "Daybook already running on $BACKEND"
 		return
 	fi
-	(cd "$ROOT" && [[ -d .venv ]] || uv sync --frozen --quiet) || die "uv sync failed"
+	(cd "$ROOT" && [[ -d .venv ]] || env -u UV_PROJECT_ENVIRONMENT uv sync --frozen --quiet) || die "uv sync failed"
 	manage migrate --noinput >>"$STATE/backend.log" 2>&1 || die "migrate failed: $STATE/backend.log"
 	if ! manage shell -c "from apps.accounts.models import User; import sys; sys.exit(0 if User.objects.filter(telegram_id=$OWNER_TG).exists() else 1)" 2>/dev/null; then
 		say "first run: building the demo pharmacies (a few minutes)…"
 		manage seed_demo --reset >>"$STATE/backend.log" 2>&1 || die "seed_demo failed: $STATE/backend.log"
 	fi
-	start_bg backend env -C "$ROOT/backend" DJANGO_SETTINGS_MODULE=config.settings.laptop \
+	start_bg backend env -u UV_PROJECT_ENVIRONMENT -C "$ROOT/backend" DJANGO_SETTINGS_MODULE=config.settings.laptop \
 		GUNICORN_BIND=127.0.0.1:28000 GUNICORN_WORKERS=3 GUNICORN_THREADS=6 DB_CONN_MAX_AGE=0 \
 		uv run --frozen gunicorn -c config/gunicorn.conf.py config.wsgi
 	wait_url "$BACKEND/health/" 60 || die "Daybook didn't start: $STATE/backend.log"
@@ -204,7 +216,7 @@ cameras_first_time() { # mode; switches the cameras on the first time they arriv
 	enabled="$(helper count enabled <<<"$listing")"
 	if [[ "$enabled" -eq 0 ]]; then
 		if [[ "$1" == sim ]]; then
-			(cd "$ROOT/edge/koz" && uv run --frozen --quiet python -c \
+			(cd "$ROOT/edge/koz" && uv run --frozen --quiet $KOZ_UV_ARGS python -c \
 				'import json; from koz_agent.scene import suggest_zones; print(json.dumps(suggest_zones(24)))') \
 				>"$STATE/sim-zones.json" 2>/dev/null && apply=(--apply "$STATE/sim-zones.json")
 		fi
@@ -220,7 +232,8 @@ live_url() { echo "$BACKEND/dashboard/dev/login?tg=$OWNER_TG&next=/c/$COMPANY_ID
 open_browser() {
 	local url
 	url="$(live_url)"
-	(xdg-open "$url" >/dev/null 2>&1 &) || true
+	# KOZ_NO_BROWSER=1: only print the address (a test run, or a PC without a screen).
+	[[ "${KOZ_NO_BROWSER:-0}" == 1 ]] || (xdg-open "$url" >/dev/null 2>&1 &) || true
 	ok "live wall: $url"
 }
 
