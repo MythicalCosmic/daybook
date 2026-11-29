@@ -23,6 +23,7 @@ import { useI18n } from "vue-i18n";
 import { useSecondClock } from "../lib/clock";
 import { useFrameWaits } from "../lib/frameWaits";
 import { insideArrow, labelAnchor } from "../lib/geometry";
+import { drawCanvasFrame, type CanvasPill } from "../lib/canvasFrame";
 import { drawHeat } from "../lib/heat";
 import { layoutPills, memoryOf, overlaps, type PillInput, type PillMemory, type Rect } from "../lib/labels";
 import { NEUTRAL_COLOR, ROLE_COLOR, WAIT_COLOR, ZONE_COLOR } from "../lib/look";
@@ -59,6 +60,9 @@ const props = withDefaults(
     trails?: boolean;
     /** Draw the day's heat under the boxes (only from the box on this PC). */
     heat?: boolean;
+    /** A tiny tile of a big wall: pills only for waits (just the time) and for people nobody can
+     * tell apart; pharmacists keep their mint box without a word. */
+    dense?: boolean;
   }>(),
   {
     zones: () => [],
@@ -75,6 +79,7 @@ const props = withDefaults(
     tier: "wall",
     trails: false,
     heat: false,
+    dense: false,
   },
 );
 
@@ -97,6 +102,18 @@ const VH = computed(() => Math.round((VW / aspect.value) * 10) / 10);
 // Two pictures for the cross-fade: the one fading in on top of the last.
 const front = ref<string | null>(null);
 const back = ref<string | null>(null);
+/** A picture is up (an <img>, or the canvas of a small tile from the box). */
+const shown = ref(false);
+/**
+ * A small tile fed by the box (the wall of 24 at 8 a second) is drawn on one canvas: picture,
+ * zones, trails, boxes and pills in one pass, with nothing for the page to lay out per frame.
+ */
+const canvasMode = computed(() => props.compact && poll.direct.value && typeof createImageBitmap === "function");
+let picture: ImageBitmap | null = null;
+function dropPicture(): void {
+  picture?.close();
+  picture = null;
+}
 const progress = ref(1);
 const drawn = shallowRef<DrawnPerson[]>([]);
 /** When each customer's queue wait began, by track: steady across frames (lib/tracks.ts). */
@@ -122,23 +139,52 @@ watch(
   async (next) => {
     if (!next) {
       front.value = back.value = null;
+      shown.value = false;
+      dropPicture();
       drawn.value = [];
       starts.value = new Map();
       trails.value = new Map();
       ages.clear();
       from = to = [];
+      queueDraw();
       return;
     }
-    const url = next.src;
-    // Decode first, so the swap never shows a blank or half-drawn picture.
-    try {
-      const image = new Image();
-      image.src = url;
-      await image.decode();
-    } catch {
-      // A picture the browser can't decode still goes up: its alt text is honest.
+    let url: string | null = null;
+    if (canvasMode.value && next.blob) {
+      // Decoded off the main thread, straight to the tile's size.
+      let bitmap: ImageBitmap | null = null;
+      try {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const { w: cw, h: ch } = size.value;
+        bitmap = await createImageBitmap(
+          next.blob,
+          cw > 0 && ch > 0 ? { resizeWidth: Math.max(1, Math.round(cw * dpr)), resizeHeight: Math.max(1, Math.round(ch * dpr)), resizeQuality: "medium" } : undefined,
+        );
+      } catch {
+        bitmap = null;
+      }
+      if (poll.frame.value !== next || !canvasMode.value) {
+        bitmap?.close();
+        return;
+      }
+      if (bitmap) {
+        dropPicture();
+        picture = bitmap;
+      }
+      front.value = back.value = null;
+    } else {
+      url = next.src;
+      // Decode first, so the swap never shows a blank or half-drawn picture.
+      try {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+      } catch {
+        // A picture the browser can't decode still goes up: its alt text is honest.
+      }
+      if (poll.frame.value !== next) return;
+      dropPicture();
     }
-    if (poll.frame.value !== next) return;
     if (next.w > 0 && next.h > 0) aspect.value = next.w / next.h;
     starts.value = steadyStarts(
       starts.value,
@@ -153,11 +199,14 @@ watch(
     to = next.people;
     // From the box the boxes belong to this very picture: no glide and no cross-fade.
     const exact = poll.direct.value;
-    back.value = exact ? null : front.value;
-    front.value = url;
+    if (url !== null) {
+      back.value = exact ? null : front.value;
+      front.value = url;
+    }
+    shown.value = true;
     if (import.meta.env.DEV && typeof window !== "undefined") {
-      const shown = window as unknown as { __kozShown?: number };
-      shown.__kozShown = (shown.__kozShown ?? 0) + 1;
+      const counter = window as unknown as { __kozShown?: number };
+      counter.__kozShown = (counter.__kozShown ?? 0) + 1;
     }
     duration = glideDuration(poll.interval.value);
     const reduced = typeof document !== "undefined" && document.documentElement.dataset.motion === "reduced";
@@ -165,13 +214,21 @@ watch(
       progress.value = 1;
       back.value = null;
       drawn.value = interpolate(from, to, 1);
+      queueDraw();
       return;
     }
     started = performance.now();
     frame = requestAnimationFrame(animate);
   },
 );
-onBeforeUnmount(() => cancelAnimationFrame(frame));
+watch(canvasMode, (on) => {
+  if (!on) dropPicture();
+});
+onBeforeUnmount(() => {
+  cancelAnimationFrame(frame);
+  cancelAnimationFrame(drawQueued);
+  dropPicture();
+});
 
 /**
  * When each person came into view, by track (`Date.now()` time): from the box's `age_s`, else
@@ -225,7 +282,7 @@ onBeforeUnmount(() => clearInterval(heatTimer));
 // (lib/frameWaits.ts): the same second as its pill.
 const frameWaits = useFrameWaits();
 const longestStart = computed<number | null | undefined>(() => {
-  if (!front.value || !poll.active.value) return undefined;
+  if (!shown.value || !poll.active.value) return undefined;
   let first: number | null = null;
   for (const entry of starts.value.values()) if (entry.seen === startsAt.value && (first === null || entry.start < first)) first = entry.start;
   return first;
@@ -270,29 +327,23 @@ const people = computed(() =>
   }),
 );
 
-/** The trails as SVG lines, fading with age, in the colour of the person's box. */
-const trailLines = computed(() => {
-  if (!props.trails || !front.value) return [];
+/** The trails, fading with age, in the colour of the person's box (normalized points). */
+const trailData = computed(() => {
+  if (!props.trails || !shown.value) return [];
   const now = performance.now();
   const colorOf = new Map<number, string>();
   for (const person of people.value) colorOf.set(person.key, person.color);
   const base = props.compact ? 2 : 3;
-  const out: Array<{ key: string; points: string; color: string; opacity: number; width: number }> = [];
+  const out: Array<{ key: string; points: Array<[number, number]>; color: string; opacity: number; width: number }> = [];
   for (const [track, points] of trails.value) {
     const color = colorOf.get(track);
     if (!color) continue;
-    trailParts(points, now).forEach((part, index) =>
-      out.push({
-        key: `${track}-${index}`,
-        points: part.points.map(([x, y]) => `${x * VW},${y * VH.value}`).join(" "),
-        color,
-        opacity: part.opacity,
-        width: base * part.width,
-      }),
-    );
+    trailParts(points, now).forEach((part, index) => out.push({ key: `${track}-${index}`, points: part.points, color, opacity: part.opacity, width: base * part.width }));
   }
   return out;
 });
+/** The same as SVG lines. */
+const trailLines = computed(() => (canvasMode.value ? [] : trailData.value.map((line) => ({ ...line, points: line.points.map(([x, y]) => `${x * VW},${y * VH.value}`).join(" ") }))));
 
 const shapes = computed(() =>
   props.zones.map((zone) => {
@@ -339,6 +390,23 @@ useResizeObserver(root, (entries) => {
   if (box && box.width > 0 && box.height > 0) size.value = { w: box.width, h: box.height };
   measureReserved();
 });
+/** In canvas mode the heat is drawn into the tile's canvas, under the boxes: kept ready here. */
+let heatImage: HTMLCanvasElement | null = null;
+watch([heatGrid, size, canvasMode], () => {
+  const grid = heatGrid.value;
+  if (!grid || !canvasMode.value) {
+    heatImage = null;
+    return;
+  }
+  heatImage ??= document.createElement("canvas");
+  const w = Math.max(1, Math.round(size.value.w));
+  const h = Math.max(1, Math.round(size.value.h));
+  if (heatImage.width !== w) heatImage.width = w;
+  if (heatImage.height !== h) heatImage.height = h;
+  const ctx = heatImage.getContext("2d");
+  if (ctx) drawHeat(ctx, grid, w, h);
+  queueDraw();
+});
 watch([heatGrid, size, heatCanvas], () => {
   const el = heatCanvas.value;
   const grid = heatGrid.value;
@@ -353,10 +421,10 @@ watch([heatGrid, size, heatCanvas], () => {
 // The chips' words change with the numbers (a queue of 3, then 12): measure again now and then.
 let reserveTimer: ReturnType<typeof setInterval> | undefined;
 watch(
-  () => !!front.value,
-  (shown) => {
+  () => shown.value,
+  (up) => {
     clearInterval(reserveTimer);
-    if (!shown) return;
+    if (!up) return;
     requestAnimationFrame(measureReserved);
     reserveTimer = setInterval(measureReserved, 2000);
   },
@@ -441,13 +509,15 @@ interface PillLook {
 
 let memory: Map<number, PillMemory> = new Map();
 const pills = computed(() => {
-  if (!props.labels || !front.value) return [];
+  if (!props.labels || !shown.value) return [];
   const { w: W, h: H } = size.value;
   const items: PillInput[] = [];
   const looks = new Map<number, PillLook>();
   for (const person of people.value) {
     // A person fading out no longer claims room.
     if (person.opacity < 0.35) continue;
+    // A tiny tile says only what matters: who has been waiting how long.
+    if (props.dense && (person.staff || (person.wait === null && !person.plain))) continue;
     const full = person.staff
       ? t("vision.person.staff")
       : person.wait !== null
@@ -456,11 +526,12 @@ const pills = computed(() => {
           ? personTag(person.key, person.age)
           : t("vision.person.customer");
     const short = person.wait !== null ? formatClock(person.wait) : person.plain ? personTag(person.key, null) : full;
-    looks.set(person.key, { full, short, color: person.color, waitColor: person.waitColor, opacity: person.opacity, wait: person.wait });
+    const shown = props.dense && person.wait !== null ? short : full;
+    looks.set(person.key, { full: shown, short, color: person.color, waitColor: person.waitColor, opacity: person.opacity, wait: person.wait });
     items.push({
       key: person.key,
       box: { x: person.x * W, y: person.y * H, w: person.w * W, h: person.h * H },
-      width: textWidth(full) + chrome.value,
+      width: textWidth(shown) + chrome.value,
       shortWidth: textWidth(short) + chrome.value,
       height: pillHeight.value,
       // The longest wait first, then the other waits, then customers, then pharmacists.
@@ -476,10 +547,61 @@ const pills = computed(() => {
   });
 });
 
+// ─── The canvas of a small tile from the box ───────────────────────────────
+
+const tileCanvas = ref<HTMLCanvasElement | null>(null);
+let drawQueued = 0;
+function queueDraw(): void {
+  if (!canvasMode.value || drawQueued || typeof requestAnimationFrame !== "function") return;
+  drawQueued = requestAnimationFrame(() => {
+    drawQueued = 0;
+    paint();
+  });
+}
+function paint(): void {
+  const el = tileCanvas.value;
+  if (!el || !canvasMode.value) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const { w, h } = size.value;
+  const W = Math.max(1, Math.round(w * dpr));
+  const H = Math.max(1, Math.round(h * dpr));
+  if (el.width !== W) el.width = W;
+  if (el.height !== H) el.height = H;
+  const ctx = el.getContext("2d");
+  if (!ctx) return;
+  const canvasPills: CanvasPill[] = pills.value.map((pill) => ({
+    x: pill.x,
+    y: pill.y,
+    w: pill.w,
+    h: pill.h,
+    text: pill.text,
+    color: pill.color,
+    textColor: pill.waitColor ?? "#fbf6ee",
+    opacity: pill.opacity,
+    ring: pill.longest ? (pill.waitColor ?? pill.color) : null,
+    leader: pill.leader,
+  }));
+  drawCanvasFrame(ctx, {
+    picture,
+    heat: props.heat ? heatImage : null,
+    w,
+    h,
+    dpr,
+    zones: props.zones,
+    zonesVisible: props.zonesVisible,
+    trails: trailData.value,
+    people: people.value.map((person) => ({ x: person.x, y: person.y, w: person.w, h: person.h, color: person.color, stroke: person.waitColor === WAIT_COLOR.over ? WAIT_COLOR.over : person.color, opacity: person.opacity })),
+    pills: canvasPills,
+    compact: props.compact,
+    font: `600 ${font.value}px "Figtree Variable", Figtree, system-ui, sans-serif`,
+  });
+}
+watch([people, pills, trailData, size, () => props.zones, () => props.zonesVisible, tileCanvas], queueDraw);
+
 const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error" | null>(() => {
   if (!props.online) return "offline";
   if (!props.canVideo || poll.status.value === "denied") return "denied";
-  if (front.value) return null;
+  if (shown.value) return null;
   if (poll.status.value === "waiting") return "waiting";
   if (poll.status.value === "error") return "error";
   return "connecting";
@@ -497,6 +619,7 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
     :data-direct="poll.direct.value || undefined"
     :data-compact="compact || undefined"
   >
+    <canvas v-if="canvasMode" ref="tileCanvas" class="absolute inset-0 size-full" aria-hidden="true" data-canvas />
     <img v-if="back" :src="back" alt="" aria-hidden="true" draggable="false" class="absolute inset-0 size-full select-none object-fill" />
     <img
       v-if="front"
@@ -507,7 +630,7 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
       class="absolute inset-0 size-full select-none object-fill"
       :style="{ opacity: back ? progress : 1 }"
     />
-    <canvas v-if="heat && heatGrid && front" ref="heatCanvas" class="koz-heat pointer-events-none absolute inset-0 size-full" aria-hidden="true" />
+    <canvas v-if="heat && heatGrid && shown && !canvasMode" ref="heatCanvas" class="koz-heat pointer-events-none absolute inset-0 size-full" aria-hidden="true" />
 
     <svg v-if="front" class="absolute inset-0 size-full" :viewBox="`0 0 ${VW} ${VH}`" preserveAspectRatio="none" aria-hidden="true">
       <defs>

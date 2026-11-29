@@ -201,7 +201,9 @@ onBeforeUnmount(() => {
               :queue-wait-s="queueWaitS"
               :interval="1000"
               :label="camera.name"
+              :dense="(wallFit?.tile ?? 400) < 300"
               compact
+              trails
               rounded="14px"
             >
               <div class="pointer-events-none absolute left-0 top-0 p-2">

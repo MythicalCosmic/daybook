@@ -31,8 +31,10 @@ const props = withDefaults(
     omit?: string[];
     /** People on all the cameras right now; a fifth tile when given. */
     inView?: number | null;
+    /** One slim row, no hints: the wall of many cameras needs the screen. */
+    dense?: boolean;
   }>(),
-  { loading: false, size: "page", omit: () => [], inView: undefined },
+  { loading: false, size: "page", omit: () => [], inView: undefined, dense: false },
 );
 
 const { t } = useI18n();
@@ -137,6 +139,21 @@ const allTiles = computed(() => [
       <span class="koz-counter-value shrink-0 font-semibold tabular-nums">{{ tile.value }}</span>
     </div>
   </div>
+  <div v-else-if="dense" :class="['koz-counters grid grid-cols-2 gap-2 sm:grid-cols-3', tiles.length >= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4']" data-size="dense" aria-live="off">
+    <div
+      v-for="tile in tiles"
+      :key="tile.id"
+      class="koz-counter flex min-w-0 items-center gap-2.5 rounded-[14px] border px-3 py-2 transition-[background-color,border-color] duration-500"
+      :data-tone="tile.tone"
+      :data-counter="tile.id"
+      :title="tile.sub"
+    >
+      <span class="koz-counter-icon grid size-7 shrink-0 place-items-center rounded-[9px]"><component :is="tile.icon" :size="15" /></span>
+      <span class="line-clamp-2 min-w-0 flex-1 text-xs font-medium leading-tight text-muted">{{ tile.label }}</span>
+      <SkeletonBlock v-if="loading" width="2.5rem" height="22px" radius="8px" />
+      <span v-else class="koz-counter-dense shrink-0 font-semibold tabular-nums">{{ tile.value }}</span>
+    </div>
+  </div>
   <div v-else :class="['koz-counters grid grid-cols-2 gap-2.5', tiles.length >= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4']" data-size="page" aria-live="off">
     <div
       v-for="tile in tiles"
@@ -162,6 +179,17 @@ const allTiles = computed(() => [
 </template>
 
 <style scoped>
+.koz-counter-dense {
+  font-size: 1.25rem;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.koz-counter[data-tone="warning"] .koz-counter-dense {
+  color: var(--c-warning-fg, var(--c-warning));
+}
+.koz-counter[data-tone="danger"] .koz-counter-dense {
+  color: var(--c-danger);
+}
 .koz-counter {
   border-color: var(--c-border);
   background: var(--c-surface);

@@ -172,7 +172,9 @@ export interface ShownFrame {
   h: number;
   people: DirectPerson[];
   /** A `data:` or `blob:` URL of the JPEG. */
-  src: string;
+  readonly src: string;
+  /** From the box: the JPEG itself, for a canvas. */
+  blob?: Blob;
   /** Only from the box. */
   direct?: {
     seq: number;

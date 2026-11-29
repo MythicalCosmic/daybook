@@ -21,8 +21,11 @@ export type BoxState = "off" | "probing" | "ready" | "unavailable";
 
 export interface DirectFrame {
   meta: DirectMeta;
-  /** A `blob:` URL of the JPEG, revoked a few seconds after the camera's next frame. */
-  src: string;
+  /** The JPEG, for a canvas to decode (`createImageBitmap`). */
+  blob: Blob;
+  /** A `blob:` URL of the JPEG, made when first asked for and revoked a few seconds after the
+   * camera's next frame. */
+  readonly src: string;
   /** `Date.now()` when it arrived: the waits tick from it. */
   receivedAt: number;
   /** Milliseconds since the camera's previous frame (`performance.now()`), for the glide. */
@@ -81,6 +84,25 @@ const REFRESH_MS = 60_000;
 const RETIRE_MS = 3_000;
 const SYNC_MS = 150;
 
+/** A frame whose object URL is made only if a picture asks for it (an <img>; a canvas doesn't). */
+class Shot implements DirectFrame {
+  private url: string | null = null;
+  constructor(
+    readonly meta: DirectMeta,
+    readonly blob: Blob,
+    readonly receivedAt: number,
+    readonly gap: number | null,
+  ) {}
+  get src(): string {
+    this.url ??= URL.createObjectURL(this.blob);
+    return this.url;
+  }
+  release(): void {
+    if (this.url) URL.revokeObjectURL(this.url);
+    this.url = null;
+  }
+}
+
 interface Run {
   keys: string[];
   fps: number;
@@ -117,9 +139,9 @@ export function createBoxDirect(cameras: MaybeRefOrGetter<readonly Camera[] | un
   const stats: BoxStats = { frames: 0, bytes: 0, since: performance.now(), byKey: new Map() };
 
   const subs = new Map<string, Record<Tier, Set<FrameListener>>>();
-  const latest = new Map<string, DirectFrame>();
+  const latest = new Map<string, Shot>();
   const lastAt = new Map<string, number>();
-  const retired: Array<{ url: string; at: number }> = [];
+  const retired: Array<{ shot: Shot; at: number }> = [];
   const runs = new Map<string, Run>();
   let disposed = false;
   let helloTimer: ReturnType<typeof setTimeout> | undefined;
@@ -230,23 +252,23 @@ export function createBoxDirect(cameras: MaybeRefOrGetter<readonly Camera[] | un
     stats.byKey.set(meta.key, (stats.byKey.get(meta.key) ?? 0) + 1);
     const tiers = subs.get(meta.key);
     if (!tiers || (!tiers.wall.size && !tiers.focus.size)) return;
-    const src = URL.createObjectURL(new Blob([jpeg as Uint8Array<ArrayBuffer>], { type: "image/jpeg" }));
+    const blob = new Blob([jpeg as Uint8Array<ArrayBuffer>], { type: "image/jpeg" });
     const previous = latest.get(meta.key);
-    if (previous) retire(previous.src);
-    const frame: DirectFrame = { meta, src, receivedAt: Date.now(), gap: before === undefined ? null : now - before };
+    if (previous) retire(previous);
+    const frame = new Shot(meta, blob, Date.now(), before === undefined ? null : now - before);
     latest.set(meta.key, frame);
     for (const listener of tiers.focus) listener(frame);
     for (const listener of tiers.wall) listener(frame);
   }
 
-  function retire(url: string): void {
-    retired.push({ url, at: Date.now() });
+  function retire(shot: Shot): void {
+    retired.push({ shot, at: Date.now() });
     sweepTimer ??= setInterval(sweep, 1_000);
   }
 
   function sweep(): void {
     const now = Date.now();
-    while (retired.length && now - retired[0]!.at > RETIRE_MS) URL.revokeObjectURL(retired.shift()!.url);
+    while (retired.length && now - retired[0]!.at > RETIRE_MS) retired.shift()!.shot.release();
     if (!retired.length) {
       clearInterval(sweepTimer);
       sweepTimer = undefined;
@@ -292,8 +314,8 @@ export function createBoxDirect(cameras: MaybeRefOrGetter<readonly Camera[] | un
     clearInterval(sweepTimer);
     for (const run of runs.values()) run.controller.abort();
     runs.clear();
-    for (const frame of latest.values()) URL.revokeObjectURL(frame.src);
-    for (const { url } of retired) URL.revokeObjectURL(url);
+    for (const shot of latest.values()) shot.release();
+    for (const { shot } of retired) shot.release();
     latest.clear();
     retired.length = 0;
   });

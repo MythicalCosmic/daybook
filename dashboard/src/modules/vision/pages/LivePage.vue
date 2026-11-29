@@ -139,12 +139,14 @@ const fit = computed(() => {
   // (so scrolling never resizes the wall).
   const top = room.top.value + (typeof window !== "undefined" ? window.scrollY : 0);
   const height = Math.max(320, windowSize.height.value - top - 64);
-  return fitGrid(n, room.width.value, height, { gap: 10, minTile: isPhone.value ? 150 : 180, maxCols: isPhone.value ? 2 : 8 });
+  return fitGrid(n, room.width.value, height, { gap: 10, minTile: isPhone.value ? 150 : 160, maxCols: isPhone.value ? 2 : 8 });
 });
 const wallStyle = computed(() =>
   fit.value ? { gridTemplateColumns: `repeat(${fit.value.cols}, minmax(0, 1fr))`, maxWidth: `${fit.value.width}px`, marginInline: "auto", gap: "10px" } : undefined,
 );
 const dense = computed(() => !!fit.value && fit.value.tile < 340);
+/** With the wall on one screen the alerts and numbers take one slim row each. */
+const compactTop = computed(() => view.value === "wall" && fitting.value && !isPhone.value);
 
 function openCamera(id: number): void {
   focusId.value = id;
@@ -218,9 +220,9 @@ const empty = computed(() => !loading.value && !live.isError.value && !(allCamer
     <ErrorState v-else-if="live.isError.value && !live.data.value" class="ui-card" :error="live.error.value" :retry="() => live.refetch()" />
 
     <template v-else>
-      <AlertBanner :alerts="alerts" :cameras="cameras" :live-at="liveAt" :can-video="canVideo" @look="openCamera" @video="video" />
+      <AlertBanner :alerts="alerts" :cameras="cameras" :live-at="liveAt" :can-video="canVideo" :dense="compactTop" @look="openCamera" @video="video" />
 
-      <LiveCounters :live="report" :live-at="liveAt" :queue-people="rules.queue_people" :queue-wait-s="rules.queue_wait_s" :loading="loading" :in-view="inView" />
+      <LiveCounters :live="report" :live-at="liveAt" :queue-people="rules.queue_people" :queue-wait-s="rules.queue_wait_s" :loading="loading" :in-view="inView" :dense="compactTop" />
 
       <div v-if="!loading && cameras.length" class="flex flex-wrap items-center gap-2" role="toolbar" :aria-label="t('vision.live.layers')">
         <SegmentedControl v-if="view === 'wall' && manyCameras" v-model="density" size="sm" :options="densityOptions" :aria-label="t('vision.live.density')" />

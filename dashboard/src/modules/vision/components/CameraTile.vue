@@ -111,6 +111,7 @@ function open(event?: Event): void {
       :tier="size === 'focus' ? 'focus' : 'wall'"
       :trails="trails && size !== 'rail'"
       :heat="heat && size !== 'rail'"
+      :dense="dense"
     >
       <!-- On-screen display: name and role, the live mark, the numbers. -->
       <div class="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2" :class="dense ? 'p-1.5' : size === 'focus' ? 'p-3.5' : 'p-2.5'">

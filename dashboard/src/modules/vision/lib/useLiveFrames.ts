@@ -22,7 +22,11 @@ export function shownFromDirect(frame: DirectFrame): ShownFrame {
     w: meta.w,
     h: meta.h,
     people: meta.people,
-    src: frame.src,
+    // Read only by an <img>: a canvas decodes the blob and no URL is made.
+    get src() {
+      return frame.src;
+    },
+    blob: frame.blob,
     direct: { seq: meta.seq, analysed: meta.analysed, fps: meta.fps ?? null, entered: meta.entered_today ?? null, exited: meta.exited_today ?? null },
   };
 }
