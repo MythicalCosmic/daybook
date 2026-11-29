@@ -40,6 +40,9 @@ numbers for the overview).
 | `KOZ_WIFI` | | The Wi-Fi with the cameras, named in the hint when the NVR doesn't answer. |
 | `KOZ_RUN_ARGS` | | Extra `koz-agent run` flags (`--device`, `--model`, `--budget`, `--max-fps`). |
 | `KOZ_UV_ARGS` | | Extra `uv run` flags for the box (the GPU build of ONNX Runtime). |
+| `KOZ_GPU` | found | `1`: the box's GPU build (`edge/koz/koz-gpu`, `.venv-gpu`); `0`: the CPU. By default the GPU when `nvidia-smi` answers. |
+| `KOZ_RECORD` | `0` | `1` keeps the rolling recording of counter cameras (an H.264 encoder each); off for a show, clips then come from the NVR. |
+| `KOZ_NO_BROWSER` | `0` | `1`: print the live wall's address instead of opening it. |
 | `KOZ_OWNER_TG` | `1001` | The demo owner the dashboard signs in as. |
 | `KOZ_COMPANY`, `KOZ_BOX_NAME`, `KOZ_BOX_HOME` | | A test run (a fake NVR) kept apart from the real company, box and NVR login. |
 
