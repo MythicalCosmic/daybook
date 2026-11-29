@@ -183,7 +183,16 @@ KOZ_HOME=/tmp/koz-fake uv run koz-agent run --port 8747
 
 `--no-channel-list` makes it answer 404 for the channel list (try `nvr set --channels 1-24`),
 `--dead 5,9` keeps channels offline. Playback (`/Streaming/tracks`) is not faked. YOLOX finds the
-drawn people of the scene only sometimes: the fake is for the streams, the speed and the wall.
+drawn people of the scene (about 1.5 a frame): the fake is for the streams, the speed and the wall.
+
+Measured with it on the i5-13420H / RTX 3050 laptop (2026-11-30, 24 channels of 640×360 at 15/s,
+two of them H.265, YOLOX-tiny on the GPU held in P5): every camera analysed 1.6–1.7 times a
+second (the one in focus 3.2), a wall stream of all 24 at 6/s × 480 px (`predict=1`, 92 %
+predicted) and a focus stream at 12/s × 960 px, steady, 2.8 MB/s on loopback; the agent used
+about 1.4 cores and 1.9 GB of RAM, the GPU 70 % at 20 W. OpenCV opens one stream at a time, so
+FFmpeg's probing is cut to half a second (`OPENCV_FFMPEG_CAPTURE_OPTIONS`): 24 channels open in
+about 10 s instead of 36. A 20 s RTSP outage is noticed at once (channels show offline) and
+mended on its own; no channel moves to its main stream for an outage.
 
 ## Development
 

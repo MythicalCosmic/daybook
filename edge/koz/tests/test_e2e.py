@@ -7,6 +7,7 @@ from collections import defaultdict
 
 import pytest
 
+from koz_agent import __version__
 from koz_agent.agent import Agent
 from koz_agent.client import DaybookClient
 from koz_agent.clock import FakeClock, iso, parse_iso
@@ -110,7 +111,7 @@ def test_live_every_five_seconds(run):
     gaps = [b["at"] - a["at"] for a, b in itertools.pairwise(lives)]
     assert min(gaps) >= 4.9 and max(gaps) <= 5.3
     last = lives[-1]["payload"]
-    assert last["agent"]["version"] == "0.1.0" and isinstance(last["agent"]["cpu"], int)
+    assert last["agent"]["version"] == __version__ and isinstance(last["agent"]["cpu"], int)
     counter = next(c for c in last["cameras"] if c["key"] == "sim:counter")
     assert counter["online"] and counter["fps"] == pytest.approx(2.0, abs=0.2)
     assert set(counter) == {"key", "online", "fps", "people", "queue", "staff", "wait_s", "error"}

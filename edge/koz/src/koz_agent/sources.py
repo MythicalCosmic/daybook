@@ -14,10 +14,7 @@ import threading
 import time
 from collections.abc import Callable
 
-# OpenCV's FFmpeg reads RTSP over TCP: no smeared frames from lost UDP packets.
-os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
-
-import cv2
+import cv2  # FFmpeg's capture options are set in koz_agent/__init__.py, before any cv2 import
 
 from .clock import Clock, SystemClock
 from .frames import Frame
