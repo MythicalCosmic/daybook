@@ -195,7 +195,7 @@ cameras_first_time() { # mode; switches the cameras on the first time they arriv
 	fi
 }
 
-live_url() { echo "$BACKEND/dashboard/dev/login?tg=$OWNER_TG&next=/dashboard/c/$COMPANY_ID/vision/live"; }
+live_url() { echo "$BACKEND/dashboard/dev/login?tg=$OWNER_TG&next=/c/$COMPANY_ID/vision/live"; }
 
 open_browser() {
 	local url
