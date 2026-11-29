@@ -113,8 +113,7 @@ export function drawCanvasFrame(ctx: CanvasRenderingContext2D, scene: CanvasScen
   if (scene.picture) ctx.drawImage(scene.picture, 0, 0, W, H);
   if (scene.heat) {
     ctx.save();
-    ctx.globalAlpha = 0.62;
-    ctx.globalCompositeOperation = "screen";
+    ctx.globalAlpha = 0.8;
     ctx.drawImage(scene.heat, 0, 0, W, H);
     ctx.restore();
   }

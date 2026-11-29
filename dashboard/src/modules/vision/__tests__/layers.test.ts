@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { heatPixels, heatRamp, isHeatGrid } from "../lib/heat";
+import { heatLevel, heatPixels, heatRamp, isHeatGrid } from "../lib/heat";
 import { TRAIL_MS, addToTrails, trailParts, type Trails } from "../lib/trails";
 import { fitGrid } from "../lib/wallGrid";
 
@@ -59,6 +59,14 @@ describe("the heat layer", () => {
     // Teal for a few, red for the busiest cell.
     expect(few[1]).toBeGreaterThan(few[0]);
     expect(most[0]).toBeGreaterThan(most[1]);
+  });
+
+  it("reads counts on a log scale, so a path walked a few times still shows beside the till", () => {
+    expect(heatLevel(0, 2334)).toBe(0);
+    expect(heatLevel(2334, 2334)).toBe(1);
+    expect(heatLevel(4, 2334)).toBeGreaterThan(0.2);
+    expect(heatLevel(21, 2334)).toBeGreaterThan(heatLevel(4, 2334));
+    expect(heatLevel(5, 0)).toBe(0);
   });
 
   it("turns the grid into one pixel per cell", () => {

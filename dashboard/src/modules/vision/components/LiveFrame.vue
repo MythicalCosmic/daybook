@@ -786,9 +786,9 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
   backdrop-filter: none;
   background: rgb(16 13 10 / 0.8);
 }
+/* Plain alpha: "screen" washed the colours out on bright pharmacies. */
 .koz-heat {
-  opacity: 0.62;
-  mix-blend-mode: screen;
+  opacity: 0.8;
 }
 .koz-trails {
   filter: drop-shadow(0 0 1.5px rgb(0 0 0 / 0.55));

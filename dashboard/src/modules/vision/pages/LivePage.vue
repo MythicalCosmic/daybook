@@ -136,8 +136,9 @@ const fit = computed(() => {
   const n = cameras.value.length;
   if (!fitting.value || !n || room.width.value <= 0) return null;
   // Room below the wall for the legend and the page's padding, measured from the top of the page
-  // (so scrolling never resizes the wall).
-  const top = room.top.value + (typeof window !== "undefined" ? window.scrollY : 0);
+  // (so scrolling never resizes the wall). The shell scrolls #content, not the window.
+  const scrolled = typeof document !== "undefined" ? (document.getElementById("content")?.scrollTop ?? 0) + window.scrollY : 0;
+  const top = room.top.value + scrolled;
   const height = Math.max(320, windowSize.height.value - top - 64);
   return fitGrid(n, room.width.value, height, { gap: 10, minTile: isPhone.value ? 150 : 160, maxCols: isPhone.value ? 2 : 8 });
 });
@@ -145,8 +146,8 @@ const wallStyle = computed(() =>
   fit.value ? { gridTemplateColumns: `repeat(${fit.value.cols}, minmax(0, 1fr))`, maxWidth: `${fit.value.width}px`, marginInline: "auto", gap: "10px" } : undefined,
 );
 const dense = computed(() => !!fit.value && fit.value.tile < 340);
-/** With the wall on one screen the alerts and numbers take one slim row each. */
-const compactTop = computed(() => view.value === "wall" && fitting.value && !isPhone.value);
+/** With many cameras the alerts and numbers take one slim row each: the pictures need the screen. */
+const compactTop = computed(() => manyCameras.value && !isPhone.value && (view.value === "focus" || fitting.value));
 
 function openCamera(id: number): void {
   focusId.value = id;
@@ -198,7 +199,7 @@ const empty = computed(() => !loading.value && !live.isError.value && !(allCamer
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
+  <div class="mx-auto flex w-full max-w-[2400px] flex-col gap-4 px-4 pb-10 pt-5 md:px-8 md:pt-7">
     <PageHeader :title="t('vision.live.title')" :description="t('vision.live.description')">
       <template #actions>
         <SelectBox v-if="branchOptions.length > 1" :model-value="branch" size="sm" class="w-48 max-sm:w-full" :options="branchOptions" :aria-label="t('vision.filter.branch')" @update:model-value="branchParam = $event" />
@@ -257,7 +258,7 @@ const empty = computed(() => !loading.value && !live.isError.value && !(allCamer
         </section>
       </div>
 
-      <section v-else-if="focused" class="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_280px]" :aria-label="focused.name" data-view="focus">
+      <section v-else-if="focused" class="koz-focus grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_280px]" :aria-label="focused.name" data-view="focus">
         <CameraTile
           ref="focusTile"
           :key="focused.id"
@@ -328,6 +329,14 @@ const empty = computed(() => !loading.value && !live.isError.value && !(allCamer
 .koz-key {
   width: 14px;
   height: 11px;
+}
+/* On a wide screen the camera in focus is as big as the screen's height allows, never taller. */
+@media (min-width: 1280px) {
+  .koz-focus {
+    max-width: calc((100dvh - 24rem) * 16 / 9 + 292px);
+    margin-inline: auto;
+    width: 100%;
+  }
 }
 .koz-direct {
   color: color-mix(in srgb, var(--c-success) 82%, var(--c-text));
