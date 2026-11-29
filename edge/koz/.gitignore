@@ -6,3 +6,8 @@
 
 # The GPU environment of ./koz-gpu (onnxruntime-gpu and NVIDIA wheels)
 .venv-gpu/
+
+# Keys and certificates a local test may write here: never in git.
+*.key
+*.crt
+*.pem
