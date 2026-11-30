@@ -409,7 +409,8 @@ def serve(args) -> int:
     config.write_text(
         mediamtx_config(videos, args.rtsp_port, args.user, args.password, dead), encoding="utf-8"
     )
-    mtx = subprocess.Popen([args.mediamtx, str(config)])
+    # its working folder: MediaMTX writes a certificate of its own there (auto.key, auto.crt)
+    mtx = subprocess.Popen([args.mediamtx, str(config)], cwd=work)
     print(
         f"Fake NVR: ISAPI http://127.0.0.1:{args.http_port}  RTSP rtsp://127.0.0.1:{args.rtsp_port}"
         f"  {channels} channels (dead: {sorted(dead) or 'none'}, channel list: "
