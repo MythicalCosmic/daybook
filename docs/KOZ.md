@@ -408,7 +408,12 @@ koz-agent sources                                      # NVR channels, RTSP sour
 koz-agent run                                          # the service; status page on :8737
 koz-agent run --scene rush                             # the generated scene, no cameras needed
 koz-agent selftest                                     # model, speed, server reachability
+koz-agent nvr record --channels 6,9 --minutes 5        # those channels to MP4 on this PC (tuning)
 ```
+
+`nvr record` copies the NVR's own streams as they come (no re-encoding), at most 30 minutes, into
+`~/Videos/koz-tuning/<date>` by default. It runs only when someone types it, never by itself; the
+files show customers, so they stay on that PC and are deleted after the tuning.
 
 ## 11. Not in the first build
 
@@ -505,3 +510,32 @@ boxes and refreshes it every 10 s.
   starts (80 % of the measured rate on the GPU; 6 on the CPU), and `--max-fps` (the cap of 12.2) is
   12 on the GPU and 4 on the CPU. Under a short budget each camera gets a share in proportion to its
   rate.
+- **The counter cameras on YOLOX-s.** When YOLOX-tiny is chosen on the GPU and YOLOX-s runs there
+  at 6 a second or more, YOLOX-s stays loaded beside it for up to 3 cameras: the `counter` ones
+  first, then any with a queue zone (by key). In the crowd at a pharmacy's counter it found about a
+  third more people than YOLOX-tiny (8 of about 11 against 5, on stills). Those cameras are analysed
+  at most 2.5 times a second, and each of their analyses counts in the budget at the measured cost
+  (YOLOX-tiny's rate over YOLOX-s's, about 2.6–3.8). The status page marks them (`precise`), and
+  `precise_detector` names the model.
+
+### 12.5 People in a crowd
+
+The analysis runs at 1–3 frames a second per camera, and in a queue people hide behind each other,
+so a person is followed through gaps instead of being started again (a new track restarts their
+age and their wait):
+
+- **Faint detections.** The detector keeps boxes from score 0.15. Only those from 0.35 start a
+  track; a fainter one (someone half hidden) continues a track seen in the last 2.5 s that has no
+  match yet, if it overlaps its predicted box by IoU 0.4 or more, for at most 8 s after the
+  track's last confident box (ByteTrack's second association).
+- **Lost for a while.** A track not seen is kept 6 s, or 20 s when it was last in a queue zone.
+  A confident box that comes back near where it went (1.2 box heights plus 0.4 a second, at most
+  3.2) takes it back when the clothes' colours agree (a hue × saturation histogram of the upper and
+  the lower body, similarity 0.6 or more). Without the picture only position is left, and only
+  for 2.5 s, so a new customer stepping into someone's place never takes their wait.
+- **Hidden legs.** A box that loses its lower part (shorter than 72 % of the person's usual
+  height, its top in place) keeps the usual height for the foot point, so the person stays in
+  their zone. Time hidden where they stood counts as in the queue; the 8 s grace applies only to
+  time seen outside the queue zone.
+- **Still counted.** Someone in a queue or staff zone not seen for up to 2.5 s still counts in
+  `queue`, `staff` and `wait_s` (not in `people`, and not drawn).
