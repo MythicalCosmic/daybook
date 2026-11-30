@@ -209,6 +209,8 @@ def test_the_config_tells_the_box_its_rules_and_cameras(device, box, cameras, ch
         "alert_photo": True,
         "record_counter": True,
         "record_hours": 24,
+        "staff_uniform": "",
+        "staff_uniform_extra": "",
     }
     counter = next(camera for camera in body["cameras"] if camera["key"] == "nvr:3")
     assert counter == {
@@ -236,6 +238,21 @@ def test_the_config_version_changes_only_with_the_config(device, cameras, people
     asked = device.get(f"{DEVICE}config/").json()
     assert asked["snapshot_requested"] == ["nvr:1"]
     assert asked["config_version"] != renamed
+
+
+def test_the_config_tells_the_box_the_staff_uniform(device, cameras, people):
+    before = device.get(f"{DEVICE}config/").json()["config_version"]
+
+    services.update_settings(
+        cameras.counter.company,
+        by=people.manager,
+        changes={"staff_uniform": "white", "staff_uniform_extra": "beige"},
+    )
+    body = device.get(f"{DEVICE}config/").json()
+
+    rules = body["rules"]
+    assert (rules["staff_uniform"], rules["staff_uniform_extra"]) == ("white", "beige")
+    assert body["config_version"] != before
 
 
 # Inventory ---------------------------------------------------------------------------------

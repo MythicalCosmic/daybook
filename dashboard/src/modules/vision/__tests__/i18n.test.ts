@@ -13,7 +13,7 @@ import en from "../i18n/en.json";
 import ru from "../i18n/ru.json";
 import uz from "../i18n/uz.json";
 import { DEFAULT_RULES } from "../lib/rules";
-import { ALERT_KINDS, CAMERA_ROLES, CLIP_FAILURES, ZONE_KINDS } from "../types";
+import { ALERT_KINDS, CAMERA_ROLES, CLIP_FAILURES, UNIFORM_COLORS, ZONE_KINDS } from "../types";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DICTIONARIES: Record<string, Record<string, string>> = { en, ru, uz };
@@ -56,6 +56,7 @@ const FAMILIES: string[] = [
   ...["void", "payout"].map((kind) => `vision.review.kind.${kind}`),
   ...SETTING_KEYS.flatMap((key) => [`vision.settings.${key}`, `vision.settings.${key}.hint`]),
   ...["rules", "who", "privacy", "recording"].flatMap((group) => [`vision.settings.${group}.title`, `vision.settings.${group}.body`]),
+  ...UNIFORM_COLORS.map((color) => `vision.uniform.${color}`),
   ...["people", "s", "h", "days", "fps"].map((unit) => `vision.unit.${unit}`),
   ...["point1", "point2", "point3"].flatMap((point) => [`vision.pitch.${point}.title`, `vision.pitch.${point}.body`]),
   ...[1, 2, 3].map((n) => `vision.pitch.step${n}`),

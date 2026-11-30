@@ -31739,6 +31739,38 @@ msgid "Conversion %(now)s, the same day a week ago %(before)s."
 msgstr "Конверсия %(now)s, неделю назад в этот день %(before)s."
 
 #: backend/apps/vision/models.py
+msgid "White"
+msgstr "Белый"
+
+#: backend/apps/vision/models.py
+msgid "Beige"
+msgstr "Бежевый"
+
+#: backend/apps/vision/models.py
+msgid "Light blue"
+msgstr "Голубой"
+
+#: backend/apps/vision/models.py
+msgid "Blue"
+msgstr "Синий"
+
+#: backend/apps/vision/models.py
+msgid "Green"
+msgstr "Зелёный"
+
+#: backend/apps/vision/models.py
+msgid "Turquoise"
+msgstr "Бирюзовый"
+
+#: backend/apps/vision/models.py
+msgid "Pink"
+msgstr "Розовый"
+
+#: backend/apps/vision/models.py
+msgid "Burgundy"
+msgstr "Бордовый"
+
+#: backend/apps/vision/models.py
 msgid "Ko‘z settings"
 msgstr "Настройки Ko‘z"
 
@@ -31858,6 +31890,14 @@ msgstr "Выберите продажу или камеру и момент."
 #: backend/apps/vision/serializers.py
 msgid "A clip is 1 to 60 seconds long."
 msgstr "Длина видео от 1 до 60 секунд."
+
+#: backend/apps/vision/serializers.py
+msgid "Pick the main colour first."
+msgstr "Сначала выберите основной цвет."
+
+#: backend/apps/vision/serializers.py
+msgid "Pick a second colour other than the main one."
+msgstr "Выберите второй цвет, отличный от основного."
 
 #: backend/apps/vision/services.py
 msgid "Give the box a name."

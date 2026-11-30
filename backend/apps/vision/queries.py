@@ -104,6 +104,8 @@ def config(agent: Agent, now: datetime | None = None) -> dict:
             "alert_photo": settings.alert_photo,
             "record_counter": settings.record_counter,
             "record_hours": settings.record_hours,
+            "staff_uniform": settings.staff_uniform,
+            "staff_uniform_extra": settings.staff_uniform_extra,
         },
         "cameras": [
             {

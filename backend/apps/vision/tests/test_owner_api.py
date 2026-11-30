@@ -312,6 +312,8 @@ def test_settings_have_their_defaults_ranges_and_audit(owner_api, people, camera
         "alert_photo": True,
         "record_counter": True,
         "record_hours": 24,
+        "staff_uniform": "",
+        "staff_uniform_extra": "",
         "notify_on_shift": True,
         "notify_managers": True,
         "stats_keep_days": 400,
@@ -330,6 +332,56 @@ def test_settings_have_their_defaults_ranges_and_audit(owner_api, people, camera
         for wrong in (low - 1, high + 1):
             response = owner_api(people.manager).patch(url, {field: wrong}, format="json")
             assert response.status_code == 400, (field, wrong)
+
+
+def test_the_staff_uniform_is_a_main_colour_and_maybe_a_different_second(
+    owner_api, people, cameras
+):
+    url = owner_url(cameras.counter.company, "settings/")
+    manager = owner_api(people.manager)
+
+    def colours(body):
+        response = manager.patch(url, body, format="json")
+        assert response.status_code == 200, response.json()
+        return response.json()["staff_uniform"], response.json()["staff_uniform_extra"]
+
+    def refused(body) -> list[str]:
+        response = manager.patch(url, body, format="json")
+        assert response.status_code == 400, body
+        return sorted(response.json())
+
+    # Only the palette's colours; a second colour needs a main one, and a different one.
+    assert refused({"staff_uniform": "purple"}) == ["staff_uniform"]
+    assert refused({"staff_uniform": "White"}) == ["staff_uniform"]
+    assert refused({"staff_uniform_extra": "beige"}) == ["staff_uniform_extra"]
+    assert refused({"staff_uniform": "white", "staff_uniform_extra": "white"}) == [
+        "staff_uniform_extra"
+    ]
+    assert not AuditLog.objects.filter(action=VisionAction.SETTINGS_CHANGED).exists()
+
+    assert colours({"staff_uniform": "white", "staff_uniform_extra": "beige"}) == ("white", "beige")
+    log = AuditLog.objects.get(action=VisionAction.SETTINGS_CHANGED)
+    assert log.details["changes"] == {
+        "staff_uniform": ["", "white"],
+        "staff_uniform_extra": ["", "beige"],
+    }
+
+    # One colour alone is checked against the saved other one.
+    assert refused({"staff_uniform": "beige"}) == ["staff_uniform_extra"]
+    assert refused({"staff_uniform_extra": "white"}) == ["staff_uniform_extra"]
+    assert refused({"staff_uniform": ""}) == ["staff_uniform_extra"]
+    assert colours({"staff_uniform_extra": "burgundy"}) == ("white", "burgundy")
+    assert colours({"staff_uniform": "burgundy", "staff_uniform_extra": "white"}) == (
+        "burgundy",
+        "white",
+    )
+    assert colours({"staff_uniform_extra": ""}) == ("burgundy", "")
+    assert colours({"staff_uniform": "light_blue"}) == ("light_blue", "")
+    # Off again.
+    assert colours({"staff_uniform": "", "staff_uniform_extra": ""}) == ("", "")
+    assert AuditLog.objects.filter(action=VisionAction.SETTINGS_CHANGED).count() == 6
+    reader = owner_api(people.reader).patch(url, {"staff_uniform": "green"}, format="json")
+    assert reader.status_code == 403
 
 
 # Boxes -------------------------------------------------------------------------------------

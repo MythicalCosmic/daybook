@@ -31720,6 +31720,38 @@ msgid "Conversion %(now)s, the same day a week ago %(before)s."
 msgstr "Konversiya %(now)s, o‘tgan haftaning shu kunida %(before)s edi."
 
 #: backend/apps/vision/models.py
+msgid "White"
+msgstr "Oq"
+
+#: backend/apps/vision/models.py
+msgid "Beige"
+msgstr "Bej"
+
+#: backend/apps/vision/models.py
+msgid "Light blue"
+msgstr "Havorang"
+
+#: backend/apps/vision/models.py
+msgid "Blue"
+msgstr "Ko‘k"
+
+#: backend/apps/vision/models.py
+msgid "Green"
+msgstr "Yashil"
+
+#: backend/apps/vision/models.py
+msgid "Turquoise"
+msgstr "Feruza"
+
+#: backend/apps/vision/models.py
+msgid "Pink"
+msgstr "Pushti"
+
+#: backend/apps/vision/models.py
+msgid "Burgundy"
+msgstr "Bordo"
+
+#: backend/apps/vision/models.py
 msgid "Ko‘z settings"
 msgstr "Ko‘z sozlamalari"
 
@@ -31839,6 +31871,14 @@ msgstr "Sotuvni yoki kamera va lahzani tanlang."
 #: backend/apps/vision/serializers.py
 msgid "A clip is 1 to 60 seconds long."
 msgstr "Video uzunligi 1–60 soniya."
+
+#: backend/apps/vision/serializers.py
+msgid "Pick the main colour first."
+msgstr "Avval asosiy rangni tanlang."
+
+#: backend/apps/vision/serializers.py
+msgid "Pick a second colour other than the main one."
+msgstr "Asosiy rangdan boshqa ikkinchi rangni tanlang."
 
 #: backend/apps/vision/services.py
 msgid "Give the box a name."

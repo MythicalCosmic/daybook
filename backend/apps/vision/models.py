@@ -30,6 +30,18 @@ class VisionSettings(TimeStampedModel):
     """One row per company, made on first read by `apps.vision.conf.get_settings`. The module
     itself is on when "vision" is in `Company.features`. Ranges and defaults: docs/KOZ.md §6.7."""
 
+    class UniformColor(models.TextChoices):
+        """The colours a staff uniform can have: the coats and vests pharmacies wear (§4)."""
+
+        WHITE = "white", _("White")
+        BEIGE = "beige", _("Beige")
+        LIGHT_BLUE = "light_blue", _("Light blue")
+        BLUE = "blue", _("Blue")
+        GREEN = "green", _("Green")
+        TURQUOISE = "turquoise", _("Turquoise")
+        PINK = "pink", _("Pink")
+        BURGUNDY = "burgundy", _("Burgundy")
+
     # field -> (lowest, highest) of the numbers an owner may set.
     RANGES = {
         "queue_people": (1, 20),
@@ -62,6 +74,16 @@ class VisionSettings(TimeStampedModel):
     alert_photo = models.BooleanField(default=True)
     record_counter = models.BooleanField(default=True)
     record_hours = models.PositiveSmallIntegerField(default=24, validators=_between(1, 168))
+    # Staff known by their uniform, also outside the staff zones (§4): the main colour ("" is off)
+    # and an optional second one, such as a beige vest over a white coat ("" is none). Clothing
+    # colours only: no faces, nobody identified. The owner API keeps the second one different
+    # from the main one, and only with a main one.
+    staff_uniform = models.CharField(
+        max_length=16, blank=True, default="", choices=UniformColor.choices
+    )
+    staff_uniform_extra = models.CharField(
+        max_length=16, blank=True, default="", choices=UniformColor.choices
+    )
     # Who hears about alerts (§7).
     notify_on_shift = models.BooleanField(default=True)
     notify_managers = models.BooleanField(default=True)

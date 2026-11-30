@@ -71252,6 +71252,14 @@ components:
           type: integer
           maximum: 168
           minimum: 1
+        staff_uniform:
+          oneOf:
+          - $ref: '#/components/schemas/VisionUniformColorEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        staff_uniform_extra:
+          oneOf:
+          - $ref: '#/components/schemas/VisionUniformColorEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         notify_on_shift:
           type: boolean
         notify_managers:
@@ -83581,6 +83589,14 @@ components:
           type: integer
           maximum: 168
           minimum: 1
+        staff_uniform:
+          oneOf:
+          - $ref: '#/components/schemas/VisionUniformColorEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        staff_uniform_extra:
+          oneOf:
+          - $ref: '#/components/schemas/VisionUniformColorEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         notify_on_shift:
           type: boolean
         notify_managers:
@@ -83677,6 +83693,26 @@ components:
       - visitors
       - wait_avg_s
       - wait_max_s
+    VisionUniformColorEnum:
+      enum:
+      - white
+      - beige
+      - light_blue
+      - blue
+      - green
+      - turquoise
+      - pink
+      - burgundy
+      type: string
+      description: |-
+        * `white` - White
+        * `beige` - Beige
+        * `light_blue` - Light blue
+        * `blue` - Blue
+        * `green` - Green
+        * `turquoise` - Turquoise
+        * `pink` - Pink
+        * `burgundy` - Burgundy
     VisionZone:
       type: object
       properties:
