@@ -177,6 +177,17 @@ company_setup() { # mode → sets COMPANY_ID, BOX_ID; pairs the box with this Da
 	ok "$company · box $BOX_ID paired"
 }
 
+nvr_answers() { # a few tries: on Wi-Fi the first contact can take seconds (ARP, power saving)
+	local try
+	for try in 1 2 3 4 5; do
+		((try > 1)) && sleep 1
+		ping -c 1 -W 1 "$KOZ_NVR" >/dev/null 2>&1 || true
+		timeout 3 bash -c "</dev/tcp/$KOZ_NVR/$KOZ_NVR_PORT" 2>/dev/null && return 0
+		((try == 1)) && printf '    waiting for the NVR at %s…\n' "$KOZ_NVR"
+	done
+	return 1
+}
+
 nvr_login() { # asks for the login if the box has none for $KOZ_NVR (or when forced)
 	local force="${1:-}"
 	if [[ -z "$force" ]] && agent nvr list 2>/dev/null | grep -q "^$KOZ_NVR:" &&
@@ -184,7 +195,7 @@ nvr_login() { # asks for the login if the box has none for $KOZ_NVR (or when for
 		ok "NVR $KOZ_NVR (login saved)"
 		return
 	fi
-	if ! timeout 3 bash -c "</dev/tcp/$KOZ_NVR/$KOZ_NVR_PORT" 2>/dev/null; then
+	if ! nvr_answers; then
 		local wifi ip
 		wifi="$(nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | sed -n 's/^yes://p' | head -1 || true)"
 		ip="$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | head -1 || true)"
