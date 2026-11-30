@@ -293,6 +293,7 @@ class Agent:
                 cam.source.want_fps = min(25.0, max(8.0, wanted.get(key, 0.0) * 1.3))
         for cam in self.cams.values():
             cam.incidents.rules = self.rules
+            cam.analyzer.uniform = (self.rules.staff_uniform, self.rules.staff_uniform_extra)
         if self.recorder is not None:
             keys = {k for k, c in enabled.items() if c.cfg.role == "counter"}
             self.recorder.set_cameras(
@@ -379,7 +380,7 @@ class Agent:
             return
         cam.error = None
         with self.lock:
-            result = cam.analyzer.process(detections, frame.t, frame.w, frame.h)
+            result = cam.analyzer.process(detections, frame.t, frame.w, frame.h, frame.image)
             cam.result, cam.frame = result, frame
             cam.analysed.append(now)
             cam.stats.add(result)

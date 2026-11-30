@@ -348,6 +348,9 @@ class DetectorPlan:
 
 
 GPU_MODEL_S_MIN = 150.0  # pictures a second YOLOX-s must reach on the GPU to be the default
+# The box keeps faint detections too: they only continue someone already tracked (tracker.py),
+# so a person half hidden in a queue keeps their box, id and wait.
+FAINT_SCORE = 0.15
 CPU_THREADS = 2  # ONNX Runtime threads per CPU session (at most 4: the laptop runs hot)
 
 
@@ -388,6 +391,7 @@ def plan_detectors(
             label=spec.label,
             legacy_norm=legacy_norm,
             intra_threads=CPU_THREADS,
+            score_threshold=FAINT_SCORE,
         )
         detector.detect_image(np.zeros((360, 640, 3), np.uint8))  # it really runs
         return detector

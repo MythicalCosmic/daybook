@@ -1,5 +1,6 @@
 """The alert and analysis rules a box gets in ``config/`` (contract §5.2), with the defaults and
-ranges of §6.7. Values out of range are clamped, unknown keys ignored."""
+ranges of §6.7. Values out of range are clamped, unknown keys ignored, and a uniform colour that is
+not in the palette is off."""
 
 from __future__ import annotations
 
@@ -15,6 +16,8 @@ RANGES: dict[str, tuple[float, float]] = {
     "live_fps": (1, 4),
     "record_hours": (1, 168),
 }
+# The staff uniform's colours (§5.2 ``staff_uniform``, ``staff_uniform_extra``); appearance.PALETTE
+UNIFORM_COLOURS = ("white", "beige", "light_blue", "blue", "green", "turquoise", "pink", "burgundy")
 
 
 @dataclass(frozen=True)
@@ -29,6 +32,8 @@ class Rules:
     alert_photo: bool = True
     record_counter: bool = True
     record_hours: int = 24
+    staff_uniform: str = ""  # the uniform's main colour; "": off
+    staff_uniform_extra: str = ""  # a second colour (a vest over a white coat); "": none
 
     @classmethod
     def from_dict(cls, data: dict | None) -> Rules:
@@ -37,6 +42,9 @@ class Rules:
             if key not in base or value is None:
                 continue
             default = base[key]
+            if isinstance(default, str):
+                base[key] = value if value in UNIFORM_COLOURS else ""
+                continue
             if isinstance(default, bool):
                 base[key] = bool(value)
                 continue
@@ -47,6 +55,8 @@ class Rules:
             low, high = RANGES[key]
             number = min(max(number, low), high)
             base[key] = number if isinstance(default, float) else round(number)
+        if not base["staff_uniform"] or base["staff_uniform_extra"] == base["staff_uniform"]:
+            base["staff_uniform_extra"] = ""
         return cls(**base)
 
     def to_dict(self) -> dict:
