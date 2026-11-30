@@ -530,6 +530,8 @@ def cmd_run(args) -> int:
         nvr_snapshot=nvr_snapshot,
         detector_name=yolox.full_name if yolox is not None else detector_name,
         encoder=encoder,
+        precise_detector=detectors.precise if detectors is not None else None,
+        precise_cost=detectors.precise_cost if detectors is not None else 1.0,
     )
     if client is not None and agent.agent_info is None:
         agent.agent_info = settings.agent  # until the first config/ (the box's id for §12.1)
@@ -580,7 +582,8 @@ def _speed_plan(args, settings, detectors) -> dict:
         pool = detectors.pool
         plan = {
             "device": pool.device,
-            "workers": pool.size,
+            # one more worker for the precise model, so the counters never wait behind the rest
+            "workers": pool.size + (1 if detectors.precise is not None else 0),
             "budget": detectors.budget,
             "max_fps": 12.0 if pool.device == "cuda" else settings.max_live_fps,
             "measured": _rates(detectors.measured) if detectors.measured else None,

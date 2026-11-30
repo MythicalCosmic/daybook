@@ -88,14 +88,22 @@ def test_plan_takes_yolox_s_on_a_fast_gpu_and_tiny_on_a_slow_one(fake_plan):
     rates.update({"cuda-tiny": 400.0, "cuda-s": 220.0, "cpu-tiny": 18.0})
     fast = plan(True)
     assert fast.note == "YOLOX-s on CUDA" and fast.pool.size == 1 and fast.budget == 176.0
+    assert fast.precise is None  # YOLOX-s everywhere already
     rates.update({"cuda-tiny": 50.0, "cuda-s": 13.0})
     slow = plan(True)
-    assert slow.note == "YOLOX-tiny on CUDA" and slow.budget == 40.0
+    assert slow.note == "YOLOX-tiny on CUDA, YOLOX-s for the counters" and slow.budget == 40.0
+    assert slow.precise.full_name == "yolox-s" and slow.precise_cost == pytest.approx(50 / 13)
+    rates.update({"cuda-s": 5.0})  # too slow to stand beside tiny
+    slower = plan(True)
+    assert slower.note == "YOLOX-tiny on CUDA" and slower.precise is None
+    rates.update({"cuda-s": 13.0})
     helped = plan(True, cpu_helpers=1)
     assert helped.pool.size == 2 and [d.device for d in helped.pool.detectors] == ["cuda", "cpu"]
     assert helped.budget == round((50 + 18) * 0.8)
     assert plan(True, model="s").note == "YOLOX-s on CUDA"
-    assert plan(True, device="cpu").pool.device == "cpu"
+    assert plan(True, model="tiny").precise is None  # asked for tiny alone
+    cpu = plan(True, device="cpu")
+    assert cpu.pool.device == "cpu" and cpu.precise is None
 
 
 def test_plan_falls_back_to_the_cpu_when_the_gpu_fails(fake_plan, monkeypatch):

@@ -46,6 +46,10 @@ SNAPSHOT_RETRY_S = 30.0  # a camera with no picture (an empty NVR channel): 2, 4
 STATS_FLUSH_EVERY_S = 5.0
 OFFLINE_PAUSE_S = 10.0
 FRESH_RESULT_S = 10.0
+# Counter cameras (or any with a queue zone), where every person counts, get the precise model
+# when the box has one (§12.4): at most this many, analysed at most this often.
+PRECISE_MAX = 3
+PRECISE_MAX_FPS = 2.5
 CLIP_GRACE_S = 2.0
 FRAME_MAX_BYTES = 400_000
 FRAME_MAX_WIDTH = 960
@@ -84,7 +88,8 @@ class Cam:
     def __init__(self, source: Source, detector: Detector) -> None:
         self.source = source
         self.key = source.key
-        self.detector = detector
+        self.detector = detector  # the one it uses now
+        self.base_detector = detector  # its own; the agent may lend it the precise one
         self.cfg = CameraConfig()
         self.zones = ZoneSet()
         self.analyzer = CameraAnalyzer()
@@ -159,6 +164,8 @@ class Agent:
         max_live_fps: float = 4.0,
         device: str = "cpu",
         workers: int = 1,
+        precise_detector: Detector | None = None,
+        precise_cost: float = 1.0,
     ) -> None:
         self.clock = clock
         self.client = client
@@ -173,6 +180,9 @@ class Agent:
         self.device = device
         self.max_live_fps = max(1.0, float(max_live_fps))
         self.workers = max(1, int(workers))
+        self.precise_detector = precise_detector
+        self.precise_cost = max(1.0, float(precise_cost))
+        self.precise: set[str] = set()  # the cameras on the precise detector now
         self._busy: set[str] = set()  # cameras a worker is analysing right now
         self.defaults = defaults or {}
         self.lock = threading.RLock()
@@ -281,12 +291,16 @@ class Agent:
         # A camera on a same-PC stream is analysed at the stream's rate (§12.2), capped by
         # max_live_fps; the scheduler's total budget still holds for all cameras together.
         wanted = self.hub.wanted_fps()
-        self.scheduler.set_cameras(
-            {
-                k: max(self.rules.analysis_fps, min(wanted.get(k, 0.0), self.max_live_fps))
-                for k in enabled
-            }
-        )
+        self.precise = self._precise_keys(enabled)
+        for key, cam in self.cams.items():
+            cam.detector = self.precise_detector if key in self.precise else cam.base_detector
+        rates = {
+            k: max(self.rules.analysis_fps, min(wanted.get(k, 0.0), self.max_live_fps))
+            for k in enabled
+        }
+        for key in self.precise:
+            rates[key] = min(rates[key], max(self.rules.analysis_fps, PRECISE_MAX_FPS))
+        self.scheduler.set_cameras(rates, dict.fromkeys(self.precise, self.precise_cost))
         for key, cam in self.cams.items():  # pictures as often as a stream shows them
             if hasattr(cam.source, "want_fps"):
                 # a little above the stream's rate: a 15/s camera then gives 12/s, not 7.5
@@ -299,6 +313,17 @@ class Agent:
             self.recorder.set_cameras(
                 keys if self.rules.record_counter else set(), self.rules.record_hours
             )
+
+    def _precise_keys(self, enabled: dict[str, Cam]) -> set[str]:
+        """The cameras for the precise detector: counters first, then queue zones, by key."""
+        if self.precise_detector is None:
+            return set()
+        wanted = [
+            (c.cfg.role != "counter", key)
+            for key, c in enabled.items()
+            if c.source.kind != "sim" and (c.cfg.role == "counter" or c.zones.has_queue)
+        ]
+        return {key for _rank, key in sorted(wanted)[:PRECISE_MAX]}
 
     def _watchers_changed(self) -> None:
         with self.lock:
@@ -822,6 +847,7 @@ class Agent:
                         "exited_today": cam.exited_today,
                         "zones": len(cam.zones.all),
                         "watched": cam.key in self.watch,
+                        "precise": cam.key in self.precise,
                         "recording": bool(self.recorder and cam.key in self.recorder.wanted),
                         "error": cam.error or cam.source.error,
                         "open": cam.incidents.open_incidents(),
@@ -855,6 +881,7 @@ class Agent:
                     "counters": dict(self.counters),
                 },
                 "detector": self.detector_name,
+                "precise_detector": _name_of(self.precise_detector),
                 "encoder": self.encoder,
                 "cpu": self._cpu_now(now),
                 "rules": asdict(self.rules),
@@ -1033,3 +1060,10 @@ class Agent:
             cam.source.stop()
         if self.recorder is not None:
             self.recorder.close()
+
+
+def _name_of(detector) -> str | None:
+    """A detector's name for the status page (``yolox-s``), None without one."""
+    if detector is None:
+        return None
+    return getattr(detector, "full_name", None) or getattr(detector, "name", None)

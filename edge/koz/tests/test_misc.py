@@ -9,7 +9,14 @@ from collections import Counter
 
 import pytest
 
-from koz_agent.agent import SNAPSHOT_RETRY_S, SNAPSHOT_SOON_S, Agent, CameraConfig
+from koz_agent.agent import (
+    PRECISE_MAX,
+    PRECISE_MAX_FPS,
+    SNAPSHOT_RETRY_S,
+    SNAPSHOT_SOON_S,
+    Agent,
+    CameraConfig,
+)
 from koz_agent.clock import FakeClock
 from koz_agent.detectors import SimDetector
 from koz_agent.scene import suggest_zones
@@ -183,3 +190,63 @@ def test_a_camera_without_a_picture_is_not_asked_for_one_on_every_tick():
     clock.advance(SNAPSHOT_SOON_S)
     agent._send_snapshots(clock.time())
     assert len(tries) == 14 and tries[-1] - tries[-2] < SNAPSHOT_RETRY_S
+
+
+def test_a_costly_camera_takes_more_of_the_budget():
+    """A counter camera on the precise model costs 3 here: equal turns, three times the budget."""
+    scheduler = InferenceScheduler(max_per_s=6)
+    scheduler.set_cameras({"a": 6, "b": 6}, {"b": 3})
+    counts = Counter(k for _t, k in drive(scheduler, 10, step=0.01))
+    assert abs(counts["a"] - counts["b"]) <= 1
+    assert counts["a"] + 3 * counts["b"] == pytest.approx(60, abs=4)
+
+
+class _Precise:
+    name = "precise"
+    full_name = "yolox-s"
+
+
+def test_counter_cameras_get_the_precise_model():
+    clock = FakeClock(T0)
+    sources = [_EmptyChannel(f"nvr:{i}", f"Kamera {i}", clock) for i in range(1, 7)]
+    base, precise = SimDetector(), _Precise()
+    agent = Agent(
+        clock=clock,
+        sources=sources,
+        detector_for=lambda _s: base,
+        precise_detector=precise,
+        precise_cost=3.8,
+    )
+    queue = [{"id": "q", "kind": "queue", "points": [[0, 0.5], [1, 0.5], [1, 1], [0, 1]]}]
+    roles = {1: "counter", 2: "floor", 3: "counter", 4: "floor", 5: "counter", 6: "counter"}
+    for i, role in roles.items():
+        zones = queue if i == 2 else []
+        agent._set_cam_config(
+            agent.cams[f"nvr:{i}"], CameraConfig(name="k", role=role, enabled=True, zones=zones), T0
+        )
+    agent._apply_rules()
+    # counters first, by key; a floor camera with a queue zone only when a place is left
+    assert agent.precise == {"nvr:1", "nvr:3", "nvr:5"} and len(agent.precise) == PRECISE_MAX
+    assert agent.cams["nvr:1"].detector is precise and agent.cams["nvr:2"].detector is base
+    assert agent.scheduler._cost["nvr:1"] == 3.8 and agent.scheduler._cost["nvr:2"] == 1.0
+    assert agent.scheduler._fps["nvr:1"] <= PRECISE_MAX_FPS
+    agent._set_cam_config(
+        agent.cams["nvr:3"], CameraConfig(name="k", role="floor", enabled=True, zones=[]), T0
+    )
+    agent._apply_rules()
+    assert agent.precise == {"nvr:1", "nvr:5", "nvr:6"}
+    assert agent.cams["nvr:3"].detector is base
+    assert agent.status()["cameras"][0]["precise"] is True
+    assert agent.status()["precise_detector"] == "yolox-s"
+
+
+def test_without_a_precise_model_every_camera_keeps_its_own():
+    clock = FakeClock(T0)
+    sources = [_EmptyChannel("nvr:1", "Kassa", clock)]
+    base = SimDetector()
+    agent = Agent(clock=clock, sources=sources, detector_for=lambda _s: base)
+    agent._set_cam_config(
+        agent.cams["nvr:1"], CameraConfig(name="k", role="counter", enabled=True, zones=[]), T0
+    )
+    agent._apply_rules()
+    assert agent.precise == set() and agent.cams["nvr:1"].detector is base

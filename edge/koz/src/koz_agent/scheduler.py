@@ -5,6 +5,9 @@ No camera is analysed more often than its rate, and all of them together never m
 it in proportion to their rates (start-time fair queuing: each camera's virtual tag grows by
 1/rate per turn, the smallest tag goes next, and a camera that sat out never banks turns), so the
 one in focus on a wall (12/s) is analysed more often than the tiles (8/s). Equal rates take turns.
+
+A camera's ``cost`` is what one of its analyses takes from the budget: a counter camera on the
+precise model (YOLOX-s, about 3.8 times the work of YOLOX-tiny) costs that much more.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ class InferenceScheduler:
     def __init__(self, max_per_s: float = 6.0) -> None:
         self.max_per_s = max(0.1, float(max_per_s))
         self._fps: dict[str, float] = {}
+        self._cost: dict[str, float] = {}
         self._order: list[str] = []
         self._due: dict[str, float] = {}
         self._tag: dict[str, float] = {}  # virtual start tags (fair shares)
@@ -23,9 +27,12 @@ class InferenceScheduler:
         self._next_global = 0.0
         self._cursor = 0
 
-    def set_cameras(self, fps_by_key: dict[str, float]) -> None:
-        """Which cameras to analyse and at what rate; others are dropped."""
+    def set_cameras(
+        self, fps_by_key: dict[str, float], cost_by_key: dict[str, float] | None = None
+    ) -> None:
+        """Which cameras to analyse, at what rate and cost (1 by default); others are dropped."""
         self._fps = {k: max(0.1, float(v)) for k, v in fps_by_key.items() if v and v > 0}
+        self._cost = {k: max(0.1, float((cost_by_key or {}).get(k, 1.0))) for k in self._fps}
         self._order = sorted(self._fps)
         self._due = {k: self._due.get(k, 0.0) for k in self._order}
         self._tag = {k: self._tag.get(k, 0.0) for k in self._order}
@@ -59,7 +66,7 @@ class InferenceScheduler:
         # keep a steady rhythm, but never bank up turns after a pause
         base = self._due[best] if now - self._due[best] < period else now
         self._due[best] = base + period
-        self._next_global = now + 1.0 / self.max_per_s
+        self._next_global = now + self._cost.get(best, 1.0) / self.max_per_s
         return best
 
     def wait_hint(self, now: float) -> float:

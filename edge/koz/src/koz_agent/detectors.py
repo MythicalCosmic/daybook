@@ -345,9 +345,12 @@ class DetectorPlan:
     budget: float  # analyses a second, for all cameras, that this pool keeps up with
     measured: dict[str, float]  # pictures a second per device and model, as measured here
     note: str
+    precise: DetectorPool | None = None  # YOLOX-s beside YOLOX-tiny, for the counter cameras
+    precise_cost: float = 1.0  # one precise analysis in tiny analyses
 
 
 GPU_MODEL_S_MIN = 150.0  # pictures a second YOLOX-s must reach on the GPU to be the default
+PRECISE_MIN = 6.0  # …and to stand beside YOLOX-tiny for the counter cameras
 # The box keeps faint detections too: they only continue someone already tracked (tracker.py),
 # so a person half hidden in a queue keeps their box, id and wait.
 FAINT_SCORE = 0.15
@@ -432,8 +435,16 @@ def plan_detectors(
         total = measured.get(f"cuda-{name}", 0.0) + helpers * measured.get(f"cpu-{name}", 0.0)
         extra = f" + {helpers} CPU helper{'s' if helpers > 1 else ''}" if helpers else ""
         note = f"{MODELS[name].label} on CUDA{extra}"
+        precise, cost = None, 1.0
+        if name == "tiny" and "s" in gpu and measured.get("cuda-s", 0.0) >= PRECISE_MIN:
+            # In the crowd at a counter YOLOX-s finds about a third more people (measured on a
+            # pharmacy's stills): it takes the counter cameras, its cost counted in the budget.
+            precise = DetectorPool([gpu["s"]])
+            cost = measured[f"cuda-{name}"] / measured["cuda-s"]
+            note += f", {MODELS['s'].label} for the counters"
         log.info("detector: %s (%s)", note, _rates(measured))
-        return DetectorPlan(DetectorPool(chosen), float(max(6, round(total * 0.8))), measured, note)
+        budget = float(max(6, round(total * 0.8)))
+        return DetectorPlan(DetectorPool(chosen), budget, measured, note, precise, cost)
 
     helpers = max(0, cpu_helpers or 0)
     chosen = [make(first, "cpu") for _ in range(1 + helpers)]
