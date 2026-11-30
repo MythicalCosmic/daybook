@@ -5,6 +5,7 @@
 #   scripts/koz-laptop.sh start    the real cameras: the NVR at $KOZ_NVR (192.168.0.250)
 #   scripts/koz-laptop.sh sim      the generated pharmacy (24 cameras), no cameras needed
 #   scripts/koz-laptop.sh nvr      type the NVR's login (again)
+#   scripts/koz-laptop.sh record   a few minutes of some cameras to MP4 (koz record 5 6,9)
 #   scripts/koz-laptop.sh status   what runs, the cameras, the addresses
 #   scripts/koz-laptop.sh open     the live wall in the browser
 #   scripts/koz-laptop.sh logs     follow the logs
@@ -316,6 +317,14 @@ start | sim)
 	printf '    %skeep the lid open while it runs: a closed lid puts the laptop to sleep and every camera drops%s\n' "$dim" "$off"
 	say "ready. ${dim}scripts/koz-laptop.sh status · logs · stop${off}"
 	;;
+record)
+	# a few minutes of some cameras to MP4 on this laptop, for tuning: koz record [minutes] [channels]
+	BOX_HOME="$(mode_home real)"
+	channels="${3:-${KOZ_RECORD_CHANNELS:-}}"
+	[[ -n "$channels" ]] || die "which cameras? e.g. koz record 5 6,9 (5 minutes of channels 6 and 9)"
+	# shellcheck disable=SC2086 # extra flags, split on purpose
+	agent nvr record --minutes "${2:-5}" --channels "$channels" ${KOZ_RECORD_ARGS:-}
+	;;
 nvr)
 	BOX_HOME="$(mode_home real)"
 	nvr_login force
@@ -334,7 +343,7 @@ stop)
 	say "stopped (Postgres and Redis keep running in Docker; the data stays)"
 	;;
 *)
-	sed -n '2,13p' "$0" | sed -E 's/^# ?//'
+	sed -n '2,14p' "$0" | sed -E 's/^# ?//'
 	exit 2
 	;;
 esac

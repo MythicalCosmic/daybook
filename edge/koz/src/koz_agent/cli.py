@@ -131,6 +131,8 @@ def cmd_nvr(args) -> int:
                 f"{len(nvr.channels)} channels {listed}, {kind}  {state}"
             )
         return 0
+    if args.nvr_cmd == "record":
+        return _nvr_record(args, settings, store)
     if args.nvr_cmd == "remove":
         settings.nvrs = [n for n in settings.nvrs if n.host != args.host]
         settings.save(paths["settings"])
@@ -570,6 +572,68 @@ def cmd_run(args) -> int:
     return 0
 
 
+RECORD_MAX_MINUTES = 30.0
+
+
+def _nvr_record(args, settings, store) -> int:
+    """``nvr record``: the NVR's own stream copied as it comes (no re-encoding) to MP4 files, all
+    channels at once, so tuning can replay a busy moment. Only when someone types it."""
+    import subprocess
+    from datetime import datetime
+
+    from .logutil import mask_url
+    from .nvr import live_url, parse_channel_list
+    from .recorder import ffmpeg_exe
+    from .sources import slug
+
+    nvr = settings.nvr(args.host) if args.host else (settings.nvrs[0] if settings.nvrs else None)
+    if nvr is None:
+        _print("No NVR yet. Add one with `koz-agent nvr set <host>`.")
+        return 2
+    if nvr.auth_failed_at:
+        _print("The NVR's login is marked wrong; run `koz-agent nvr set` first.")
+        return 2
+    password = store.get(f"nvr:{nvr.host}:password")
+    ffmpeg = ffmpeg_exe()
+    if not password or not ffmpeg:
+        _print("No saved NVR password." if not password else "No ffmpeg on this PC.")
+        return 2
+    try:
+        channels = parse_channel_list(args.channels)
+    except ValueError as exc:
+        _print(f"--channels: {exc}")
+        return 2
+    seconds = max(5.0, min(args.minutes, RECORD_MAX_MINUTES) * 60.0)
+    stamp = datetime.now().strftime("%Y-%m-%d_%H-%M")
+    out = Path(args.out).expanduser() if args.out else Path.home() / "Videos" / "koz-tuning" / stamp
+    out.mkdir(parents=True, exist_ok=True)
+    names = {int(ch["id"]): ch.get("name", "") for ch in nvr.channels if "id" in ch}
+    jobs = []
+    for channel in channels:
+        url = live_url(
+            nvr.host, channel, nvr.user, password, port=nvr.rtsp_port, stream=1 if args.main else 2
+        )
+        name = slug(names.get(channel, "") or f"kamera-{channel}")
+        target = out / f"{stamp}_ch{channel:02d}_{name}.mp4"
+        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-rtsp_transport", "tcp"]
+        cmd += ["-i", url, "-t", f"{seconds:.0f}", "-map", "0:v:0", "-c", "copy"]
+        cmd += ["-movflags", "+faststart", "-y", str(target)]
+        jobs.append((channel, target, mask_url(url), subprocess.Popen(cmd, stderr=subprocess.PIPE)))
+    length = f"{seconds:.0f} s" if seconds < 90 else f"{seconds / 60:.0f} min"
+    _print(f"Recording {len(jobs)} channel(s) for {length} into {out} …")
+    failed = 0
+    for channel, target, shown, proc in jobs:
+        _out, err = proc.communicate()
+        if proc.returncode != 0 or not target.exists() or target.stat().st_size == 0:
+            failed += 1
+            detail = (err or b"").decode(errors="replace").replace(password, "***").strip()
+            _print(f"  channel {channel}: failed ({shown}): {detail[-200:] or proc.returncode}")
+        else:
+            _print(f"  channel {channel}: {target.name} ({target.stat().st_size // 1024} KB)")
+    _print("These videos show customers: keep them on this PC and delete them after tuning.")
+    return 1 if failed else 0
+
+
 def _speed_plan(args, settings, detectors) -> dict:
     """How fast to analyse (§12.4): what was asked, else, on the CPU, 6 analyses a second and 4
     per watched camera (a pharmacy PC stays quiet); on a GPU, 80 % of what was measured here and
@@ -831,6 +895,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="sub-stream (default, light) or main stream (sharp, heavy: few cameras only)",
     )
     nvr_sub.add_parser("list", help="the NVRs this box knows")
+    rec = nvr_sub.add_parser(
+        "record", help="save a few minutes of some channels to MP4 on this PC (for tuning)"
+    )
+    rec.add_argument("--channels", required=True, metavar="LIST", help="e.g. 6 or 5,6,9")
+    rec.add_argument("--minutes", type=float, default=5.0, help="how long, at most 30 (5)")
+    rec.add_argument("--out", help="the folder (default ~/Videos/koz-tuning/<date and time>)")
+    rec.add_argument("--host", help="which NVR (default: the first one)")
+    rec.add_argument("--main", action="store_true", help="the main stream (sharp, heavy)")
     r = nvr_sub.add_parser("remove", help="forget an NVR and its password")
     r.add_argument("host")
     p.set_defaults(func=cmd_nvr)

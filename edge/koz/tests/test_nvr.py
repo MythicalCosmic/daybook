@@ -130,3 +130,57 @@ def test_a_wrong_login_stops_at_once_and_never_retries():
         with pytest.raises(NvrAuthError):
             call()
     assert sum(1 for _path, with_auth in calls if with_auth) == 1
+
+
+# --- nvr record ------------------------------------------------------------------------------
+
+
+def test_nvr_record_copies_the_streams_and_never_shows_the_password(tmp_path, monkeypatch, capsys):
+    import argparse
+    import subprocess
+
+    from koz_agent import cli, recorder
+    from koz_agent.settings import NvrSettings, Settings
+
+    started = []
+
+    class FakeFfmpeg:
+        def __init__(self, cmd, stderr=None):
+            started.append(cmd)
+            self.target = cmd[-1]
+            self.returncode = 0 if "/Channels/602" in cmd[cmd.index("-i") + 1] else 1
+            if self.returncode == 0:
+                Path(self.target).write_bytes(b"\0" * 4096)
+
+        def communicate(self):
+            return b"", b"" if self.returncode == 0 else b"401 for rtsp://admin:s3cret-pw@nvr"
+
+    monkeypatch.setattr(recorder, "ffmpeg_exe", lambda: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(subprocess, "Popen", FakeFfmpeg)
+    nvr = NvrSettings(host="192.168.0.250", user="admin", channels=[{"id": 6, "name": "kassa 1"}])
+    settings = Settings(nvrs=[nvr])
+    store = {"nvr:192.168.0.250:password": "s3cret-pw"}
+    args = argparse.Namespace(channels="6,9", minutes=2, out=str(tmp_path), host=None, main=False)
+    assert cli._nvr_record(args, settings, store) == 1  # channel 9 failed
+    shown = capsys.readouterr().out
+    assert "s3cret-pw" not in shown and "Recording 2 channel(s) for 2 min" in shown
+    assert "ch06_kassa-1.mp4" in shown and "channel 9: failed" in shown
+    first = started[0]
+    assert first[first.index("-t") + 1] == "120" and first[first.index("-c") + 1] == "copy"
+    assert first[first.index("-rtsp_transport") + 1] == "tcp"
+    assert next(p.name for p in tmp_path.iterdir()).endswith("_ch06_kassa-1.mp4")
+    args.minutes = 600  # at most 30 minutes
+    cli._nvr_record(args, settings, store)
+    assert started[-1][started[-1].index("-t") + 1] == "1800"
+
+
+def test_nvr_record_needs_a_saved_login(tmp_path, capsys):
+    import argparse
+
+    from koz_agent import cli
+    from koz_agent.settings import NvrSettings, Settings
+
+    args = argparse.Namespace(channels="6", minutes=1, out=str(tmp_path), host=None, main=False)
+    assert cli._nvr_record(args, Settings(), {}) == 2
+    assert cli._nvr_record(args, Settings(nvrs=[NvrSettings(host="192.168.0.250")]), {}) == 2
+    assert "No saved NVR password." in capsys.readouterr().out
