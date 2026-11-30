@@ -172,9 +172,10 @@ per camera, and soon after the key appears in `snapshot_requested` or `jobs.snap
 ← {"config_version": "9f2c1a", "watch": ["nvr:3"], "jobs": 0, "server_time": "…"}
 ```
 
-`people`: persons in the frame outside masks; `queue` / `staff`: persons in queue / staff zones
-(someone in the staff uniform is never in `queue`, §4); `wait_s`: the longest current wait in a
-queue zone, whole seconds. Daybook keeps this in the cache for 30 s and updates `last_seen_at` at
+`people`: persons in the frame outside masks; `queue`: persons in queue zones (someone in the
+staff uniform never is, §4); `staff`: persons in staff zones and, with `staff_uniform`, persons in
+the uniform anywhere in the picture (§4); someone hidden for a moment still counts in both (§12.5);
+`wait_s`: the longest current wait in a queue zone, whole seconds. Daybook keeps this in the cache for 30 s and updates `last_seen_at` at
 most once a minute. `watch` lists the cameras someone is watching live (5.6). `jobs > 0` tells the
 agent to call `jobs/` now.
 
@@ -205,7 +206,8 @@ the cache for 10 s, and never stores frames. 204.
 ```
 
 Upsert by `(camera, minute)`, so a retry is harmless. `staff_seconds` (0–60): seconds of that
-minute with at least one person in a staff zone. Unknown keys and minutes older than 7 days are
+minute with at least one staff member in view (in a staff zone or, with `staff_uniform`, in the
+uniform, §4). Unknown keys and minutes older than 7 days are
 returned in `skipped`. The agent sends each minute once it closes and keeps unsent minutes on disk
 for up to 7 days.
 
@@ -286,7 +288,7 @@ Lists are plain arrays unless they say `{count, results}` (`?page=N`).
 - `conversion` = receipts / visitors when visitors > 0 and visitors ≥ receipts; otherwise null,
   with `conversion_note: "entrance_undercount"` when receipts exceed visitors.
 - `left` = max(visitors − receipts, 0), or null.
-- `staff_avg`: the average number of people in staff zones (from `staff_seconds` and
+- `staff_avg`: the average number of staff in view (in staff zones or the uniform; from `staff_seconds` and
   `people` stats); `staff_checked_in`: the members checked in at that branch during the hour (from
   attendance), or null.
 - `hours` has all 24 hours; the dashboard trims empty edges.
