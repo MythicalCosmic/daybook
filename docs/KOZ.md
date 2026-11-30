@@ -86,6 +86,15 @@ A camera has up to 8 zones, stored as a JSON list on the camera:
 - Validation (backend, PATCH): known kinds, point counts, every coordinate within 0..1, at most
   8 zones, unique ids. A camera may have several lines; their counts add up.
 
+**Staff by their uniform** (`staff_uniform`, §6.7, off by default). Staff are the people in a
+staff zone. With a uniform set, a person also counts as staff outside the staff zones when the
+clothing on their upper body matches the uniform, judged over several looks at them: the main
+colour is clearly present and, when `staff_uniform_extra` is set, the two colours together cover
+most of the upper body. Such a person is never counted in a queue and gets no wait timer, counts
+as staff for `unattended` (nobody at the counter, §5.8), and their crossings of an entrance line
+are not counted as visitors. Only the colours of clothes are used: no faces, and nobody is
+identified.
+
 Roles of a camera: `counter`, `entrance`, `floor`, `storeroom`, `other`. A new camera starts as
 `other` with `enabled: false`. The agent analyses only enabled cameras; it sends snapshots of
 every camera so the owner can set them up.
@@ -122,7 +131,8 @@ Pairing again (a new code) issues a new token and revokes the old one.
             "timezone": "Asia/Tashkent"},
   "rules": {"queue_people": 3, "queue_wait_s": 120, "unattended_s": 90, "clear_after_s": 15,
             "analysis_fps": 2, "live_fps": 2, "privacy_blur": false, "alert_photo": true,
-            "record_counter": true, "record_hours": 24},
+            "record_counter": true, "record_hours": 24,
+            "staff_uniform": "white", "staff_uniform_extra": "beige"},
   "cameras": [{"id": 11, "key": "nvr:3", "name": "Kassa 1", "role": "counter", "enabled": true,
                "zones": [], "register_id": 2}],
   "snapshot_requested": ["nvr:3"]
@@ -130,6 +140,9 @@ Pairing again (a new code) issues a new token and revokes the old one.
 ```
 
 `config_version` is a short hash of everything else, so the agent re-reads only when it changes.
+`staff_uniform` is the uniform's main colour and `staff_uniform_extra` an optional second one: each
+a colour of §6.7, or `""` when unset (no uniform; no second colour). With a uniform, staff are also
+known by their clothes (§4).
 
 ### 5.3 `POST cameras/` (inventory)
 
@@ -159,10 +172,11 @@ per camera, and soon after the key appears in `snapshot_requested` or `jobs.snap
 ← {"config_version": "9f2c1a", "watch": ["nvr:3"], "jobs": 0, "server_time": "…"}
 ```
 
-`people`: persons in the frame outside masks; `queue` / `staff`: persons in queue / staff zones;
-`wait_s`: the longest current wait in a queue zone, whole seconds. Daybook keeps this in the cache
-for 30 s and updates `last_seen_at` at most once a minute. `watch` lists the cameras someone is
-watching live (5.6). `jobs > 0` tells the agent to call `jobs/` now.
+`people`: persons in the frame outside masks; `queue` / `staff`: persons in queue / staff zones
+(someone in the staff uniform is never in `queue`, §4); `wait_s`: the longest current wait in a
+queue zone, whole seconds. Daybook keeps this in the cache for 30 s and updates `last_seen_at` at
+most once a minute. `watch` lists the cameras someone is watching live (5.6). `jobs > 0` tells the
+agent to call `jobs/` now.
 
 ### 5.6 `POST frames/<key>/` (only while watched)
 
@@ -175,8 +189,9 @@ the boxes) and `meta` (a JSON string):
              "wait_s": 45}]}
 ```
 
-`box` is `[x, y, w, h]`, normalized. `role`: `staff` inside a staff zone, otherwise `customer`.
-`zone`: the zone id the foot point is in, or null. `wait_s` only inside a queue zone. At most
+`box` is `[x, y, w, h]`, normalized. `role`: `staff` inside a staff zone or, with
+`rules.staff_uniform`, wearing the uniform (§4); otherwise `customer`. `zone`: the zone id the
+foot point is in, or null. `wait_s` only for a customer inside a queue zone. At most
 `rules.live_fps` frames a second per camera. Daybook keeps only the latest frame per camera, in
 the cache for 10 s, and never stores frames. 204.
 
@@ -214,7 +229,7 @@ zones, waiting times, heads blurred when `privacy_blur`, masks applied).
   the threshold.
 - **unattended**: at least one person in a queue zone and nobody in the staff zones for
   `unattended_s` → `start`. It ends after `clear_after_s` with someone in a staff zone or nobody
-  waiting.
+  waiting. With `staff_uniform`, someone in the uniform counts as staff here too (§4).
 - Only `counter` cameras with the zones a rule needs raise alerts.
 - An `end` or `update` for an unknown incident returns `{"alert_id": null}` and does nothing.
 
@@ -337,8 +352,14 @@ failure, failure_text, created_at}`.
 `{queue_people (1–20, default 3), queue_wait_s (15–1800, 120), unattended_s (15–1800, 90),
 clear_after_s (5–120, 15), cooldown_s (0–3600, 120), analysis_fps (1–5, 2), live_fps (1–4, 2),
 privacy_blur (false), alert_photo (true), record_counter (true), record_hours (1–168, 24),
+staff_uniform ("" = off), staff_uniform_extra ("" = none),
 notify_on_shift (true), notify_managers (true), stats_keep_days (30–800, 400),
 photos_keep_days (1–365, 30), clips_keep_days (1–365, 30)}`
+
+The uniform's colours: `white`, `beige`, `light_blue`, `blue`, `green`, `turquoise`, `pink`,
+`burgundy`. `staff_uniform_extra` needs a `staff_uniform` and differs from it, or the PATCH gets
+400 on `staff_uniform_extra`; a PATCH may carry either colour alone, and the pair is checked as it
+will be saved. What they mean: §4.
 
 ### 6.8 Ko‘z boxes (`vision.manage`)
 
@@ -381,6 +402,7 @@ saw nobody at the counter (`queue_max == 0` on that camera and minute).
 ## 8. Privacy
 
 - No face recognition of customers: the detector finds person shapes only; nobody is identified.
+- The staff uniform (§4) is matched by the colours of clothes only, never by face or name.
 - Video stays at the pharmacy. What leaves it: live frames while someone watches (kept 10 s in the
   cache, never stored), alert photos (kept `photos_keep_days`), snapshots for setup, and clips
   someone asked for (kept `clips_keep_days`).

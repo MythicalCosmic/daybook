@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
- * Ko‘z › Settings (docs/KOZ.md §6.7), in four groups: the alert rules, who gets alerts, privacy,
- * and recording and storage. Every setting says what it does in plain words and shows its default,
- * with a way back to it. Only what changed is saved (PATCH); the server keeps the audit. Without
- * `vision.manage` the page reads the same but nothing can be changed.
+ * Ko‘z › Settings (docs/KOZ.md §6.7), in five groups: the alert rules, who gets alerts, the staff
+ * uniform, privacy, and recording and storage. Every setting says what it does in plain words and
+ * shows its default, with a way back to it. Only what changed is saved (PATCH; the uniform's two
+ * colours together); the server keeps the audit. Without `vision.manage` the page reads the same
+ * but nothing can be changed.
  */
-import { RotateCcw } from "@lucide/vue";
+import { RotateCcw, ShieldCheck } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
@@ -25,9 +26,10 @@ import { useFormat } from "@/lib/useFormat";
 import { useCompanyId, useCompanyStore } from "@/stores/company";
 
 import { saveSettings, useRefresh, useSettings } from "../api";
+import UniformSwatches from "../components/UniformSwatches.vue";
 import { formatSeconds } from "../lib/format";
-import { DEFAULT_RULES, LIMITS, changedSettings, clampSetting, type NumericSetting } from "../lib/rules";
-import type { VisionSettings } from "../types";
+import { DEFAULT_RULES, LIMITS, changedSettings, clampSetting, pickMainUniform, secondUniformColors, type BooleanSetting, type NumericSetting } from "../lib/rules";
+import { UNIFORM_COLORS, type UniformColor, type VisionSettings } from "../types";
 
 const { t } = useI18n();
 const fmt = useFormat();
@@ -54,7 +56,7 @@ const dirty = computed(() => Object.keys(changes.value).length > 0);
 type Row =
   | { key: NumericSetting; type: "number"; unit: "people" | "s" | "h" | "days" }
   | { key: "analysis_fps" | "live_fps"; type: "fps" }
-  | { key: keyof VisionSettings; type: "toggle" };
+  | { key: BooleanSetting; type: "toggle" };
 
 const GROUPS: Array<{ id: string; rows: Row[] }> = [
   {
@@ -109,6 +111,17 @@ const fpsOptions = (key: "analysis_fps" | "live_fps") => {
   return Array.from({ length: max - min + 1 }, (_, i) => ({ value: min + i, label: String(min + i) }));
 };
 
+// The staff uniform: Off takes the second colour with it, and the second never equals the main.
+function pickMain(main: UniformColor | ""): void {
+  if (draft.value) Object.assign(draft.value, pickMainUniform(draft.value, main));
+}
+
+function pickExtra(extra: UniformColor | ""): void {
+  if (draft.value) draft.value.staff_uniform_extra = extra;
+}
+
+const needsMain = computed(() => canManage.value && !draft.value?.staff_uniform);
+
 async function save(): Promise<void> {
   if (!dirty.value) return;
   saving.value = true;
@@ -134,59 +147,114 @@ async function save(): Promise<void> {
     <InlineAlert v-if="!canManage" tone="neutral" size="sm" :description="t('vision.settings.readonly')" />
 
     <div v-if="query.isPending.value" class="flex flex-col gap-4">
-      <SkeletonBlock v-for="n in 4" :key="n" height="150px" radius="12px" />
+      <SkeletonBlock v-for="n in 5" :key="n" height="150px" radius="12px" />
     </div>
     <ErrorState v-else-if="query.isError.value" :error="query.error.value" :retry="() => query.refetch()" />
 
     <template v-else-if="draft">
-      <PageSection v-for="group in GROUPS" :key="group.id" variant="card" flush :heading-level="2" :title="t(`vision.settings.${group.id}.title`)" :description="t(`vision.settings.${group.id}.body`)">
-        <div class="flex flex-col divide-y divide-line">
-          <template v-for="row in group.rows" :key="row.key">
-            <!-- A switch: the design system's row, its default under it. -->
-            <div v-if="row.type === 'toggle'" class="px-4 py-3.5 md:px-5" :data-setting="row.key">
-              <ToggleSwitch v-model="(draft as unknown as Record<string, boolean>)[row.key]!" layout="row" :disabled="!canManage" :label="t(`vision.settings.${row.key}`)" :description="t(`vision.settings.${row.key}.hint`)" />
-              <p class="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-subtle">
-                <span>{{ t("vision.settings.default", { value: shown(row, DEFAULT_RULES[row.key]) }) }}</span>
-                <button v-if="!isDefault(row) && canManage" type="button" class="inline-flex items-center gap-1 font-semibold text-accent-fg hover:underline" @click="reset(row)"><RotateCcw :size="11" />{{ t("vision.settings.reset") }}</button>
-              </p>
-            </div>
-            <div v-else class="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3.5 md:px-5" :data-setting="row.key">
-              <div class="min-w-0 flex-1 basis-64">
-                <p :id="`koz-set-${row.key}`" class="text-base font-medium text-fg">{{ t(`vision.settings.${row.key}`) }}</p>
-                <p class="mt-0.5 text-sm text-muted">{{ t(`vision.settings.${row.key}.hint`) }}</p>
+      <template v-for="group in GROUPS" :key="group.id">
+        <PageSection variant="card" flush :heading-level="2" :title="t(`vision.settings.${group.id}.title`)" :description="t(`vision.settings.${group.id}.body`)">
+          <div class="flex flex-col divide-y divide-line">
+            <template v-for="row in group.rows" :key="row.key">
+              <!-- A switch: the design system's row, its default under it. -->
+              <div v-if="row.type === 'toggle'" class="px-4 py-3.5 md:px-5" :data-setting="row.key">
+                <ToggleSwitch v-model="(draft as unknown as Record<string, boolean>)[row.key]!" layout="row" :disabled="!canManage" :label="t(`vision.settings.${row.key}`)" :description="t(`vision.settings.${row.key}.hint`)" />
                 <p class="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-subtle">
                   <span>{{ t("vision.settings.default", { value: shown(row, DEFAULT_RULES[row.key]) }) }}</span>
                   <button v-if="!isDefault(row) && canManage" type="button" class="inline-flex items-center gap-1 font-semibold text-accent-fg hover:underline" @click="reset(row)"><RotateCcw :size="11" />{{ t("vision.settings.reset") }}</button>
                 </p>
-                <p v-if="fieldErrors[row.key]" class="mt-1 text-xs font-medium text-danger">{{ fieldErrors[row.key] }}</p>
               </div>
-              <SegmentedControl
-                v-if="row.type === 'fps'"
-                :model-value="draft[row.key]"
-                size="sm"
-                :options="fpsOptions(row.key)"
-                :disabled="!canManage"
-                :aria-label="t(`vision.settings.${row.key}`)"
-                @update:model-value="(value: number) => (draft![row.key] = value)"
-              />
-              <div v-else class="flex items-center gap-3">
-                <span v-if="row.unit === 's'" class="hidden text-sm tabular-nums text-muted sm:inline">{{ formatSeconds(draft[row.key], fmt.lang.value) }}</span>
-                <NumberInput
+              <div v-else class="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3.5 md:px-5" :data-setting="row.key">
+                <div class="min-w-0 flex-1 basis-64">
+                  <p :id="`koz-set-${row.key}`" class="text-base font-medium text-fg">{{ t(`vision.settings.${row.key}`) }}</p>
+                  <p class="mt-0.5 text-sm text-muted">{{ t(`vision.settings.${row.key}.hint`) }}</p>
+                  <p class="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-subtle">
+                    <span>{{ t("vision.settings.default", { value: shown(row, DEFAULT_RULES[row.key]) }) }}</span>
+                    <button v-if="!isDefault(row) && canManage" type="button" class="inline-flex items-center gap-1 font-semibold text-accent-fg hover:underline" @click="reset(row)"><RotateCcw :size="11" />{{ t("vision.settings.reset") }}</button>
+                  </p>
+                  <p v-if="fieldErrors[row.key]" class="mt-1 text-xs font-medium text-danger">{{ fieldErrors[row.key] }}</p>
+                </div>
+                <SegmentedControl
+                  v-if="row.type === 'fps'"
                   :model-value="draft[row.key]"
-                  class="w-36"
-                  :min="LIMITS[row.key][0]"
-                  :max="LIMITS[row.key][1]"
-                  :suffix="t(`vision.unit.${row.unit}`)"
+                  size="sm"
+                  :options="fpsOptions(row.key)"
                   :disabled="!canManage"
-                  :invalid="!!fieldErrors[row.key]"
-                  :aria-labelledby="`koz-set-${row.key}`"
-                  @update:model-value="(value: number | null) => setNumber(row.key, value)"
+                  :aria-label="t(`vision.settings.${row.key}`)"
+                  @update:model-value="(value: number) => (draft![row.key] = value)"
                 />
+                <div v-else class="flex items-center gap-3">
+                  <span v-if="row.unit === 's'" class="hidden text-sm tabular-nums text-muted sm:inline">{{ formatSeconds(draft[row.key], fmt.lang.value) }}</span>
+                  <NumberInput
+                    :model-value="draft[row.key]"
+                    class="w-36"
+                    :min="LIMITS[row.key][0]"
+                    :max="LIMITS[row.key][1]"
+                    :suffix="t(`vision.unit.${row.unit}`)"
+                    :disabled="!canManage"
+                    :invalid="!!fieldErrors[row.key]"
+                    :aria-labelledby="`koz-set-${row.key}`"
+                    @update:model-value="(value: number | null) => setNumber(row.key, value)"
+                  />
+                </div>
               </div>
+            </template>
+          </div>
+        </PageSection>
+
+        <!-- Staff known by their uniform (docs/KOZ.md §4): the main colour, then an optional second one. -->
+        <PageSection v-if="group.id === 'who'" variant="card" flush :heading-level="2" :title="t('vision.settings.uniform.title')" data-uniform-card>
+          <div class="flex flex-col divide-y divide-line">
+            <div class="px-4 py-3.5 md:px-5" data-setting="staff_uniform">
+              <p id="koz-set-staff_uniform" class="text-base font-medium text-fg">{{ t("vision.settings.staff_uniform") }}</p>
+              <p id="koz-hint-staff_uniform" class="mt-0.5 text-sm text-muted">{{ t("vision.settings.staff_uniform.hint") }}</p>
+              <UniformSwatches
+                class="mt-3"
+                data-uniform="main"
+                :model-value="draft.staff_uniform"
+                :colors="UNIFORM_COLORS"
+                :empty-label="t('vision.settings.off')"
+                :disabled="!canManage"
+                labelledby="koz-set-staff_uniform"
+                describedby="koz-hint-staff_uniform"
+                @update:model-value="pickMain"
+              />
+              <p class="mt-3 flex flex-wrap items-center gap-x-2 text-xs text-subtle">
+                <span>{{ t("vision.settings.default", { value: t("vision.settings.off") }) }}</span>
+                <button v-if="draft.staff_uniform && canManage" type="button" class="inline-flex items-center gap-1 font-semibold text-accent-fg hover:underline" @click="pickMain('')"><RotateCcw :size="11" />{{ t("vision.settings.reset") }}</button>
+              </p>
+              <p v-if="fieldErrors.staff_uniform" class="mt-1 text-xs font-medium text-danger">{{ fieldErrors.staff_uniform }}</p>
             </div>
-          </template>
-        </div>
-      </PageSection>
+            <div class="px-4 py-3.5 md:px-5" data-setting="staff_uniform_extra">
+              <p id="koz-set-staff_uniform_extra" class="text-base font-medium text-fg">
+                {{ t("vision.settings.staff_uniform_extra") }} <span class="ml-1 text-xs font-normal text-subtle">{{ t("common.optional") }}</span>
+              </p>
+              <p id="koz-hint-staff_uniform_extra" class="mt-0.5 text-sm text-muted">{{ t("vision.settings.staff_uniform_extra.hint") }}</p>
+              <UniformSwatches
+                class="mt-3"
+                data-uniform="extra"
+                :model-value="draft.staff_uniform_extra"
+                :colors="secondUniformColors(draft.staff_uniform)"
+                :empty-label="t('vision.settings.uniform.none')"
+                :disabled="!canManage || !draft.staff_uniform"
+                labelledby="koz-set-staff_uniform_extra"
+                :describedby="needsMain ? 'koz-hint-staff_uniform_extra koz-uniform-needs-main' : 'koz-hint-staff_uniform_extra'"
+                @update:model-value="pickExtra"
+              />
+              <p v-if="needsMain" id="koz-uniform-needs-main" class="mt-3 text-xs text-subtle" data-needs-main>{{ t("vision.settings.uniform.needsMain") }}</p>
+              <p v-else class="mt-3 flex flex-wrap items-center gap-x-2 text-xs text-subtle">
+                <span>{{ t("vision.settings.default", { value: t("vision.settings.uniform.none") }) }}</span>
+                <button v-if="draft.staff_uniform_extra && canManage" type="button" class="inline-flex items-center gap-1 font-semibold text-accent-fg hover:underline" @click="pickExtra('')"><RotateCcw :size="11" />{{ t("vision.settings.reset") }}</button>
+              </p>
+              <p v-if="fieldErrors.staff_uniform_extra" class="mt-1 text-xs font-medium text-danger">{{ fieldErrors.staff_uniform_extra }}</p>
+            </div>
+            <p class="flex items-start gap-2 bg-surface-2/50 px-4 py-3 text-sm text-muted md:px-5" data-uniform-note>
+              <ShieldCheck :size="15" class="mt-0.5 shrink-0" aria-hidden="true" />
+              <span>{{ t("vision.settings.uniform.hint") }}</span>
+            </p>
+          </div>
+        </PageSection>
+      </template>
 
       <InlineAlert v-if="failure && dirty" tone="danger" :description="failure" />
       <StickyActionBar :show="dirty && canManage" :message="t('common.unsaved')" tone="warning">

@@ -317,6 +317,10 @@ export interface Overview {
 
 // ─── Settings (§6.7) ────────────────────────────────────────────────────────
 
+/** The colours a staff uniform can have, in the order the settings page offers them. */
+export type UniformColor = "white" | "beige" | "light_blue" | "blue" | "green" | "turquoise" | "pink" | "burgundy";
+export const UNIFORM_COLORS: readonly UniformColor[] = ["white", "beige", "light_blue", "blue", "green", "turquoise", "pink", "burgundy"];
+
 export interface VisionSettings {
   queue_people: number;
   queue_wait_s: number;
@@ -329,6 +333,10 @@ export interface VisionSettings {
   alert_photo: boolean;
   record_counter: boolean;
   record_hours: number;
+  /** Staff known by their clothes, also outside the staff zones (§4): the main colour, "" is off. */
+  staff_uniform: UniformColor | "";
+  /** A second colour worn with it (a beige vest over a white coat), "" is none. */
+  staff_uniform_extra: UniformColor | "";
   notify_on_shift: boolean;
   notify_managers: boolean;
   stats_keep_days: number;

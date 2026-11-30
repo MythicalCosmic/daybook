@@ -134,6 +134,8 @@ class VisionSettingsSerializer(serializers.ModelSerializer):
             "alert_photo",
             "record_counter",
             "record_hours",
+            "staff_uniform",
+            "staff_uniform_extra",
             "notify_on_shift",
             "notify_managers",
             "stats_keep_days",
@@ -312,3 +314,21 @@ class VisionSettingsWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = VisionSettings
         fields = VisionSettingsSerializer.Meta.fields
+
+    def validate(self, data):
+        """The uniform's second colour needs a main one, and a different one. A PATCH may carry
+        either colour alone: the pair is checked as it will be saved."""
+        from django.utils.translation import gettext as _
+
+        saved = self.instance
+        main = data.get("staff_uniform", saved.staff_uniform if saved else "")
+        extra = data.get("staff_uniform_extra", saved.staff_uniform_extra if saved else "")
+        if extra and not main:
+            raise serializers.ValidationError(
+                {"staff_uniform_extra": _("Pick the main colour first.")}
+            )
+        if extra and extra == main:
+            raise serializers.ValidationError(
+                {"staff_uniform_extra": _("Pick a second colour other than the main one.")}
+            )
+        return data

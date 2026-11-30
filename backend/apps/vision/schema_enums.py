@@ -12,4 +12,6 @@ ENUM_NAME_OVERRIDES = {
     "VisionInsightKindEnum": "apps.vision.insights.Kind",
     "VisionInsightSeverityEnum": "apps.vision.insights.Severity",
     "VisionReviewKindEnum": ["void", "payout"],
+    # staff_uniform and staff_uniform_extra share the palette: one enum, not two names for it.
+    "VisionUniformColorEnum": "apps.vision.models.VisionSettings.UniformColor",
 }
