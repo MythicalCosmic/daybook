@@ -270,6 +270,20 @@ open_browser() {
 	ok "live wall: $url"
 }
 
+laptop_hints() { # what spoils a show: the battery, a weak Wi-Fi (every camera drops at once)
+	local ac battery wifi signal
+	ac="$(cat /sys/class/power_supply/A*/online 2>/dev/null | head -1 || true)"
+	if [[ "$ac" == 0 ]]; then
+		battery="$(cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -1 || true)"
+		warn "on battery${battery:+ ($battery%)}: plug the charger in (on battery the laptop is slower and the Wi-Fi saves power)"
+	fi
+	wifi="$(nmcli -t -f ACTIVE,SSID,SIGNAL dev wifi 2>/dev/null | sed -n 's/^yes://p' | head -1 || true)"
+	signal="${wifi##*:}"
+	if [[ -n "$wifi" && "$signal" =~ ^[0-9]+$ && "$signal" -lt 45 ]]; then
+		warn "weak Wi-Fi (${wifi%:*}, $signal%): move closer to the router or use a network cable"
+	fi
+}
+
 show_status() {
 	if curl -fs -o /dev/null --max-time 2 "$BACKEND/health/"; then ok "Daybook on $BACKEND"; else warn "Daybook is not running"; fi
 	if curl -fs --max-time 2 "$STATUS/api/status" -o "$STATE/status.json"; then
@@ -277,6 +291,7 @@ show_status() {
 	else
 		warn "the box is not running"
 	fi
+	laptop_hints
 }
 
 # --- commands -------------------------------------------------------------------------------
@@ -297,6 +312,8 @@ start | sim)
 	box_up "$mode"
 	cameras_first_time "$mode"
 	open_browser
+	laptop_hints
+	printf '    %skeep the lid open while it runs: a closed lid puts the laptop to sleep and every camera drops%s\n' "$dim" "$off"
 	say "ready. ${dim}scripts/koz-laptop.sh status · logs · stop${off}"
 	;;
 nvr)
