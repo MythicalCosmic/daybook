@@ -42,6 +42,7 @@ INVENTORY_EVERY_S = 600.0
 CONFIG_EVERY_S = 600.0
 SNAPSHOT_EVERY_S = 600.0
 SNAPSHOT_SOON_S = 2.0
+SNAPSHOT_RETRY_S = 30.0  # a camera with no picture (an empty NVR channel): 2, 4, 8, 16, 30 s…
 STATS_FLUSH_EVERY_S = 5.0
 OFFLINE_PAUSE_S = 10.0
 FRESH_RESULT_S = 10.0
@@ -98,6 +99,7 @@ class Cam:
         self.exited_today = 0
         self.snapshot_due_at: float | None = 0.0
         self.last_snapshot_at: float | None = None
+        self.snapshot_misses = 0  # tries in a row with no picture
         self.last_frame_sent_at = -1e9
         self.frame_sent_seq = -1
         self.next_record_at = 0.0
@@ -673,8 +675,12 @@ class Agent:
             if cam.snapshot_due_at is None or now < cam.snapshot_due_at:
                 continue
             jpeg = self._snapshot_jpeg(cam)
-            if jpeg is None:
+            if jpeg is None:  # each try is a request to the NVR, on the network thread
+                wait = min(SNAPSHOT_RETRY_S, SNAPSHOT_SOON_S * 2**cam.snapshot_misses)
+                cam.snapshot_misses += 1
+                cam.snapshot_due_at = now + wait
                 continue
+            cam.snapshot_misses = 0
             self.client.snapshot(cam.key, jpeg)
             cam.last_snapshot_at = now
             cam.snapshot_due_at = now + SNAPSHOT_EVERY_S

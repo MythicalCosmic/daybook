@@ -9,14 +9,14 @@ from collections import Counter
 
 import pytest
 
-from koz_agent.agent import Agent, CameraConfig
+from koz_agent.agent import SNAPSHOT_RETRY_S, SNAPSHOT_SOON_S, Agent, CameraConfig
 from koz_agent.clock import FakeClock
 from koz_agent.detectors import SimDetector
 from koz_agent.scene import suggest_zones
 from koz_agent.scheduler import InferenceScheduler
 from koz_agent.secretstore import SecretStore
 from koz_agent.settings import NvrSettings, Settings
-from koz_agent.sources import make_sim_sources
+from koz_agent.sources import Source, make_sim_sources
 from koz_agent.status import StatusServer
 
 from .conftest import T0
@@ -149,3 +149,37 @@ def test_status_page_refuses_other_hosts_and_unknown_cameras(status_page):
     assert get(base + "/api/status", host="evil.example")[0] == 403
     assert get(base + "/frame/nvr:9.jpg")[0] == 404
     assert get(base + "/mjpeg/nvr:9")[0] == 404
+
+
+class _EmptyChannel(Source):
+    """An NVR channel with no camera behind it: never a picture."""
+
+    kind = "nvr"
+
+
+def test_a_camera_without_a_picture_is_not_asked_for_one_on_every_tick():
+    """An empty NVR channel answers 503 for its picture: the box tries again in a while, not on
+    every network tick (each try is a request to the NVR), and soon when one is asked for."""
+    clock = FakeClock(T0)
+    tries = []
+
+    def nvr_snapshot(_cam):
+        tries.append(clock.time())
+        raise RuntimeError("the NVR answered HTTP 503")
+
+    agent = Agent(
+        clock=clock,
+        sources=[_EmptyChannel("nvr:8", "Kamera 8", clock)],
+        detector_for=lambda _s: SimDetector(),
+        nvr_snapshot=nvr_snapshot,
+    )
+    for _ in range(590):  # five minutes of network ticks, less a little
+        agent._send_snapshots(clock.time())
+        clock.advance(0.5)
+    gaps = [round(b - a, 1) for a, b in itertools.pairwise(tries)]
+    assert gaps[:4] == [2.0, 4.0, 8.0, 16.0]  # soon at first: a camera's first picture is late
+    assert set(gaps[4:]) == {SNAPSHOT_RETRY_S} and len(tries) == 13  # then twice a minute
+    agent._snapshot_soon("nvr:8", clock.time())  # asked for one (say, to draw zones on)
+    clock.advance(SNAPSHOT_SOON_S)
+    agent._send_snapshots(clock.time())
+    assert len(tries) == 14 and tries[-1] - tries[-2] < SNAPSHOT_RETRY_S
