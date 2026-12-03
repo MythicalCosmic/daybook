@@ -20,6 +20,7 @@ from __future__ import annotations
 import contextlib
 import io
 import logging
+import re
 import statistics
 import threading
 import time
@@ -287,6 +288,8 @@ class YoloxDetector:
         if device in PROVIDERS:
             if session.get_providers()[0] != PROVIDERS[device]:
                 why = " ".join(said.getvalue().replace("*", " ").split())
+                core = re.search(r"EP Error:? (.*?) (when )?using \[", why)
+                why = core.group(1) if core else why
                 raise DetectorError(
                     f"the {ENGINES[device]} provider did not start" + (f": {why}" if why else "")
                 )

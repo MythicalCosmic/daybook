@@ -1,0 +1,154 @@
+name: Ko‘z Windows installer
+
+# The Ko‘z box for a pharmacy's Windows PC (edge/koz/packaging/windows): the agent's tests on
+# Windows with ONNX Runtime DirectML, the PyInstaller build, smoke tests of the built program (the
+# runner has no GPU, so DirectML must fall back to the CPU), then the Inno Setup installer.
+
+on:
+  push:
+    branches: ["koz/**"]
+    paths:
+      - "edge/koz/**"
+      - ".github/workflows/koz-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: koz-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: edge/koz
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: edge/koz/uv.lock
+
+      - name: Install the DirectML build
+        run: uv sync --frozen --no-group cpu --group dml --group build
+
+      - name: ONNX Runtime providers
+        run: uv run --no-sync python -c "import onnxruntime as o; print(o.__version__, o.get_available_providers())"
+
+      - name: Tests
+        run: uv run --no-sync pytest -q -p no:cacheprovider
+
+      - name: The models (cached between runs)
+        uses: actions/cache@v4
+        with:
+          path: edge/koz/build/models
+          key: koz-models-${{ hashFiles('edge/koz/src/koz_agent/model.py') }}
+
+      - name: PyInstaller
+        run: uv run --no-sync pyinstaller packaging/windows/koz-agent.spec --noconfirm --distpath dist --workpath build/pyinstaller
+
+      - name: "Smoke test: speed (no GPU here: DirectML falls back to the CPU)"
+        run: |
+          $env:KOZ_HOME = Join-Path $env:RUNNER_TEMP "koz-speed"
+          $out = & .\dist\koz-agent\koz-agent.exe speed --no-download | Out-String
+          $code = $LASTEXITCODE
+          Write-Output $out
+          "### koz-agent speed on the runner`n``````n$out``````" >> $env:GITHUB_STEP_SUMMARY
+          if ($code -ne 0) { throw "speed exited with $code" }
+          if ($out -notmatch "Engine: ") { throw "no engine in the report" }
+          if (Get-ChildItem $env:KOZ_HOME -Recurse -Filter *.onnx -ErrorAction SilentlyContinue) {
+            throw "a model was downloaded instead of the bundled one"
+          }
+
+      - name: "Smoke test: run the demo scene, then /api/status"
+        run: |
+          $env:KOZ_HOME = Join-Path $env:RUNNER_TEMP "koz-run"
+          $out = Join-Path $env:RUNNER_TEMP "run.out"
+          $err = Join-Path $env:RUNNER_TEMP "run.err"
+          $p = Start-Process -FilePath .\dist\koz-agent\koz-agent.exe -PassThru -NoNewWindow `
+            -ArgumentList "run", "--scene", "demo", "--sim-cameras", "2", "--offline", "--duration", "60" `
+            -RedirectStandardOutput $out -RedirectStandardError $err
+          Start-Sleep -Seconds 20
+          try {
+            $status = Invoke-RestMethod -Uri "http://127.0.0.1:8737/api/status" -TimeoutSec 15
+            $status.hardware | ConvertTo-Json -Depth 4
+            $status | ConvertTo-Json -Depth 2 | Select-Object -First 40
+            if (-not $status.hardware.cpu) { throw "no hardware block in /api/status" }
+            $page = Invoke-WebRequest -Uri "http://127.0.0.1:8737/" -TimeoutSec 15
+            if ($page.Content -notmatch "<html") { throw "no status page" }
+          } finally {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Get-Content $out
+            Get-Content $err
+          }
+
+      - name: "Smoke test: run with YOLOX (DirectML or the CPU), then /api/status"
+        run: |
+          $env:KOZ_HOME = Join-Path $env:RUNNER_TEMP "koz-yolox"
+          $out = Join-Path $env:RUNNER_TEMP "yolox.out"
+          $err = Join-Path $env:RUNNER_TEMP "yolox.err"
+          $p = Start-Process -FilePath .\dist\koz-agent\koz-agent.exe -PassThru -NoNewWindow `
+            -ArgumentList "run", "--scene", "demo", "--sim-cameras", "2", "--offline", "--detector", "yolox", "--port", "8738", "--duration", "90" `
+            -RedirectStandardOutput $out -RedirectStandardError $err
+          Start-Sleep -Seconds 30
+          try {
+            $status = Invoke-RestMethod -Uri "http://127.0.0.1:8738/api/status" -TimeoutSec 15
+            $status.hardware | ConvertTo-Json -Depth 4
+            "detector: $($status.detector)"
+            if ($status.detector -notmatch "yolox") { throw "YOLOX did not start" }
+          } finally {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Get-Content $out
+            Get-Content $err
+          }
+
+      - name: Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: The installer
+        id: installer
+        run: |
+          $version = (uv run --no-sync python -c "import koz_agent; print(koz_agent.__version__)").Trim()
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" packaging\windows\koz-setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC exited with $LASTEXITCODE" }
+          $setup = Get-Item "dist\DaybookKoz-Setup-$version.exe"
+          "{0}: {1:N1} MB" -f $setup.Name, ($setup.Length / 1MB)
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: "Smoke test: install for this user, speed, uninstall"
+        run: |
+          $setup = Get-Item "dist\DaybookKoz-Setup-*.exe"
+          $log = Join-Path $env:RUNNER_TEMP "setup.log"
+          $p = Start-Process $setup.FullName -Wait -PassThru `
+            -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=`"$log`""
+          if ($p.ExitCode -ne 0) { Get-Content $log; throw "setup exited with $($p.ExitCode)" }
+          $app = Get-ChildItem (Join-Path $env:LOCALAPPDATA "Programs") -Directory -Filter "Daybook*" | Select-Object -First 1
+          if (-not $app) { throw "not installed under %LOCALAPPDATA%\Programs" }
+          "installed in $($app.FullName)"
+          Get-ChildItem (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs") -Recurse -Filter "*.lnk" |
+            Where-Object { $_.FullName -match "Daybook" } | ForEach-Object { $_.FullName }
+          $env:KOZ_HOME = Join-Path $env:RUNNER_TEMP "koz-installed"
+          & (Join-Path $app.FullName "koz-agent.exe") speed --no-download
+          if ($LASTEXITCODE -ne 0) { throw "the installed program failed: $LASTEXITCODE" }
+          $p = Start-Process (Join-Path $app.FullName "unins000.exe") -Wait -PassThru `
+            -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+          foreach ($i in 1..30) {
+            if (-not (Test-Path (Join-Path $app.FullName "koz-agent.exe"))) { break }
+            Start-Sleep -Seconds 2
+          }
+          if (Test-Path (Join-Path $app.FullName "koz-agent.exe")) { throw "the uninstaller left the program" }
+          "uninstalled"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DaybookKoz-Setup-${{ steps.installer.outputs.version }}
+          path: edge/koz/dist/DaybookKoz-Setup-*.exe
+          if-no-files-found: error
+          compression-level: 0
