@@ -127,7 +127,7 @@ def test_first_run_pairs_takes_the_nvr_login_and_runs(console, tmp_path):
 def test_a_box_set_up_just_runs_and_one_running_opens_its_page(console, monkeypatch):
     answers, _passwords, runs, capsys = console
     paths = cli._paths()
-    settings = Settings(server="http://127.0.0.1:9", nvrs=[NvrSettings("192.168.0.250")])
+    settings = Settings(server="http://127.0.0.1:9", nvrs=[NvrSettings("192.168.1.64")])
     settings.nvrs[0].channels = [{"id": 1, "name": "Kassa 1"}]
     settings.save(paths["settings"])
     cli._store().set("token", "koz_" + "x" * 40)
