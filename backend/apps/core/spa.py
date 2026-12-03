@@ -9,7 +9,7 @@
 import re
 from functools import lru_cache
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from django.conf import settings as django_settings
 from django.http import HttpResponse, HttpResponseNotAllowed, HttpResponseNotFound
@@ -47,6 +47,17 @@ DASHBOARD_HEADERS = {
     "Referrer-Policy": "same-origin",
     "Content-Security-Policy": DASHBOARD_CSP,
 }
+
+
+def dashboard_csp() -> str:
+    """The page's policy: `DASHBOARD_CSP`, plus Ko‘z live video's relay in connect-src when it
+    answers on another origin (`KOZ_VIDEO_WHEP` with a scheme, a laptop's
+    `http://127.0.0.1:8889/`; docs/KOZ.md §13). On a server it is `/koz-video/` on this site."""
+    parts = urlsplit(getattr(django_settings, "KOZ_VIDEO_WHEP", "") or "")
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return DASHBOARD_CSP
+    origin = f"{parts.scheme}://{parts.netloc}"
+    return DASHBOARD_CSP.replace("connect-src 'self' ", f"connect-src 'self' {origin} ", 1)
 
 
 class SpaWhiteNoiseMiddleware(WhiteNoiseMiddleware):
@@ -144,4 +155,5 @@ def dashboard_index(request, *args, **kwargs):
             response["ETag"] = etag
     for header, value in DASHBOARD_HEADERS.items():
         response[header] = value
+    response["Content-Security-Policy"] = dashboard_csp()
     return response

@@ -47,6 +47,16 @@ def test_the_policy_is_exactly_the_planned_one():
     assert DASHBOARD_CSP == CSP
 
 
+def test_a_video_relay_on_another_origin_may_be_reached(client, dashboard, settings):
+    """Ko‘z live video (docs/KOZ.md §13): a laptop's relay answers on its own port."""
+    settings.KOZ_VIDEO_WHEP = "/koz-video/"  # a server: this site
+    assert client.get("/dashboard/")["Content-Security-Policy"] == CSP
+    settings.KOZ_VIDEO_WHEP = "http://127.0.0.1:8889/"
+    policy = client.get("/dashboard/")["Content-Security-Policy"]
+    assert "connect-src 'self' http://127.0.0.1:8889 http://127.0.0.1:8737 " in policy
+    assert policy.replace("http://127.0.0.1:8889 ", "") == CSP
+
+
 @pytest.mark.parametrize(
     "url", ["/dashboard/", "/dashboard/c/12/sales/shifts/1042", "/dashboard/login"]
 )
