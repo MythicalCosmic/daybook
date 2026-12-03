@@ -81,7 +81,12 @@ class Hardware:
         elif self.threads:
             cpu += f", {self.threads} cores"
         ram = f", {self.ram_gb:g} GB RAM" if self.ram_gb else ""
-        gpus = "; ".join(gpu.describe() for gpu in self.gpus) or "none found"
+        seen: dict[str, int] = {}
+        shown = [gpu for gpu in self.gpus if not gpu.software] or self.gpus
+        for gpu in shown:  # Windows' software renderer only when there is no GPU, often twice
+            text = gpu.describe()
+            seen[text] = seen.get(text, 0) + 1
+        gpus = "; ".join(t + (f" ×{n}" if n > 1 else "") for t, n in seen.items()) or "none found"
         return [f"PC: {cpu}{ram}, {self.os}", f"Graphics: {gpus}"]
 
     def as_json(self) -> dict:
@@ -118,8 +123,10 @@ def detect() -> Hardware:
 
 
 def _os_name() -> str:
+    """``Windows 11``, ``Windows 2025Server``, ``Linux 6.12…``. Python 3.12 and later tell 11 from
+    10 themselves; before, Windows 11 said 10 with a build from 22000."""
     system, release = platform.system(), platform.release()
-    if system == "Windows":
+    if system == "Windows" and release == "10":
         try:
             if int(platform.version().split(".")[-1]) >= 22000:
                 release = "11"

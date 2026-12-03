@@ -270,8 +270,7 @@ def test_the_report_says_what_the_pc_has_and_what_was_chosen(fake_plan):
     assert pc.lines() == [
         "PC: 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz, 4 cores / 8 threads, 11.8 GB RAM, "
         "Windows 11",
-        "Graphics: Intel(R) Iris(R) Xe Graphics (adapter 0, shares the RAM); Basic (software, not "
-        "a GPU)",
+        "Graphics: Intel(R) Iris(R) Xe Graphics (adapter 0, shares the RAM)",  # not the renderer
     ]
     assert pc.gpu_names == ["Intel(R) Iris(R) Xe Graphics"] and pc.as_json()["ram_gb"] == 11.8
     assert pc.adapter("dml", 0) == "Intel(R) Iris(R) Xe Graphics" and pc.adapter("cuda") is None
@@ -284,6 +283,32 @@ def test_the_report_says_what_the_pc_has_and_what_was_chosen(fake_plan):
         "Analyses a second for all cameras: 32",
     ]
     assert plan_lines(plan(False), budget=10)[-1] == "Analyses a second for all cameras: 10"
+
+
+def test_onnx_runtime_reasons_are_shown_without_its_build_paths():
+    said = (
+        "*************** EP Error ***************\n"
+        "EP Error E:\\_work\\1\\s\\onnxruntime\\core\\providers\\dml\\dml_provider_factory.cc(520)"
+        "\\onnxruntime_pybind11_state.pyd!00007FFD4E3A1234: (caller: 00007FFD4E39F8A1) "
+        "Exception(1) tid(1f4) 887A0004 The specified device interface or feature level is not "
+        "supported on this system.\r\n when using [('DmlExecutionProvider', {'device_id': 0}), "
+        "'CPUExecutionProvider']\nFalling back to ['CPUExecutionProvider'] and retrying.\n"
+        "****************************************\n"
+    )
+    assert detectors.ort_reason(said) == (
+        "The specified device interface or feature level is not supported on this system. "
+        "(0x887A0004)"
+    )
+    plain = (
+        "EP Error D:\\a\\_work\\1\\s\\onnxruntime\\core\\providers\\dml\\dml_provider_factory.cc"
+        "(311)\\onnxruntime_pybind11_state.pyd!00007FF8: No hardware adapters available when "
+        "using ['DmlExecutionProvider', 'CPUExecutionProvider']"
+    )
+    assert detectors.ort_reason(plain) == "No hardware adapters available"
+    renderer = Gpu("Microsoft Basic Render Driver", 0, 0, 0x1414, True)
+    server = Hardware("AMD EPYC 7763", 2, 4, 16.0, (renderer, renderer), "Windows 2025Server")
+    assert server.lines()[1] == "Graphics: Microsoft Basic Render Driver (software, not a GPU) ×2"
+    assert server.gpu_names == [] and server.adapter("dml", 0) is None
 
 
 def test_this_pc_is_probed_without_failing():

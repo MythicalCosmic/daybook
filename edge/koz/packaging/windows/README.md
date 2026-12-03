@@ -1,10 +1,12 @@
 # The Windows installer of the Ko‘z box
 
-`DaybookKoz-Setup-<version>.exe` installs the agent for one Windows user, without admin rights,
-into `%LOCALAPPDATA%\Programs\Daybook Ko‘z`: the agent frozen by PyInstaller (one folder, a console
-program) with ONNX Runtime for DirectML, OpenCV, the ffmpeg of imageio-ffmpeg and the three YOLOX
-models. CI builds it on every push to a `koz/**` branch that changes `edge/koz`
-(`.github/workflows/koz-windows.yml`) and keeps it as an artifact of the run.
+`DaybookKoz-Setup-<version>.exe` (about 230 MB) installs the agent for one Windows user, without
+admin rights, into `%LOCALAPPDATA%\Programs\Daybook Ko‘z`: the agent frozen by PyInstaller (one
+folder, a console program) with ONNX Runtime for DirectML, OpenCV, the ffmpeg of imageio-ffmpeg
+and the three YOLOX models. CI builds it on every push to a `koz/**` branch that changes
+`edge/koz` (`.github/workflows/koz-windows.yml`) and keeps it as an artifact of the run, after
+trying the built program and the installer on the runner (which has no GPU: DirectML falls back
+to the CPU there).
 
 ## Building it on Windows
 

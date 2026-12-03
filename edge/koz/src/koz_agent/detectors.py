@@ -194,6 +194,22 @@ def dml_adapters():
     return adapters()
 
 
+def ort_reason(text: str) -> str:
+    """ONNX Runtime's reason for a provider that did not start, without its build path and
+    addresses. DirectML fails the Windows way (``…dml_provider_factory.cc(520)\\…pyd!00007FF…:
+    (caller: …) Exception(1) tid(1f4) 887A0004 The specified device interface or feature level is
+    not supported on this system.``): that is the HRESULT and its message."""
+    text = " ".join(text.replace("*", " ").split())
+    core = re.search(r"EP Error:? (.*?) (?:when )?using \[", text)
+    text = core.group(1) if core else text
+    failed = re.search(
+        r"\btid\([0-9a-fA-F]+\) ([0-9A-F]{8}) (.+?)(?: (?:Msg|CallContext):\[|$)", text
+    )
+    if failed:
+        return f"{failed.group(2).strip()} (0x{failed.group(1)})"
+    return re.sub(r"^\S+\.(?:cc|cpp|h)\(\d+\)\S*:?\s*", "", text)
+
+
 _PRELOADED: list[bool] = []
 
 
@@ -287,9 +303,8 @@ class YoloxDetector:
             session = ort.InferenceSession(self.model_path, options, providers=providers)
         if device in PROVIDERS:
             if session.get_providers()[0] != PROVIDERS[device]:
-                why = " ".join(said.getvalue().replace("*", " ").split())
-                core = re.search(r"EP Error:? (.*?) (when )?using \[", why)
-                why = core.group(1) if core else why
+                log.debug("ONNX Runtime on %s: %s", device, said.getvalue().strip())
+                why = ort_reason(said.getvalue())
                 raise DetectorError(
                     f"the {ENGINES[device]} provider did not start" + (f": {why}" if why else "")
                 )
@@ -611,7 +626,8 @@ def plan_detectors(
         except Exception as exc:
             if device == dev:
                 raise DetectorError(f"the GPU cannot run the detector: {exc}") from exc
-            log.warning("%s cannot run the detector (%s); trying the next", ENGINES[dev], exc)
+            # expected on a PC without that GPU; the plan's report says it too (``tried``)
+            log.info("%s cannot run the detector (%s); trying the next", ENGINES[dev], exc)
             tried.append(f"{ENGINES[dev]} failed: {_short(exc)}")
             continue
         if measure:
