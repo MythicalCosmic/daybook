@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { json } from "@/test/fixtures";
 
-import { createAgent, createClip, deleteAgent, getFrame, getLive, getOverview, getReview, listAlerts, listCameras, newPairing, requestSnapshot, saveSettings, updateCamera } from "../api";
+import { createAgent, createClip, deleteAgent, getFrame, getLive, getOverview, getReview, getVideo, listAlerts, listCameras, newPairing, requestSnapshot, saveSettings, updateCamera } from "../api";
 import { FIXTURES } from "../mode";
 
 let calls: Array<{ url: string; method: string; body: unknown }>;
@@ -54,6 +54,13 @@ describe("the Ko‘z API", () => {
     reply = () => new Response(null, { status: 204 });
     expect(await getFrame(1, 11)).toBeNull();
     expect(calls[0]!.url).toBe(`${base}cameras/11/frame/`);
+  });
+
+  it("asks a camera's video with its boxes (§13.4)", async () => {
+    const feed = { video: { whep: "/koz-video/koz/11/whep", token: "t1" }, at: "2026-11-23T16:31:05.400Z", w: 640, h: 360, people: [] };
+    reply = json(feed);
+    expect(await getVideo(1, 11)).toEqual(feed);
+    expect(calls[0]).toMatchObject({ url: `${base}cameras/11/video/`, method: "GET" });
   });
 
   it("writes cameras, zones, snapshots, settings and boxes", async () => {

@@ -12,7 +12,7 @@ import { i18n } from "@/i18n";
 
 import type { CallOptions } from "../api";
 import { cleanZone, validateZones } from "../lib/geometry";
-import type { Alert, CameraPatch, ClipRequest, Frame, Live, LiveCamera, VisionSettings } from "../types";
+import type { Alert, CameraPatch, ClipRequest, Frame, Live, LiveCamera, VideoFeed, VisionSettings } from "../types";
 import { cyclePosition, delay } from "./clock";
 import { createClip, getClip } from "./clips";
 import { drawScene, jpegBase64 } from "./draw";
@@ -66,7 +66,7 @@ function notFound(): never {
 export async function answer<T>(companyId: number, rest: string, options: CallOptions): Promise<T> {
   const method = options.method ?? "GET";
   const path = rest.replace(/^\/+/, "");
-  const fast = /\/frame\/$/.test(path) || path === "live/";
+  const fast = /\/(frame|video)\/$/.test(path) || path === "live/";
   await delay(fast ? 25 + Math.random() * 40 : 140 + Math.random() * 220, options.signal);
   try {
     return route(worldFor(companyId), method, path, options) as T;
@@ -90,6 +90,11 @@ function route(world: World, method: string, path: string, options: CallOptions)
     return world.cameras.filter((c) => !branch || c.branch.id === branch).map((c) => publicCamera(withSnapshot(world, c)));
   }
   if ((match = /^cameras\/(\d+)\/frame\/$/.exec(path)) && method === "GET") return frame(world, Number(match[1]));
+  // A demo box sends no video (docs/KOZ.md §13.4): the live view keeps to the frames above.
+  if ((match = /^cameras\/(\d+)\/video\/$/.exec(path)) && method === "GET") {
+    if (!world.cameras.some((c) => c.id === Number(match![1]))) notFound();
+    return { video: null, at: null, w: null, h: null, people: [] } satisfies VideoFeed;
+  }
   if ((match = /^cameras\/(\d+)\/snapshot\/$/.exec(path)) && method === "POST") {
     const cam = world.cameras.find((c) => c.id === Number(match![1])) ?? notFound();
     world.snapshotsDue.set(cam.id, Date.now() + 2500);

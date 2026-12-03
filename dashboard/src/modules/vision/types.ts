@@ -105,6 +105,28 @@ export interface Frame {
   image_b64: string;
 }
 
+// ─── Live video (§13) ───────────────────────────────────────────────────────
+
+/** Where the browser plays a camera's video (§13.4): the relay's WHEP URL, on the same site
+ * (`/koz-video/koz/11/whep`) or absolute, and a read token that is good for 60 s. */
+export interface VideoSource {
+  whep: string;
+  token: string;
+}
+
+/**
+ * `GET cameras/<id>/video/` (§13.4): the video, or null (no relay, a demo box, an older or offline
+ * box), and the latest boxes, from a relay frame or the video's meta (null and [] when none is
+ * fresh).
+ */
+export interface VideoFeed {
+  video: VideoSource | null;
+  at: string | null;
+  w: number | null;
+  h: number | null;
+  people: FramePerson[];
+}
+
 // ─── Box-direct (§12) ───────────────────────────────────────────────────────
 
 /** A camera as the box on this PC lists it (`/local/hello`). */
