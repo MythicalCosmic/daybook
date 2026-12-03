@@ -376,3 +376,25 @@ def plan_lines(plan, *, budget: float | None = None) -> list[str]:
     total = plan.budget if budget is None else budget
     lines.append(f"Analyses a second for all cameras: {total:g}")
     return lines
+
+
+def plan_json(pc: Hardware, plan, budget: float) -> dict:
+    """The status page's ``hardware`` block: this PC, then the engine, its adapter, the measured
+    rates, the models and the analyses a second for all cameras (``plan`` None: the scene)."""
+    data: dict = pc.as_json()
+    if plan is None:
+        data.update(engine=None, model="sim", budget=budget)
+        return data
+    data.update(
+        engine=plan.engine,
+        adapter=plan.adapter,
+        measured={key: round(rate, 1) for key, rate in plan.measured.items()},
+        model=plan.pool.full_name,
+        precise=plan.precise.full_name if plan.precise is not None else None,
+        cameras=plan.cameras,
+        need=plan.need,
+        budget=budget,
+    )
+    if plan.tried:
+        data["tried"] = list(plan.tried)
+    return data
