@@ -45,6 +45,18 @@ jobs:
       - name: Tests
         run: uv run --no-sync pytest -q -p no:cacheprovider
 
+      - name: "Start with Windows: Task Scheduler takes the log-on task, then it is removed"
+        run: |
+          $env:KOZ_HOME = Join-Path $env:RUNNER_TEMP "koz-task"
+          uv run --no-sync python -c @"
+          from koz_agent import firstrun as f
+          ok, said = f.install_autostart(); print('created:', ok, said); assert ok, said
+          assert f.autostart_installed(), 'not listed'
+          ok, said = f.remove_autostart(); print('removed:', ok, said); assert ok, said
+          assert not f.autostart_installed(), 'still listed'
+          "@
+          if ($LASTEXITCODE -ne 0) { throw "the log-on task failed" }
+
       - name: The models (cached between runs)
         uses: actions/cache@v4
         with:
