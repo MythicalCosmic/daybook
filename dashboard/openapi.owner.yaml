@@ -36668,6 +36668,36 @@ paths:
               schema:
                 $ref: '#/components/schemas/VisionSnapshotRequested'
           description: ''
+  /api/v1/owner/companies/{company_id}/vision/cameras/{id}/video/:
+    get:
+      operationId: companies_vision_cameras_video_retrieve
+      description: 'The camera as live video through Daybook''s relay (docs/KOZ.md
+        §13.4): every call keeps it watched as video for 6 s and answers a fresh WHEP
+        link (null when there is no video) with the latest boxes. Polled every 500
+        ms while the video shows.'
+      parameters:
+      - in: path
+        name: company_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - companies
+      security:
+      - ownerJwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisionVideo'
+          description: ''
   /api/v1/owner/companies/{company_id}/vision/cameras/{id}/viewed/:
     post:
       operationId: companies_vision_cameras_viewed_create
@@ -83713,6 +83743,46 @@ components:
         * `turquoise` - Turquoise
         * `pink` - Pink
         * `burgundy` - Burgundy
+    VisionVideo:
+      type: object
+      properties:
+        video:
+          allOf:
+          - $ref: '#/components/schemas/VisionVideoLink'
+          nullable: true
+          description: 'Null: no video now (no relay, a demo box, an older box or
+            offline); keep to `frame/`.'
+        at:
+          type: string
+          nullable: true
+        w:
+          type: integer
+          nullable: true
+        h:
+          type: integer
+          nullable: true
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisionPerson'
+      required:
+      - at
+      - h
+      - people
+      - video
+      - w
+    VisionVideoLink:
+      type: object
+      properties:
+        whep:
+          type: string
+          description: Where the browser posts its WHEP offer (§13.4).
+        token:
+          type: string
+          description: '`Authorization: Bearer <token>`, good for 60 s.'
+      required:
+      - token
+      - whep
     VisionZone:
       type: object
       properties:

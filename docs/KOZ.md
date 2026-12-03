@@ -181,7 +181,8 @@ the uniform anywhere in the picture (§4); someone hidden for a moment still cou
 `wait_s`: the longest current wait in a queue zone, whole seconds. Daybook keeps this in the cache for 30 s and updates `last_seen_at` at
 most once a minute. `watch` lists the cameras someone is watching live (5.6). `jobs > 0` tells the
 agent to call `jobs/` now. A box that can send video reports `"agent": {…, "video": true}`; then
-`video` lists the cameras someone watches as video, each with the address to publish it to (§13.3).
+`video` lists the cameras someone watches as video (`video/` in the last 6 s), each with the
+address to publish it to (§13.3).
 While any camera is in `watch` or `video` the box calls `live/` every 2 s instead of 5.
 
 ### 5.6 `POST frames/<key>/` (only while watched)
@@ -615,7 +616,7 @@ srt://203.0.113.5:8890?streamid=publish:koz/11:box:<token>&passphrase=…&pbkeyl
 
 MPEG-TS with H.264 only: constrained baseline, no B-frames, a keyframe every second, 15 frames a
 second (the latest frame repeated when the camera gives fewer), at most 960 px wide, masked and
-blurred like the relay frames. It sends the boxes as `meta` without `image` (§5.6). It stops 10 s
+blurred like the relay frames. It sends the boxes as `meta` without `image` (§5.6). It stops 8 s
 after the camera leaves `video`; a publish that fails starts again after 2 s, doubling up to 30 s,
 with the latest `url`. The status page shows each camera's video (`video`: `null`, or `{"fps",
 "error"}`).
@@ -627,7 +628,7 @@ with the latest `url`. The status page shows each camera's video (`video`: `null
      "at": "2026-11-23T16:31:05.400Z", "w": 640, "h": 360, "people": [{…as 5.6}]}
 ```
 
-Every call marks the camera as watched as video for 15 s (so the box sends it) and, as `frame/`,
+Every call marks the camera as watched as video for 6 s (so the box sends it) and, as `frame/`,
 puts the first view per member and camera in 10 minutes in the audit log. `video` is `null` when
 there is no relay (§13.1), on a demo box, or when the camera's box doesn't report `video` (an
 older box, or offline): the live view then keeps to `frame/`. `at`, `w`, `h` and `people` are the
@@ -636,8 +637,10 @@ view polls it every 500 ms while it shows the video; each answer has a fresh tok
 
 The browser plays the video with WHEP: `POST <whep>` with `Authorization: Bearer <token>`,
 `Content-Type: application/sdp` and a receive-only offer whose ICE candidates are already gathered
-→ 201 with the answer. It shows the relay pictures (`frame/`) until the video plays, and goes back
-to them when the video fails or stops, trying the video again after 5 s, then 10, 20, up to 60.
+→ 201 with the answer. A 404 means the box hasn't started sending yet (it needs a few seconds
+after the first `video/`): the browser asks again every second for up to 15 s. It shows the relay
+pictures (`frame/`) until the video plays, and goes back to them when the video fails or stops,
+trying the video again after 5 s, then 10, 20, up to 60.
 
 ### 13.5 The relay's auth: `POST /api/v1/devices/koz/video-auth/?secret=<KOZ_VIDEO_AUTH_SECRET>`
 

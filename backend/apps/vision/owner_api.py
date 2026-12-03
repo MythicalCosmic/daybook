@@ -225,7 +225,7 @@ class CameraViewSet(VisionOn, Scope, OwnerViewSet):
         responses=VisionVideoSerializer,
         description=(
             "The camera as live video through Daybook's relay (docs/KOZ.md §13.4): every call "
-            "keeps it watched as video for 15 s and answers a fresh WHEP link (null when there "
+            "keeps it watched as video for 6 s and answers a fresh WHEP link (null when there "
             "is no video) with the latest boxes. Polled every 500 ms while the video shows."
         ),
     )

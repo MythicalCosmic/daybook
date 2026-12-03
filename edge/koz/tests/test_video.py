@@ -195,7 +195,7 @@ def test_the_box_publishes_only_what_daybook_asks_for(monkeypatch):
     boxes = fake.boxes
     times = [b["at"] for b in boxes]
     assert boxes and {b["key"] for b in boxes} == {"sim:counter"} and not fake.frames
-    assert min(times) >= window[0] and max(times) <= window[1] + 12  # stops 10 s after
+    assert min(times) >= window[0] and max(times) <= window[1] + 12  # stops 8 s after
     gaps = [b - a for a, b in itertools.pairwise(times)]
     assert min(gaps) >= 0.24 and boxes[len(boxes) // 2]["meta"]["people"]
 

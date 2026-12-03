@@ -8,7 +8,7 @@
     frame(camera_id)                       {at, w, h, people, jpeg} or None
     put_meta(camera_id, meta) / meta(id)   the latest boxes (of a frame or of a video): 10 s
     watch(camera_id) / watched(ids)        someone watches the camera live: 15 s
-    watch_video(id) / video_watched(ids)   someone watches it as video (§13): 15 s
+    watch_video(id) / video_watched(ids)   someone watches it as video (§13): 6 s
     seen_due(agent_id)                     True at most once a minute: time to write last_seen_at
     first_view(member_id, camera_id)       True once per person and camera per 10 minutes
 """
@@ -18,6 +18,7 @@ from django.core.cache import cache
 LIVE_TTL = 30
 FRAME_TTL = 10
 WATCH_TTL = 15
+VIDEO_TTL = 6  # the live view asks every 500 ms while it shows the video
 SEEN_EVERY = 60
 VIEW_AUDIT_EVERY = 10 * 60
 
@@ -65,7 +66,7 @@ def meta(camera_id: int) -> dict | None:
 
 
 def watch_video(camera_id: int) -> None:
-    cache.set(_key("video", camera_id), 1, WATCH_TTL)
+    cache.set(_key("video", camera_id), 1, VIDEO_TTL)
 
 
 def video_watched(camera_ids) -> set[int]:

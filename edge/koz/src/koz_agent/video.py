@@ -37,7 +37,7 @@ STALE_S = 5.0
 RETRY_FIRST_S = 2.0
 RETRY_MAX_S = 30.0
 STEADY_S = 10.0  # a publish this long without a failure starts the next retry at 2 s again
-STOP_AFTER_S = 10.0  # a camera no longer asked for stops this long after the last ask
+STOP_AFTER_S = 8.0  # a camera no longer asked for stops this long after the last ask
 BITRATE = "900k"
 # Browsers' WebRTC wants H.264 constrained baseline without B-frames: libx264 says so exactly,
 # OpenH264 makes nothing else. Both are in imageio-ffmpeg's builds for Windows and Linux.
@@ -199,11 +199,17 @@ class VideoPush:
     def stop(self) -> None:
         self._stop.set()
         proc = self._proc
-        if proc is not None:  # a write blocked on a stalled network ends here
+        if proc is not None:
+            # ffmpeg ends on SIGTERM by closing the SRT connection, so the relay lets the viewers
+            # go at once (Windows has no SIGTERM: there the relay notices within 10 s). A write
+            # blocked on a stalled network ends here too.
             with contextlib.suppress(OSError):
-                proc.kill()
+                proc.terminate()
         if self._thread is not None:
             self._thread.join(timeout=5)
+        if proc is not None and proc.poll() is None:
+            with contextlib.suppress(OSError):
+                proc.kill()
         self._close()
 
     @property
