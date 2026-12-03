@@ -14,7 +14,7 @@ import { moduleKey, qk } from "@/api/keys";
 import type { Page } from "@/api/types";
 import { useCompanyId } from "@/stores/company";
 
-import type { Agent, Alert, AlertParams, Camera, CameraPatch, Clip, ClipRequest, Frame, Live, Overview, Pairing, ReviewItem, VisionSettings } from "./types";
+import type { Agent, Alert, AlertParams, Camera, CameraPatch, Clip, ClipRequest, Frame, Live, Overview, Pairing, ReviewItem, VideoFeed, VisionSettings } from "./types";
 
 export const MODULE = "vision";
 
@@ -62,6 +62,9 @@ export const noteDirectView = (companyId: number, cameraId: number) =>
   call<void>(companyId, `cameras/${cameraId}/viewed/`, { method: "POST", toast: false });
 /** The latest picture of a camera with its people, or null while there is no fresh one (204). */
 export const getFrame = async (companyId: number, cameraId: number, signal?: AbortSignal) => (await call<Frame | undefined>(companyId, `cameras/${cameraId}/frame/`, { signal })) ?? null;
+/** Where to play a camera's video from (null without one) and its latest boxes (§13.4). Each call
+ * keeps the camera watched as video for 15 s and brings a fresh token. */
+export const getVideo = (companyId: number, cameraId: number, signal?: AbortSignal) => call<VideoFeed>(companyId, `cameras/${cameraId}/video/`, { signal });
 export const listCameras = (companyId: number, branch: number | null, signal?: AbortSignal) => call<Camera[]>(companyId, "cameras/", { query: { branch: branch ?? undefined }, signal });
 export const updateCamera = (companyId: number, id: number, patch: CameraPatch, toast = true) => call<Camera>(companyId, `cameras/${id}/`, { method: "PATCH", json: patch, toast });
 export const requestSnapshot = (companyId: number, id: number) => call<void>(companyId, `cameras/${id}/snapshot/`, { method: "POST", json: {} });

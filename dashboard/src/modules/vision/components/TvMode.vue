@@ -2,10 +2,11 @@
 /**
  * TV mode: the live view for a screen on the pharmacy's wall or the owner's office. Full screen,
  * always dark, huge type: the clock and the branch, the counter cameras one after another every
- * 20 s (a bar shows when the next comes), today's visitors against receipts, the queue, who is at
- * the counter and the longest wait, the latest insight, and an open alert across the top. Esc or F
- * leaves; the pointer hides when it rests. "All cameras" shows the whole wall instead, every camera
- * at once on one screen (with the box on this PC, live at 8 pictures a second each).
+ * 20 s (as real video when there is one, docs/KOZ.md §13; a bar shows when the next comes), today's
+ * visitors against receipts, the queue, who is at the counter and the longest wait, the latest
+ * insight, and an open alert across the top. Esc or F leaves; the pointer hides when it rests.
+ * "All cameras" shows the whole wall instead, every camera at once on one screen (with the box on
+ * this PC, live at 8 pictures a second each).
  */
 import { Cctv, LayoutGrid, Lightbulb, Maximize, Minimize, RectangleHorizontal, X } from "@lucide/vue";
 import { useElementBounding, useEventListener, useLocalStorage, useWindowSize } from "@vueuse/core";
@@ -231,6 +232,7 @@ onBeforeUnmount(() => {
                 :interval="500"
                 tier="focus"
                 trails
+                video
                 rounded="22px"
                 class="koz-tv-frame"
               >

@@ -4,8 +4,10 @@
  * in today, in the queue, at the counter, the longest wait ticking), open alerts sliding in with
  * their timers, and the cameras: a wall of every camera of the branch, or one in focus with the
  * rest on a rail. Numbers every 5 s, pictures every 500 ms only for the cameras on screen and only
- * while the tab is visible. TV mode (the button, F, or `?tv=1`) fills the screen for a wall TV.
- * Branch, view, camera and TV live in the URL.
+ * while the tab is visible. The camera in focus plays as real video through Daybook when there is
+ * one (docs/KOZ.md §13); the wall's tiles never do (each video costs the pharmacy's upload). TV mode
+ * (the button, F, or `?tv=1`) fills the screen for a wall TV. Branch, view, camera and TV live in
+ * the URL.
  *
  * On the PC of the Ko‘z box (docs/KOZ.md §12) the pictures come straight from the box, 8 a second
  * on the wall and up to 15 in focus, and a chip says so. The wall then fits every camera on one
@@ -283,6 +285,7 @@ const empty = computed(() => !loading.value && !live.isError.value && !(allCamer
           :trails="trails"
           :heat="heat && canHeat"
           size="focus"
+          video
         />
         <div
           v-if="rail.length"
