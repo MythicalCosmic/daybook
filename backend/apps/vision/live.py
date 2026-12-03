@@ -6,7 +6,9 @@
     agent_report(agent_id)                 the box's own numbers (version, fps, cpu) or None
     put_frame(camera_id, frame)            the latest frame of a watched camera: 10 s
     frame(camera_id)                       {at, w, h, people, jpeg} or None
+    put_meta(camera_id, meta) / meta(id)   the latest boxes (of a frame or of a video): 10 s
     watch(camera_id) / watched(ids)        someone watches the camera live: 15 s
+    watch_video(id) / video_watched(ids)   someone watches it as video (§13): 15 s
     seen_due(agent_id)                     True at most once a minute: time to write last_seen_at
     first_view(member_id, camera_id)       True once per person and camera per 10 minutes
 """
@@ -52,6 +54,26 @@ def put_frame(camera_id: int, frame: dict) -> None:
 
 def frame(camera_id: int) -> dict | None:
     return cache.get(_key("frame", camera_id))
+
+
+def put_meta(camera_id: int, meta: dict) -> None:
+    cache.set(_key("meta", camera_id), meta, FRAME_TTL)
+
+
+def meta(camera_id: int) -> dict | None:
+    return cache.get(_key("meta", camera_id))
+
+
+def watch_video(camera_id: int) -> None:
+    cache.set(_key("video", camera_id), 1, WATCH_TTL)
+
+
+def video_watched(camera_ids) -> set[int]:
+    ids = list(camera_ids)
+    if not ids:
+        return set()
+    found = cache.get_many([_key("video", camera_id) for camera_id in ids])
+    return {camera_id for camera_id in ids if _key("video", camera_id) in found}
 
 
 def watch(camera_id: int) -> None:

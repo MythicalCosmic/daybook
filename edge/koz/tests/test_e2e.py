@@ -105,11 +105,14 @@ def test_pairing_and_setup(run):
     assert all(status < 400 for _m, _p, status in fake.requests)
 
 
-def test_live_every_five_seconds(run):
+def test_live_every_five_seconds_and_every_two_while_watched(run):
     lives = [live for live in run["fake"].lives if live["at"] <= T0 + MINUTES * 60]
-    assert 115 <= len(lives) <= 121
-    gaps = [b["at"] - a["at"] for a, b in itertools.pairwise(lives)]
-    assert min(gaps) >= 4.9 and max(gaps) <= 5.3
+    assert 125 <= len(lives) <= 133  # 114 of 5 s, and 15 of 2 s in the 30 s watched
+    gaps = [(a["at"], b["at"] - a["at"]) for a, b in itertools.pairwise(lives)]
+    watched = [gap for at, gap in gaps if WATCH[0] <= at < WATCH[1]]
+    alone = [gap for at, gap in gaps if not WATCH[0] <= at < WATCH[1]]
+    assert len(watched) >= 13 and min(watched) >= 1.9 and max(watched) <= 2.3
+    assert min(alone) >= 4.9 and max(alone) <= 5.3
     last = lives[-1]["payload"]
     assert last["agent"]["version"] == __version__ and isinstance(last["agent"]["cpu"], int)
     counter = next(c for c in last["cameras"] if c["key"] == "sim:counter")

@@ -18,6 +18,7 @@ urlpatterns = [
     path("live/", device_api.LiveView.as_view(), name="vision-device-live"),
     re_path(rf"^frames/{KEY}/$", device_api.FrameView.as_view(), name="vision-device-frame"),
     path("stats/", device_api.StatsView.as_view(), name="vision-device-stats"),
+    path("video-auth/", device_api.VideoAuthView.as_view(), name="vision-device-video-auth"),
     path("events/", device_api.EventsView.as_view(), name="vision-device-events"),
     path("jobs/", device_api.JobsView.as_view(), name="vision-device-jobs"),
     path("clips/<int:clip_id>/", device_api.ClipView.as_view(), name="vision-device-clip"),

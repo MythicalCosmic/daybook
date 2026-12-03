@@ -202,6 +202,14 @@ class DaybookClient:
             files={"image": ("frame.jpg", jpeg, "image/jpeg")},
         )
 
+    def boxes(self, key: str, meta: dict) -> None:
+        """The boxes over a live video, without a picture (§5.6, §13.3)."""
+        self._request(
+            "POST",
+            f"frames/{quote(key, safe=':')}/",
+            data={"meta": json.dumps(meta, separators=(",", ":"))},
+        )
+
     def stats(self, minutes: list[dict]) -> dict:
         return self._json(self._request("POST", "stats/", json_body={"minutes": minutes}))
 

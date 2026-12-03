@@ -26,7 +26,7 @@ from rest_framework.throttling import BaseThrottle
 from rest_framework.views import APIView
 
 from apps.core.exceptions import DomainError
-from apps.vision import conf, queries, services
+from apps.vision import conf, queries, services, video
 from apps.vision.device_serializers import (
     MAX_STAT_ROWS,
     ClipFailureSerializer,
@@ -246,6 +246,25 @@ class FrameView(DeviceView):
         meta["at"] = at.isoformat(timespec="milliseconds").replace("+00:00", "Z")
         services.receive_frame(self.agent, key, request.FILES.get("image"), meta)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class VideoAuthView(APIView):
+    """The video relay asks about every connection (§13.5): 200 lets it through, 401 refuses.
+    Called by the relay only, with the shared secret in the query; no box token."""
+
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+    throttle_classes = ()
+    parser_classes = (JSONParser,)
+    schema = None
+
+    def post(self, request):
+        if not video.secret_ok(request.query_params.get("secret", "")):
+            return Response(status=status.HTTP_401_UNAUTHORIZED)
+        body = request.data if isinstance(request.data, dict) else {}
+        if not video.allowed(body):
+            return Response(status=status.HTTP_401_UNAUTHORIZED)
+        return Response(status=status.HTTP_200_OK)
 
 
 class StatsView(DeviceView):

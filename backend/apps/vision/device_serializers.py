@@ -63,6 +63,7 @@ class LiveAgentSerializer(serializers.Serializer):
     version = serializers.CharField(max_length=32, required=False, allow_blank=True)
     fps = serializers.FloatField(min_value=0, max_value=10000, required=False, allow_null=True)
     cpu = serializers.FloatField(min_value=0, max_value=10000, required=False, allow_null=True)
+    video = serializers.BooleanField(required=False, default=False)  # it can publish video (§13)
 
 
 class LiveCameraSerializer(serializers.Serializer):

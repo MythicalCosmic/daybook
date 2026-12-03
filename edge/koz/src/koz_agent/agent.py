@@ -33,11 +33,14 @@ from .rules import Rules
 from .scheduler import InferenceScheduler
 from .sources import Source
 from .stats import MinuteAggregator
+from .video import STALE_S, STOP_AFTER_S, VIDEO_FPS, VideoPush, fit
 from .zones import ZoneSet
 
 log = logging.getLogger(__name__)
 
 LIVE_EVERY_S = 5.0
+LIVE_WATCHED_S = 2.0  # while someone watches a camera (§5.5): a new viewer's video starts sooner
+BOXES_EVERY_S = 0.25  # the boxes over a live video (§5.6): at most 4 a second
 INVENTORY_EVERY_S = 600.0
 CONFIG_EVERY_S = 600.0
 SNAPSHOT_EVERY_S = 600.0
@@ -107,6 +110,8 @@ class Cam:
         self.snapshot_misses = 0  # tries in a row with no picture
         self.last_frame_sent_at = -1e9
         self.frame_sent_seq = -1
+        self.boxes_sent_at = -1e9  # the boxes of a live video (§13.3)
+        self.boxes_sent_seq = -1
         self.next_record_at = 0.0
         self.error: str | None = None
 
@@ -166,6 +171,8 @@ class Agent:
         workers: int = 1,
         precise_detector: Detector | None = None,
         precise_cost: float = 1.0,
+        ffmpeg: str | None = None,
+        video_encoder: str | None = None,
     ) -> None:
         self.clock = clock
         self.client = client
@@ -183,6 +190,11 @@ class Agent:
         self.precise_detector = precise_detector
         self.precise_cost = max(1.0, float(precise_cost))
         self.precise: set[str] = set()  # the cameras on the precise detector now
+        # §13: live video to Daybook's relay, while someone watches a camera as video
+        self.ffmpeg = ffmpeg
+        self.video_encoder = video_encoder
+        self.video: dict[str, VideoPush] = {}
+        self.video_asked: dict[str, tuple[str, float]] = {}  # key -> (address, last asked)
         self._busy: set[str] = set()  # cameras a worker is analysing right now
         self.defaults = defaults or {}
         self.lock = threading.RLock()
@@ -209,6 +221,7 @@ class Agent:
             "clips_sent": 0,
             "clips_failed": 0,
             "lives_sent": 0,
+            "boxes_sent": 0,
         }
         self.server_skew_s: float | None = None
         self.cpu = CpuMeter()
@@ -304,7 +317,8 @@ class Agent:
         for key, cam in self.cams.items():  # pictures as often as a stream shows them
             if hasattr(cam.source, "want_fps"):
                 # a little above the stream's rate: a 15/s camera then gives 12/s, not 7.5
-                cam.source.want_fps = min(25.0, max(8.0, wanted.get(key, 0.0) * 1.3))
+                as_video = VIDEO_FPS + 1.0 if key in self.video else 0.0
+                cam.source.want_fps = min(25.0, max(8.0, wanted.get(key, 0.0) * 1.3, as_video))
         for cam in self.cams.values():
             cam.incidents.rules = self.rules
             cam.analyzer.uniform = (self.rules.staff_uniform, self.rules.staff_uniform_extra)
@@ -527,6 +541,7 @@ class Agent:
                     self._fetch_config(now)
             if self.jobs_flag:
                 self._fetch_jobs(now)
+            self._update_video(now)
             self._send_frames(now)
             self._send_snapshots(now)
             self._flush_events(now)
@@ -542,7 +557,7 @@ class Agent:
         except DaybookError as exc:
             self.net_state, self.net_error = "error", str(exc)
             log.warning("Daybook said %s", exc)
-        return 0.1 if self.watch else 0.5
+        return 0.1 if self.watch or self.video else 0.5
 
     def _send_inventory(self, now: float) -> bool:
         if (
@@ -588,16 +603,36 @@ class Agent:
                 )
         return {
             "at": iso(now),
-            "agent": {"version": __version__, "fps": round(total_fps, 1), "cpu": self._cpu_value},
+            "agent": {
+                "version": __version__,
+                "fps": round(total_fps, 1),
+                "cpu": self._cpu_value,
+                "video": self.can_video,
+            },
             "cameras": cameras,
         }
+
+    @property
+    def can_video(self) -> bool:
+        """This box can publish live video (§13.3): ffmpeg with SRT and a working encoder."""
+        return bool(self.ffmpeg and self.video_encoder)
 
     def _send_live(self, now: float) -> None:
         reply = self.client.live(self._live_payload(now))
         self.counters["lives_sent"] += 1
-        self._next["live"] = now + LIVE_EVERY_S
+        asked = {}
+        for item in reply.get("video") or []:
+            if not isinstance(item, dict) or item.get("key") not in self.cams:
+                continue
+            url = str(item.get("url") or "")
+            if url.startswith("srt://") and self.can_video:
+                asked[item["key"]] = url
         with self.lock:
             self.watch = {k for k in reply.get("watch") or [] if k in self.cams}
+            for key, url in asked.items():
+                self.video_asked[key] = (url, now)
+            busy = bool(self.watch or self.video_asked)
+        self._next["live"] = now + (LIVE_WATCHED_S if busy else LIVE_EVERY_S)
         version = reply.get("config_version")
         if version and version != self.config_version:
             self._need_config = True
@@ -628,7 +663,89 @@ class Agent:
             for key in jobs.get("snapshots") or []:
                 self._snapshot_soon(key, now)
 
+    # --- live video (§13) -----------------------------------------------------------------
+
+    def _update_video(self, now: float) -> None:
+        """Start a push for every camera asked for as video, keep its address fresh, and stop it
+        ``STOP_AFTER_S`` after the last ask."""
+        with self.lock:
+            for key, (_url, at) in list(self.video_asked.items()):
+                if now - at > STOP_AFTER_S:
+                    del self.video_asked[key]
+            asked = dict(self.video_asked) if self.can_video else {}
+            stopping = [self.video.pop(key) for key in list(self.video) if key not in asked]
+        changed = bool(stopping)
+        for push in stopping:
+            push.stop()
+            log.info("%s: live video stopped", push.key)
+        for key, (url, _at) in asked.items():
+            push = self.video.get(key)
+            if push is not None:
+                push.url = url
+                continue
+            push = VideoPush(
+                key,
+                self.ffmpeg or "",
+                self.video_encoder or "",
+                lambda key=key: self._video_picture(key),
+            )
+            push.url = url
+            with self.lock:
+                self.video[key] = push
+            push.start()
+            changed = True
+        if changed:
+            with self.lock:
+                self._apply_rules()
+
+    def _video_picture(self, key: str):
+        """The camera's latest picture as it may leave the PC (masked, heads blurred under
+        ``privacy_blur`` where its people are now), at most 960 px wide; None when it has none
+        fresh."""
+        cam = self.cams.get(key)
+        if cam is None:
+            return None
+        frame = cam.source.latest()
+        now = self.clock.time()
+        if frame is None or now - frame.t > STALE_S:
+            return None
+        with self.lock:
+            result = cam.fresh_result(now) if cam.cfg.enabled else None
+            zones = cam.zones
+            blur = self.rules.privacy_blur
+        people = []
+        if blur and result is not None:
+            gap = max(0.0, frame.t - result.t)
+            people = [_moved(p, min(gap, PREDICT_SHIFT_S), gap) for p in result.people]
+        return fit(outgoing(frame.image, zones, people, privacy_blur=blur))
+
+    def _send_boxes(self, now: float) -> None:
+        """The boxes over a live video nobody watches as pictures (§5.6): ``meta`` alone, after
+        each analysis, at most 4 a second."""
+        with self.lock:
+            keys = sorted(k for k in self.video if k not in self.watch)
+        for key in keys:
+            cam = self.cams[key]
+            if now - cam.boxes_sent_at < BOXES_EVERY_S - 1e-6:
+                continue
+            with self.lock:
+                if not cam.cfg.enabled:
+                    continue
+                frame, result = cam.frame, cam.result
+                if frame is None or result is None or frame.seq == cam.boxes_sent_seq:
+                    continue
+                people = list(result.people)
+            h, w = frame.image.shape[:2]
+            if w > FRAME_MAX_WIDTH:
+                h, w = round(h * FRAME_MAX_WIDTH / w), FRAME_MAX_WIDTH
+            meta = {"at": iso_ms(frame.t), "w": w, "h": h, "people": [p.to_meta() for p in people]}
+            self.client.boxes(key, meta)
+            cam.boxes_sent_at = now
+            cam.boxes_sent_seq = frame.seq
+            self.counters["boxes_sent"] += 1
+
     def _send_frames(self, now: float) -> None:
+        self._send_boxes(now)
         with self.lock:
             watched = sorted(self.watch)
         period = 1.0 / max(0.5, self.rules.live_fps)
@@ -847,6 +964,7 @@ class Agent:
                         "exited_today": cam.exited_today,
                         "zones": len(cam.zones.all),
                         "watched": cam.key in self.watch,
+                        "video": self.video[cam.key].status() if cam.key in self.video else None,
                         "precise": cam.key in self.precise,
                         "recording": bool(self.recorder and cam.key in self.recorder.wanted),
                         "error": cam.error or cam.source.error,
@@ -1056,6 +1174,11 @@ class Agent:
         for thread in self._threads:
             thread.join(timeout=10)
         self._threads.clear()
+        with self.lock:
+            pushes = list(self.video.values())
+            self.video.clear()
+        for push in pushes:
+            push.stop()
         for cam in self.cams.values():
             cam.source.stop()
         if self.recorder is not None:

@@ -152,6 +152,13 @@ DASHBOARD_URL = env("DASHBOARD_URL", default="")
 # The host Face ID terminals post to (a bare IP for firmware that takes no names); empty: the
 # host of DASHBOARD_URL.
 PUBLIC_DEVICE_HOST = env("PUBLIC_DEVICE_HOST", default="")
+# Ko‘z live video through Daybook (docs/KOZ.md §13): where the boxes publish (`srt://host:8890`;
+# empty: no video, the live view keeps its pictures), where browsers play from (a WHEP base URL),
+# the SRT passphrase (10–79 characters) and the secret of the video relay's auth calls.
+KOZ_VIDEO_SRT = env("KOZ_VIDEO_SRT", default="")
+KOZ_VIDEO_WHEP = env("KOZ_VIDEO_WHEP", default="/koz-video/")
+KOZ_VIDEO_PASSPHRASE = env("KOZ_VIDEO_PASSPHRASE", default="")
+KOZ_VIDEO_AUTH_SECRET = env("KOZ_VIDEO_AUTH_SECRET", default="")
 # POST /api/v1/owner/auth/dev-login/ (only together with DEBUG).
 DASHBOARD_DEV_LOGIN = env.bool("DASHBOARD_DEV_LOGIN", default=False)
 MEDIA_URL = "media/"

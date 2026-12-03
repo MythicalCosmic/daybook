@@ -445,6 +445,7 @@ def cmd_run(args) -> int:
     from .scene import suggest_zones
     from .settings import Settings
     from .status import StatusServer
+    from .video import pick_live_encoder
 
     paths = _paths()
     setup_logging(paths["logs"], verbose=args.verbose)
@@ -496,6 +497,8 @@ def cmd_run(args) -> int:
     outbox = Outbox(paths["outbox"]) if client else None
     ffmpeg = ffmpeg_exe()
     encoder = pick_encoder(ffmpeg)
+    # Live video through Daybook (§13) needs ffmpeg with SRT and a browser-friendly encoder.
+    video_encoder = None if args.no_video or not client else pick_live_encoder(ffmpeg)
     # A camera wall of the generated scene has nothing worth recording.
     record = not args.no_record and not (args.scene and args.sim_cameras > 2)
     recorder = (
@@ -534,6 +537,8 @@ def cmd_run(args) -> int:
         encoder=encoder,
         precise_detector=detectors.precise if detectors is not None else None,
         precise_cost=detectors.precise_cost if detectors is not None else 1.0,
+        ffmpeg=ffmpeg,
+        video_encoder=video_encoder,
     )
     if client is not None and agent.agent_info is None:
         agent.agent_info = settings.agent  # until the first config/ (the box's id for §12.1)
@@ -548,6 +553,12 @@ def cmd_run(args) -> int:
     server = settings.server if client else "not paired (local only)"
     label = detectors.note if detectors is not None else detector_name
     _print(f"Ko‘z agent {__version__} · {what} · detector {label} · encoder {encoder or 'none'}")
+    if client is not None:
+        _print(
+            f"Live video to Daybook: {video_encoder}"
+            if video_encoder
+            else "Live video to Daybook: off (pictures only)"
+        )
     _print(
         f"Speed: {plan['budget']:g} analyses/s for all cameras, {plan['workers']} workers, "
         f"up to {plan['max_fps']:g}/s per camera while watched on this PC"
@@ -985,6 +996,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-record",
         action="store_true",
         help="no rolling recording of counter cameras (clips then come from the NVR)",
+    )
+    p.add_argument(
+        "--no-video",
+        action="store_true",
+        help="never publish live video to Daybook's relay (§13); the live view keeps pictures",
     )
     p.add_argument("--duration", type=float, default=0, help=argparse.SUPPRESS)
     p.add_argument("-v", "--verbose", action="store_true")

@@ -15,7 +15,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import httpx
 
@@ -72,6 +72,7 @@ class FakeDaybook:
         self.snapshots: list[dict] = []
         self.lives: list[dict] = []
         self.frames: list[dict] = []
+        self.boxes: list[dict] = []  # the boxes of a live video, without a picture (§13.3)
         self.stats: dict[tuple[str, str], dict] = {}
         self.stat_calls = 0
         self.events: list[dict] = []
@@ -80,6 +81,8 @@ class FakeDaybook:
         self.requests: list[tuple[str, str, int]] = []
         self.hosts: list[dict] = []
         self.watch: Callable[[float], set[str]] = lambda _t: set()
+        # cameras watched as video at a time, with their publish address (§13.3)
+        self.video: Callable[[float], dict[str, str]] = lambda _t: {}
         self.fail_next = 0  # answer the next N calls with 503
         self.down = False  # the network is gone: the transport raises ConnectError
         self._ids = 10
@@ -233,9 +236,18 @@ class FakeDaybook:
                 "watch": sorted(k for k in self.watch(now) if k in self.cameras),
                 "jobs": pending + len(self.job_snapshots),
                 "server_time": iso(now),
+                "video": [
+                    {"key": key, "url": url}
+                    for key, url in sorted(self.video(now).items())
+                    if key in self.cameras and (data.get("agent") or {}).get("video")
+                ],
             }
         match = re.fullmatch(r"frames/([a-z0-9:_-]+)/", route)
         if match and method == "POST":
+            if content_type.startswith("application/x-www-form-urlencoded"):
+                meta = json.loads(parse_qs(body.decode()).get("meta", ["{}"])[0])
+                self.boxes.append({"key": match.group(1), "at": now, "meta": meta})
+                return 204, None
             fields = parse_multipart(content_type, body)
             image = fields.get("image", (None, b""))[1]
             meta = json.loads(fields.get("meta", (None, b"{}"))[1] or b"{}")

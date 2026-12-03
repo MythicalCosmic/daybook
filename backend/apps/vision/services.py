@@ -24,7 +24,7 @@ from PIL import Image, UnidentifiedImageError
 
 from apps.audit import services as audit
 from apps.core import uploads
-from apps.vision import conf, live, pairing, queries, tasks, zones
+from apps.vision import conf, live, pairing, queries, tasks, video, zones
 from apps.vision.audit_actions import VisionAction
 from apps.vision.errors import BadCode, NoCamera, NotFound, TooLarge, UnknownCamera, VisionError
 from apps.vision.models import (
@@ -412,7 +412,12 @@ def receive_live(agent: Agent, report: dict, now: datetime | None = None) -> dic
     box = report.get("agent") or {}
     live.put_reports(
         agent.pk,
-        {"version": box.get("version"), "fps": box.get("fps"), "cpu": box.get("cpu")},
+        {
+            "version": box.get("version"),
+            "fps": box.get("fps"),
+            "cpu": box.get("cpu"),
+            "video": bool(box.get("video")),
+        },
         reports,
     )
     mark_seen(
@@ -422,39 +427,49 @@ def receive_live(agent: Agent, report: dict, now: datetime | None = None) -> dic
         now=now,
     )
     watched = live.watched(camera.pk for camera in cameras.values())
+    as_video = set()
+    if box.get("video") and video.enabled() and not agent.demo:
+        as_video = live.video_watched(camera.pk for camera in cameras.values())
     body = queries.config(agent, now)
     return {
         "config_version": body["config_version"],
         "watch": sorted(camera.key for camera in cameras.values() if camera.pk in watched),
         "jobs": queries.pending_jobs(agent, now, snapshots=body["snapshot_requested"]),
         "server_time": queries.iso(now),
+        "video": [
+            {"key": camera.key, "url": video.publish_url(camera)}
+            for camera in sorted(cameras.values(), key=lambda camera: camera.key)
+            if camera.pk in as_video
+        ],
     }
 
 
 def receive_frame(agent: Agent, key: str, image, meta: dict) -> bool:
     """POST frames/<key>/ while someone watches (§5.6): the latest frame stays 10 s in the
-    cache, never longer and never on disk. Frames of a camera nobody watches are dropped."""
+    cache, never longer and never on disk. Frames of a camera nobody watches are dropped. Without
+    `image` it is the boxes of a camera watched as video (§13.3): only those are kept."""
     camera = agent.cameras.filter(key=key).first()
     if camera is None:
         raise UnknownCamera(_("This box has no camera %(key)s.") % {"key": key})
-    if image is None:
-        raise VisionError(_("Send the picture as a JPEG."), code="no_image")
-    if image.size > FRAME_MAX:
-        raise TooLarge(_("A live frame is at most %(kb)d KB.") % {"kb": FRAME_MAX // 1024})
-    data = image.read(FRAME_MAX + 1)
-    _check_frame(data)
-    if camera.pk not in live.watched([camera.pk]):
+    data = None
+    if image is not None:
+        if image.size > FRAME_MAX:
+            raise TooLarge(_("A live frame is at most %(kb)d KB.") % {"kb": FRAME_MAX // 1024})
+        data = image.read(FRAME_MAX + 1)
+        _check_frame(data)
+    as_picture = data is not None and camera.pk in live.watched([camera.pk])
+    as_video = camera.pk in live.video_watched([camera.pk])
+    if not as_picture and not as_video:
         return False
-    live.put_frame(
-        camera.pk,
-        {
-            "at": meta.get("at"),
-            "w": meta.get("w"),
-            "h": meta.get("h"),
-            "people": meta.get("people") or [],
-            "jpeg": data,
-        },
-    )
+    boxes = {
+        "at": meta.get("at"),
+        "w": meta.get("w"),
+        "h": meta.get("h"),
+        "people": meta.get("people") or [],
+    }
+    live.put_meta(camera.pk, boxes)
+    if as_picture:
+        live.put_frame(camera.pk, {**boxes, "jpeg": data})
     return True
 
 

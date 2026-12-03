@@ -251,6 +251,23 @@ class VisionFrameSerializer(serializers.Serializer):
     image_b64 = serializers.CharField(help_text="The JPEG, base64.")
 
 
+class VisionVideoLinkSerializer(serializers.Serializer):
+    whep = serializers.CharField(help_text="Where the browser posts its WHEP offer (§13.4).")
+    token = serializers.CharField(help_text="`Authorization: Bearer <token>`, good for 60 s.")
+
+
+class VisionVideoSerializer(serializers.Serializer):
+    video = VisionVideoLinkSerializer(
+        allow_null=True,
+        help_text="Null: no video now (no relay, a demo box, an older box or offline); keep to "
+        "`frame/`.",
+    )
+    at = serializers.CharField(allow_null=True)
+    w = serializers.IntegerField(allow_null=True)
+    h = serializers.IntegerField(allow_null=True)
+    people = VisionPersonSerializer(many=True)
+
+
 class VisionSnapshotRequestedSerializer(serializers.Serializer):
     snapshot_requested_at = serializers.DateTimeField()
 

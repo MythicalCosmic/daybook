@@ -5,6 +5,7 @@
     live/?branch=                      every camera's numbers now (polled every 5 s)
     cameras/ (+ {id}/)                 cameras; PATCH name, role, enabled, zones, register_id
     cameras/{id}/frame/                the live frame (vision.video); 204 until there is one
+    cameras/{id}/video/                the live video's link and boxes (vision.video, §13)
     cameras/{id}/snapshot/             GET the JPEG (video or manage); POST ask for a fresh one
     alerts/ (+ {id}/)                  alerts, newest first, {count, results}; {id}/clip/
     clips/ (+ {id}/)                   video receipts (vision.video): ask for one, poll it
@@ -42,7 +43,7 @@ from apps.console.base import AnyOf, OwnerAPIView, OwnerViewSet
 from apps.core.storage import SANDBOX_HEADERS
 from apps.members import scope
 from apps.members.permissions import Perm
-from apps.vision import analytics, conf, demo_live, live, queries, review, services
+from apps.vision import analytics, conf, demo_live, live, queries, review, services, video
 from apps.vision.audit_actions import VisionAction
 from apps.vision.errors import VisionError
 from apps.vision.models import Agent, Alert, Camera, Clip
@@ -63,6 +64,7 @@ from apps.vision.serializers import (
     VisionSettingsSerializer,
     VisionSettingsWriteSerializer,
     VisionSnapshotRequestedSerializer,
+    VisionVideoSerializer,
 )
 from apps.vision.zones import ZoneError
 
@@ -166,7 +168,7 @@ class CameraViewSet(VisionOn, Scope, OwnerViewSet):
     lookup_value_regex = r"\d+"
     pagination_class = None
     perm = READ
-    perms_by_action = {"partial_update": MANAGE, "frame": VIDEO, "viewed": VIDEO}
+    perms_by_action = {"partial_update": MANAGE, "frame": VIDEO, "viewed": VIDEO, "video": VIDEO}
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
@@ -216,6 +218,32 @@ class CameraViewSet(VisionOn, Scope, OwnerViewSet):
                 "h": found["h"],
                 "people": found["people"],
                 "image_b64": base64.b64encode(found["jpeg"]).decode(),
+            }
+        )
+
+    @extend_schema(
+        responses=VisionVideoSerializer,
+        description=(
+            "The camera as live video through Daybook's relay (docs/KOZ.md §13.4): every call "
+            "keeps it watched as video for 15 s and answers a fresh WHEP link (null when there "
+            "is no video) with the latest boxes. Polled every 500 ms while the video shows."
+        ),
+    )
+    @action(detail=True, methods=["get"])
+    def video(self, request, company_id, pk=None):
+        camera = self.camera(pk)
+        live.watch_video(camera.pk)
+        if live.first_view(self.membership.pk, camera.pk):
+            self.audit(VisionAction.LIVE_VIEWED, camera, camera=camera.name, video=True)
+        link = video.read_info(camera, self.membership.pk) if video.offered(camera) else None
+        boxes = live.meta(camera.pk) or {}
+        return Response(
+            {
+                "video": link,
+                "at": boxes.get("at"),
+                "w": boxes.get("w"),
+                "h": boxes.get("h"),
+                "people": boxes.get("people") or [],
             }
         )
 
