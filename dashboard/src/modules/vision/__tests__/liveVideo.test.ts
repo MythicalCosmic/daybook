@@ -169,33 +169,38 @@ describe("the live video", () => {
     wrapper.unmount();
   });
 
-  it("tries a failed video again after 5 s, then 10, then 20", async () => {
+  it("tries a failed video again after 5 s, then 10, then 20, asking nothing while it waits", async () => {
     relay(() => new whep.WhepError("WHEP answered 503", 503));
     const { video, wrapper } = await mountVideo();
     expect(video.status.value).toBe("retrying");
     await vi.advanceTimersByTimeAsync(36_000);
     expect(attempts.at).toEqual([0, 5_000, 15_000, 35_000]);
-    // The camera stays watched as video meanwhile, so a try can find it.
-    expect(asked.video.length).toBeGreaterThan(70);
+    // Not asked in between, so the box stops sending a video nobody sees; asking again starts it.
+    expect(asked.video).toEqual([0, 5_000, 15_000, 35_000]);
     wrapper.unmount();
   });
 
-  it("tries again every second while the box is only starting to send (404)", async () => {
+  it("tries again every second while the box is only starting to send (404), asking all along", async () => {
     relay((attempt) => (attempt < 3 ? new whep.WhepError("WHEP answered 404", 404) : null));
     const { video, frame, wrapper } = await mountVideo();
     await vi.advanceTimersByTimeAsync(3_100);
     expect(attempts.at).toEqual([0, 1_000, 2_000, 3_000]);
+    // Asking is what starts the box.
+    expect(asked.video).toEqual([0, 500, 1_000, 1_500, 2_000, 2_500, 3_000]);
     frame();
     expect(video.playing.value).toBe(true);
     wrapper.unmount();
   });
 
-  it("backs off from a 404 that lasts past ~15 s like from any failure", async () => {
+  it("backs off from a 404 that lasts past ~15 s, then gives the box its 15 s again", async () => {
     relay(() => new whep.WhepError("WHEP answered 404", 404));
     const { wrapper } = await mountVideo();
-    await vi.advanceTimersByTimeAsync(31_000);
-    const everySecond = Array.from({ length: 16 }, (_, i) => i * 1_000);
-    expect(attempts.at).toEqual([...everySecond, 20_000, 30_000]);
+    await vi.advanceTimersByTimeAsync(36_000);
+    const seconds = (from: number) => Array.from({ length: 16 }, (_, i) => from + i * 1_000);
+    // Every second for 15 s, a 5 s wait, then every second again (the box was asked anew).
+    expect(attempts.at).toEqual([...seconds(0), ...seconds(20_000)]);
+    // Nothing asked in the waits (the next one is 10 s, from 35 s).
+    expect(asked.video.filter((at) => (at > 15_000 && at < 20_000) || at > 35_000)).toEqual([]);
     wrapper.unmount();
   });
 
@@ -230,7 +235,7 @@ describe("the live video", () => {
     wrapper.unmount();
   });
 
-  it("ends the video when the connection fails, and tries again after 5 s", async () => {
+  it("ends the video when the connection fails, and asks for it again only after 5 s", async () => {
     const { video, play, wrapper } = await mountVideo();
     await play(1_000);
     sessions[0]!.end!("failed");
@@ -239,7 +244,9 @@ describe("the live video", () => {
     expect(video.status.value).toBe("retrying");
     await vi.advanceTimersByTimeAsync(4_400);
     expect(sessions).toHaveLength(1);
+    expect(asked.video.filter((at) => at > 1_000)).toEqual([]);
     await vi.advanceTimersByTimeAsync(700);
+    expect(asked.video.filter((at) => at > 1_000)).toEqual([6_000]);
     expect(sessions).toHaveLength(2);
     wrapper.unmount();
   });
