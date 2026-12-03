@@ -15,7 +15,7 @@ From `edge/koz`, with uv and Inno Setup 6 (`choco install innosetup`):
 ```
 uv sync --no-group cpu --group dml --group build
 uv run --no-sync pyinstaller packaging/windows/koz-agent.spec --noconfirm
-"%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" /DAppVersion=0.2.0 packaging\windows\koz-setup.iss
+"%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" /DAppVersion=0.3.0 packaging\windows\koz-setup.iss
 ```
 
 - The spec first runs `build_assets.py`: it downloads YOLOX-tiny, -s and -m from Megvii's release

@@ -13,4 +13,4 @@ _os.environ.setdefault(
     "OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|analyzeduration;500000|probesize;100000"
 )
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

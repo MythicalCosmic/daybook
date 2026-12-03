@@ -4,7 +4,7 @@
 ; (the status page). The uninstaller stops Ko‘z and removes its start-with-Windows task.
 ; Saved as UTF-8 with a BOM, so Inno Setup reads the ‘ in Ko‘z. From edge/koz:
 ;
-;   ISCC /DAppVersion=0.2.0 packaging\windows\koz-setup.iss   -> dist\DaybookKoz-Setup-0.2.0.exe
+;   ISCC /DAppVersion=0.3.0 packaging\windows\koz-setup.iss   -> dist\DaybookKoz-Setup-0.3.0.exe
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"

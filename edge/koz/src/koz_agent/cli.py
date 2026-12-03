@@ -930,6 +930,15 @@ def cmd_speed(args) -> int:
             if precise:
                 text += f", {MODELS[precise].label} at the counters"
             _print(f"  {count:>2} cameras: {text}")
+    from .recorder import ffmpeg_exe
+    from .video import pick_live_encoder
+
+    live = pick_live_encoder(ffmpeg_exe())
+    _print(
+        f"Live video to Daybook (§13): {live} over SRT"
+        if live
+        else "Live video to Daybook (§13): not possible here (pictures only)"
+    )
     return 0
 
 
