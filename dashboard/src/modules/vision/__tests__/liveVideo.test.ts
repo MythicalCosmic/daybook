@@ -1,17 +1,23 @@
 /**
  * Live video through Daybook (docs/KOZ.md §13.4) in the live view: `useLiveVideo` asks for the
  * video every 500 ms one request at a time, plays the one on offer, tries a failed one again after
- * 5 s, 10, 20 (2 s while the box is only starting to send), and stops when it isn't wanted.
+ * 5 s, 10, 20 (every second while the box is only starting to send), and stops when it isn't
+ * wanted. The big picture (LiveFrame `video`) shows it in place of the relay pictures with the
+ * boxes from its meta, and goes back to the pictures without a blank frame; without `video`
+ * nothing changes.
  */
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { defineComponent, ref, type Ref } from "vue";
 
+import { mergeModuleMessages } from "@/i18n";
 import { json } from "@/test/fixtures";
 import { mountWithProviders, testApp } from "@/test/plugins";
 
+import LiveFrame from "../components/LiveFrame.vue";
+import en from "../i18n/en.json";
 import { useLiveVideo } from "../lib/useLiveVideo";
 import * as whep from "../lib/whep";
-import type { FramePerson, VideoFeed } from "../types";
+import type { Frame, FramePerson, VideoFeed, Zone } from "../types";
 
 vi.mock("../lib/whep", async (importOriginal) => ({ ...(await importOriginal<typeof import("../lib/whep")>()), playWhep: vi.fn() }));
 const playWhep = vi.mocked(whep.playWhep);
@@ -174,13 +180,22 @@ describe("the live video", () => {
     wrapper.unmount();
   });
 
-  it("tries again after 2 s while the box is only starting to send (404)", async () => {
-    relay((attempt) => (attempt < 2 ? new whep.WhepError("WHEP answered 404", 404) : null));
+  it("tries again every second while the box is only starting to send (404)", async () => {
+    relay((attempt) => (attempt < 3 ? new whep.WhepError("WHEP answered 404", 404) : null));
     const { video, frame, wrapper } = await mountVideo();
-    await vi.advanceTimersByTimeAsync(4_100);
-    expect(attempts.at).toEqual([0, 2_000, 4_000]);
+    await vi.advanceTimersByTimeAsync(3_100);
+    expect(attempts.at).toEqual([0, 1_000, 2_000, 3_000]);
     frame();
     expect(video.playing.value).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("backs off from a 404 that lasts past ~15 s like from any failure", async () => {
+    relay(() => new whep.WhepError("WHEP answered 404", 404));
+    const { wrapper } = await mountVideo();
+    await vi.advanceTimersByTimeAsync(31_000);
+    const everySecond = Array.from({ length: 16 }, (_, i) => i * 1_000);
+    expect(attempts.at).toEqual([...everySecond, 20_000, 30_000]);
     wrapper.unmount();
   });
 
@@ -269,6 +284,149 @@ describe("the live video", () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(asked.video).toEqual([0]);
     expect(playWhep).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+});
+
+describe("the big picture with video", () => {
+  const ZONES: Zone[] = [
+    { id: "q1", kind: "queue", points: [[0.2, 0.2], [0.6, 0.2], [0.6, 0.95], [0.2, 0.95]] },
+    { id: "s1", kind: "staff", points: [[0.65, 0.2], [0.95, 0.2], [0.95, 0.95], [0.65, 0.95]] },
+  ];
+  const PICTURE = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+  /** A relay picture (§6.3) with someone else in it than the video's meta: the pharmacist. */
+  const relayFrame = (): Frame => ({
+    at: new Date().toISOString(),
+    w: 960,
+    h: 540,
+    people: [{ track: 5, box: [0.7, 0.25, 0.1, 0.5], role: "staff", zone: "s1" }],
+    image_b64: "/9j/4AAQSkZJRg==",
+  });
+
+  let callbacks: Map<number, VideoFrameRequestCallback>;
+  /** The <video> shows a frame. */
+  const showFrame = () => {
+    const pending = [...callbacks.values()];
+    callbacks.clear();
+    for (const callback of pending) callback(performance.now(), {} as VideoFrameCallbackMetadata);
+  };
+  /** The video plays 10 frames a second for `ms`. */
+  const playFor = async (ms: number) => {
+    for (let t = 0; t < ms; t += 100) {
+      showFrame();
+      await vi.advanceTimersByTimeAsync(100);
+    }
+  };
+
+  beforeEach(() => {
+    mergeModuleMessages("vision", { en });
+    answerFrame = () => json(relayFrame());
+    callbacks = new Map();
+    let next = 0;
+    Object.assign(HTMLVideoElement.prototype, {
+      requestVideoFrameCallback: (callback: VideoFrameRequestCallback) => (callbacks.set(++next, callback), next),
+      cancelVideoFrameCallback: (handle: number) => void callbacks.delete(handle),
+    });
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLVideoElement.prototype, "requestVideoFrameCallback");
+    Reflect.deleteProperty(HTMLVideoElement.prototype, "cancelVideoFrameCallback");
+  });
+
+  async function mountFrame(props: Record<string, unknown> = {}) {
+    const app = await testApp("/c/1/vision/live");
+    const { wrapper } = mountWithProviders(LiveFrame, { props: { cameraId: 11, zones: ZONES, ...props }, plugins: app.plugins });
+    await vi.advanceTimersByTimeAsync(0);
+    const root = () => wrapper.find(".koz-frame");
+    /** Where the drawn people's boxes start (x, in the 1000-wide view box). */
+    const boxesAt = () => wrapper.findAll("svg g[opacity] rect[fill='none']").map((rect) => Number(rect.attributes("x")));
+    return { wrapper, root, boxesAt };
+  }
+
+  it("plays the video in place of the pictures, with the boxes from its meta, and stops asking for pictures", async () => {
+    const { wrapper, root, boxesAt } = await mountFrame({ video: true });
+    // Until the video plays: the relay pictures, as before.
+    expect(wrapper.find("img").attributes("src")).toBe(PICTURE);
+    expect(root().attributes("data-video")).toBeUndefined();
+    expect(wrapper.find("video[data-live-video]").exists()).toBe(true);
+    expect((wrapper.find("video").element as HTMLVideoElement).srcObject).toBe(sessions[0]!.stream);
+
+    await playFor(1_000);
+    expect(root().attributes("data-video")).toBe("playing");
+    expect(root().attributes("data-state")).toBe("live");
+    expect(wrapper.find("img").exists()).toBe(false);
+    // The customer of the video's meta (x 0.31); the relay's pharmacist has gone.
+    expect(boxesAt()).toEqual([310]);
+    expect(wrapper.find(".koz-pill").text()).toBe("Customer · 0:45");
+    expect(wrapper.find("[data-video-mark]").text()).toBe("Video");
+
+    const pictures = asked.frame.length;
+    await playFor(3_000);
+    expect(asked.frame).toHaveLength(pictures);
+    // The meta moves, and so do the boxes.
+    answerVideo = () => json(feed({ at: "2026-12-03T09:12:05.000Z", people: [{ ...PERSON, box: [0.41, 0.22, 0.12, 0.55] }] }));
+    await playFor(1_500);
+    expect(boxesAt()).toEqual([410]);
+    wrapper.unmount();
+  });
+
+  it("changes nothing without `video`: pictures only, and no video asked", async () => {
+    const { wrapper, root, boxesAt } = await mountFrame();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(wrapper.find("video").exists()).toBe(false);
+    expect(wrapper.find("[data-video-mark]").exists()).toBe(false);
+    expect(root().attributes("data-video")).toBeUndefined();
+    expect(wrapper.find("img").attributes("src")).toBe(PICTURE);
+    expect(boxesAt()).toEqual([700]);
+    expect(asked.video).toEqual([]);
+    expect(asked.frame.length).toBeGreaterThanOrEqual(4);
+    expect(playWhep).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("goes back to the pictures when the video fails, without a blank frame", async () => {
+    const { wrapper, root, boxesAt } = await mountFrame({ video: true });
+    await playFor(1_000);
+    expect(root().attributes("data-video")).toBe("playing");
+    // The box sends pictures again only once it hears of the watch: a 204 first.
+    let first = true;
+    answerFrame = () => {
+      if (!first) return json(relayFrame());
+      first = false;
+      return new Response(null, { status: 204 });
+    };
+    const pictures = asked.frame.length;
+    sessions[0]!.end!("failed");
+    await vi.advanceTimersByTimeAsync(0);
+    // The video's last frame stays, with its boxes, while the pictures come back.
+    expect(root().attributes("data-video")).toBeUndefined();
+    expect(root().attributes("data-state")).toBe("live");
+    expect(wrapper.find("video").exists()).toBe(true);
+    expect(boxesAt()).toEqual([310]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(asked.frame.length).toBe(pictures + 1);
+    expect(root().attributes("data-state")).toBe("live");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(asked.frame.length).toBeGreaterThan(pictures + 1);
+    expect(root().attributes("data-state")).toBe("live");
+    expect(wrapper.find("img").attributes("src")).toBe(PICTURE);
+    expect(boxesAt()).toEqual([700]);
+    // And the video is tried again after 5 s.
+    await vi.advanceTimersByTimeAsync(4_500);
+    expect(sessions).toHaveLength(2);
+    wrapper.unmount();
+  });
+
+  it("shows nothing rather than a frozen video when no picture comes back within 4 s", async () => {
+    const { wrapper, root } = await mountFrame({ video: true });
+    await playFor(1_000);
+    answerFrame = () => new Response(null, { status: 204 });
+    sessions[0]!.end!("failed");
+    await vi.advanceTimersByTimeAsync(3_800);
+    expect(root().attributes("data-state")).toBe("live");
+    await vi.advanceTimersByTimeAsync(400);
+    expect(root().attributes("data-state")).toBe("waiting");
     wrapper.unmount();
   });
 });

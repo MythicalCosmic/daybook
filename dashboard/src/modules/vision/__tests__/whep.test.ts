@@ -101,8 +101,13 @@ function fakeFetch() {
     calls.push(call);
     if (call.method === "DELETE") return Promise.resolve({ status: 200 } as Response);
     if (relay === "hang") return new Promise<Response>((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
-    const headers = new Headers({ "Content-Type": "application/sdp", ...(relay.location ? { Location: relay.location } : {}) });
     const { status } = relay;
+    if (status !== 201) {
+      // As MediaMTX refuses a path nobody publishes yet.
+      const body = JSON.stringify({ status: "error", error: "no stream is available on path 'koz/11'" });
+      return Promise.resolve({ status, headers: new Headers({ "Content-Type": "application/json" }), text: async () => body } as unknown as Response);
+    }
+    const headers = new Headers({ "Content-Type": "application/sdp", ...(relay.location ? { Location: relay.location } : {}) });
     return Promise.resolve({ status, headers, text: async () => "v=0\r\na=answer\r\n" } as unknown as Response);
   });
 }
@@ -196,8 +201,19 @@ describe("the WHEP player", () => {
     await done;
     expect(result.error).toBeInstanceOf(WhepError);
     expect((result.error as WhepError).status).toBe(404);
+    // A refusal's body is never taken for an answer.
+    expect(peers[0]!.remoteDescription).toBeNull();
     expect(peers[0]!.closed).toBe(true);
     expect(calls.map((call) => call.method)).toEqual(["POST"]);
+  });
+
+  it("fails with 401 on a token the relay refuses", async () => {
+    relay = { status: 401 };
+    const { result, done } = start("/koz-video/koz/11/whep");
+    await vi.advanceTimersByTimeAsync(100);
+    await done;
+    expect((result.error as WhepError).status).toBe(401);
+    expect(peers[0]!.remoteDescription).toBeNull();
   });
 
   it("times out after ~8 s when the peer never connects, and cleans up", async () => {

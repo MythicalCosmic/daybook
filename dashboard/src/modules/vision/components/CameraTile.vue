@@ -39,8 +39,10 @@ const props = withDefaults(
     heat?: boolean;
     /** A small tile of a wall with many cameras. */
     dense?: boolean;
+    /** The camera in focus: real video through Daybook (docs/KOZ.md §13), never on the wall. */
+    video?: boolean;
   }>(),
-  { size: "wall", selected: false, enabled: true, analysed: true, trails: false, heat: false, dense: false },
+  { size: "wall", selected: false, enabled: true, analysed: true, trails: false, heat: false, dense: false, video: false },
 );
 
 const emit = defineEmits<{ open: [id: number] }>();
@@ -112,6 +114,7 @@ function open(event?: Event): void {
       :trails="trails && size !== 'rail'"
       :heat="heat && size !== 'rail'"
       :dense="dense"
+      :video="video"
     >
       <!-- On-screen display: name and role, the live mark, the numbers. -->
       <div class="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2" :class="dense ? 'p-1.5' : size === 'focus' ? 'p-3.5' : 'p-2.5'">

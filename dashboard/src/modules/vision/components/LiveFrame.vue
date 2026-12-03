@@ -14,8 +14,14 @@
  * boxes simply sit on the people. Optional layers: trails (where each person's feet were over the
  * last seconds) and the day's heat (from the box only). On a camera with no pharmacist zone nobody
  * can be told apart, so a person reads `#17 · 1:02` (how long they have been in view).
+ *
+ * `video` (the one big view only: each video costs the pharmacy's upload) plays the camera as real
+ * video through Daybook (docs/KOZ.md §13, lib/useLiveVideo.ts) when the box on this PC doesn't
+ * stream it. The relay pictures show until the video plays, then fade out over it and stop; the
+ * boxes then come from the video's meta and glide as they do between pictures. When the video
+ * stops, its last frame stays until the relay's next picture fades in over it.
  */
-import { CameraOff, Cctv, Lock, RefreshCw } from "@lucide/vue";
+import { CameraOff, Cctv, Lock, RefreshCw, Video as VideoIcon } from "@lucide/vue";
 import { useResizeObserver } from "@vueuse/core";
 import { computed, onBeforeUnmount, ref, shallowRef, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -31,6 +37,7 @@ import { formatClock, glideDuration, interpolate, steadyStarts, waitedBy, waitLe
 import { addToTrails, trailParts, type Trails } from "../lib/trails";
 import { useBoxDirect, type Tier } from "../lib/useBoxDirect";
 import { useLiveFrames } from "../lib/useLiveFrames";
+import { useLiveVideo } from "../lib/useLiveVideo";
 import type { DirectPerson, FramePerson, HeatGrid, Zone } from "../types";
 
 const props = withDefaults(
@@ -63,6 +70,8 @@ const props = withDefaults(
     /** A tiny tile of a big wall: pills only for waits (just the time) and for people nobody can
      * tell apart; pharmacists keep their mint box without a word. */
     dense?: boolean;
+    /** The one big view: play the camera as video through Daybook (§13), never on a wall's tiles. */
+    video?: boolean;
   }>(),
   {
     zones: () => [],
@@ -80,6 +89,7 @@ const props = withDefaults(
     trails: false,
     heat: false,
     dense: false,
+    video: false,
   },
 );
 
@@ -89,9 +99,19 @@ const { t } = useI18n();
 const uid = useId();
 const clock = useSecondClock();
 
+const hub = useBoxDirect();
+/** The box on this PC streams this camera (§12): local and better, it wins over the video. */
+const fromBox = computed(() => !!hub?.keys.value.has(props.cameraId));
+/** This view plays the camera as video (§13). */
+const videoWanted = computed(() => props.video && !fromBox.value);
+const videoEl = ref<HTMLVideoElement | null>(null);
+const live = useLiveVideo(() => props.cameraId, { enabled: () => videoWanted.value && props.active && props.online && props.canVideo, element: videoEl });
+/** The video shows frames: `frame/` is no longer asked, and the boxes come from its meta. */
+const videoPlaying = live.playing;
+
 const poll = useLiveFrames(
   () => props.cameraId,
-  { interval: () => props.interval, enabled: () => props.active && props.online && props.canVideo, tier: () => props.tier },
+  { interval: () => props.interval, enabled: () => props.active && props.online && props.canVideo && !videoPlaying.value, tier: () => props.tier },
 );
 watch(poll.status, (status) => emit("status", status), { immediate: true });
 
@@ -120,8 +140,8 @@ const drawn = shallowRef<DrawnPerson[]>([]);
 const starts = shallowRef<WaitStarts>(new Map());
 /** When the frame those were last read from arrived. */
 const startsAt = ref(0);
-let from: FramePerson[] = [];
-let to: FramePerson[] = [];
+let from: readonly FramePerson[] = [];
+let to: readonly FramePerson[] = [];
 let frame = 0;
 let started = 0;
 let duration = 420;
@@ -134,19 +154,56 @@ function animate(now: number): void {
   else back.value = null;
 }
 
+/** Nothing to show: the picture, the people and what is remembered of them go. */
+function clearPicture(): void {
+  front.value = back.value = null;
+  shown.value = false;
+  dropPicture();
+  drawn.value = [];
+  starts.value = new Map();
+  trails.value = new Map();
+  ages.clear();
+  from = to = [];
+  queueDraw();
+}
+
+/**
+ * The people of a new picture, or of the video's meta: their waits and ages kept steady, the
+ * trails, and the boxes gliding from where they were (unless `glide` is false or motion is reduced).
+ */
+function showPeople(people: readonly DirectPerson[], at: number, interval: number | null, glide: boolean): void {
+  starts.value = steadyStarts(
+    starts.value,
+    people.filter((person) => person.role === "customer").map((person) => ({ key: person.track, wait: person.wait_s })),
+    at,
+  );
+  startsAt.value = at;
+  noteAges(people, at);
+  if (props.trails) trails.value = addToTrails(trails.value, people, performance.now());
+  cancelAnimationFrame(frame);
+  from = drawn.value.filter((person) => person.state !== "left");
+  to = people;
+  duration = glideDuration(interval);
+  const reduced = typeof document !== "undefined" && document.documentElement.dataset.motion === "reduced";
+  if (!glide || reduced || typeof requestAnimationFrame !== "function") {
+    progress.value = 1;
+    back.value = null;
+    drawn.value = interpolate(from, to, 1);
+    queueDraw();
+    return;
+  }
+  started = performance.now();
+  frame = requestAnimationFrame(animate);
+}
+
 watch(
   () => poll.frame.value,
   async (next) => {
+    // While the video plays the pictures are off; one still on its way waits its turn.
+    if (videoPlaying.value) return;
     if (!next) {
-      front.value = back.value = null;
-      shown.value = false;
-      dropPicture();
-      drawn.value = [];
-      starts.value = new Map();
-      trails.value = new Map();
-      ages.clear();
-      from = to = [];
-      queueDraw();
+      // The video's last frame stays until the relay's next picture (or the hold ends).
+      if (!videoOn.value) clearPicture();
       return;
     }
     let url: string | null = null;
@@ -185,22 +242,18 @@ watch(
       if (poll.frame.value !== next) return;
       dropPicture();
     }
+    if (videoPlaying.value) return;
+    // Back from the video: this picture fades in over its last frame (the pictures' enter).
+    const fromVideo = videoOn.value;
+    if (fromVideo) {
+      clearTimeout(holdTimer);
+      videoOn.value = false;
+    }
     if (next.w > 0 && next.h > 0) aspect.value = next.w / next.h;
-    starts.value = steadyStarts(
-      starts.value,
-      next.people.filter((person) => person.role === "customer").map((person) => ({ key: person.track, wait: person.wait_s })),
-      poll.receivedAt.value,
-    );
-    startsAt.value = poll.receivedAt.value;
-    noteAges(next.people, poll.receivedAt.value);
-    if (props.trails) trails.value = addToTrails(trails.value, next.people, performance.now());
-    cancelAnimationFrame(frame);
-    from = drawn.value.filter((person) => person.state !== "left");
-    to = next.people;
     // From the box the boxes belong to this very picture: no glide and no cross-fade.
     const exact = poll.direct.value;
     if (url !== null) {
-      back.value = exact ? null : front.value;
+      back.value = exact || fromVideo ? null : front.value;
       front.value = url;
     }
     shown.value = true;
@@ -208,25 +261,65 @@ watch(
       const counter = window as unknown as { __kozShown?: number };
       counter.__kozShown = (counter.__kozShown ?? 0) + 1;
     }
-    duration = glideDuration(poll.interval.value);
-    const reduced = typeof document !== "undefined" && document.documentElement.dataset.motion === "reduced";
-    if (exact || reduced || typeof requestAnimationFrame !== "function" || !back.value) {
-      progress.value = 1;
-      back.value = null;
-      drawn.value = interpolate(from, to, 1);
-      queueDraw();
-      return;
-    }
-    started = performance.now();
-    frame = requestAnimationFrame(animate);
+    showPeople(next.people, poll.receivedAt.value, poll.interval.value, !exact && (!!back.value || fromVideo));
   },
 );
 watch(canvasMode, (on) => {
   if (!on) dropPicture();
 });
+
+// ─── The video (docs/KOZ.md §13) ───────────────────────────────────────────
+
+/** How long the video's last frame stays when it stops, waiting for the relay's next picture
+ * (as long as the relay keeps its own last picture). */
+const HOLD_MS = 4_000;
+/** The <video> is the picture: it plays, or holds its last frame until the relay's next picture. */
+const videoOn = ref(false);
+let holdTimer: ReturnType<typeof setTimeout> | undefined;
+
+watch(videoPlaying, (playing) => {
+  clearTimeout(holdTimer);
+  if (playing) {
+    if (!videoOn.value) {
+      // The relay pictures fade out over the video (their leave) and stop coming.
+      cancelAnimationFrame(frame);
+      front.value = back.value = null;
+      progress.value = 1;
+      videoOn.value = true;
+    }
+    shown.value = true;
+    sizeFromVideo();
+    const meta = live.meta.value;
+    if (meta) showPeople(meta.people, live.receivedAt.value, live.interval.value, true);
+    return;
+  }
+  if (videoOn.value) holdTimer = setTimeout(endHold, HOLD_MS);
+});
+// The boxes over the video, from its meta, gliding as between pictures.
+watch(live.meta, (meta) => {
+  if (meta && videoPlaying.value) showPeople(meta.people, live.receivedAt.value, live.interval.value, true);
+});
+
+/** No relay picture came in time: nothing is shown rather than a frozen video. */
+function endHold(): void {
+  if (!videoOn.value || videoPlaying.value) return;
+  videoOn.value = false;
+  clearPicture();
+}
+
+/** The frame takes the video's own shape. */
+function sizeFromVideo(): void {
+  const el = videoEl.value;
+  if (videoOn.value && el && el.videoWidth > 0 && el.videoHeight > 0) aspect.value = el.videoWidth / el.videoHeight;
+}
+
+/** A picture is up for the layers over it: a relay or box picture as an <img>, or the video. */
+const overlay = computed(() => !!front.value || videoOn.value);
+
 onBeforeUnmount(() => {
   cancelAnimationFrame(frame);
   cancelAnimationFrame(drawQueued);
+  clearTimeout(holdTimer);
   dropPicture();
 });
 
@@ -257,7 +350,6 @@ watch(
 
 // ─── The day's heat, from the box on this PC (docs/KOZ.md §12.3) ───────────
 
-const hub = useBoxDirect();
 const heatGrid = shallowRef<HeatGrid | null>(null);
 const heatCanvas = ref<HTMLCanvasElement | null>(null);
 let heatTimer: ReturnType<typeof setInterval> | undefined;
@@ -278,11 +370,11 @@ watch(
 );
 onBeforeUnmount(() => clearInterval(heatTimer));
 
-// The page's numbers read this camera's longest wait from these frames while they arrive
-// (lib/frameWaits.ts): the same second as its pill.
+// The page's numbers read this camera's longest wait from these frames (or the video's meta) while
+// they arrive (lib/frameWaits.ts): the same second as its pill.
 const frameWaits = useFrameWaits();
 const longestStart = computed<number | null | undefined>(() => {
-  if (!shown.value || !poll.active.value) return undefined;
+  if (!shown.value || !(videoOn.value ? live.active.value : poll.active.value)) return undefined;
   let first: number | null = null;
   for (const entry of starts.value.values()) if (entry.seen === startsAt.value && (first === null || entry.start < first)) first = entry.start;
   return first;
@@ -431,6 +523,10 @@ watch(
   { immediate: true },
 );
 onBeforeUnmount(() => clearInterval(reserveTimer));
+// The video's mark comes with the video: the pills make room for it at once.
+watch(videoPlaying, () => {
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(measureReserved);
+});
 
 const font = computed(() => (props.compact ? 10 : 11.5));
 const pillHeight = computed(() => (props.compact ? 16 : 21));
@@ -619,21 +715,40 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
     :data-state="state ?? 'live'"
     :data-direct="poll.direct.value || undefined"
     :data-compact="compact || undefined"
+    :data-video="videoPlaying ? 'playing' : undefined"
   >
     <canvas v-if="canvasMode" ref="tileCanvas" class="absolute inset-0 size-full" aria-hidden="true" data-canvas />
-    <img v-if="back" :src="back" alt="" aria-hidden="true" draggable="false" class="absolute inset-0 size-full select-none object-fill" />
-    <img
-      v-if="front"
-      :src="front"
-      alt=""
+    <!-- The video (§13) lies under the relay pictures until it plays, then shows in their place. -->
+    <video
+      v-if="videoWanted"
+      ref="videoEl"
+      class="pointer-events-none absolute inset-0 size-full object-fill"
+      muted
+      autoplay
+      playsinline
+      disablepictureinpicture
       aria-hidden="true"
-      draggable="false"
-      class="absolute inset-0 size-full select-none object-fill"
-      :style="{ opacity: back ? progress : 1 }"
+      data-live-video
+      @loadedmetadata="sizeFromVideo"
+      @resize="sizeFromVideo"
     />
+    <Transition name="koz-swap">
+      <div v-if="!videoOn" class="absolute inset-0" data-pictures>
+        <img v-if="back" :src="back" alt="" aria-hidden="true" draggable="false" class="absolute inset-0 size-full select-none object-fill" />
+        <img
+          v-if="front"
+          :src="front"
+          alt=""
+          aria-hidden="true"
+          draggable="false"
+          class="absolute inset-0 size-full select-none object-fill"
+          :style="{ opacity: back ? progress : 1 }"
+        />
+      </div>
+    </Transition>
     <canvas v-if="heat && heatGrid && shown && !canvasMode" ref="heatCanvas" class="koz-heat pointer-events-none absolute inset-0 size-full" aria-hidden="true" />
 
-    <svg v-if="front" class="absolute inset-0 size-full" :viewBox="`0 0 ${VW} ${VH}`" preserveAspectRatio="none" aria-hidden="true">
+    <svg v-if="overlay" class="absolute inset-0 size-full" :viewBox="`0 0 ${VW} ${VH}`" preserveAspectRatio="none" aria-hidden="true">
       <defs>
         <pattern :id="`hatch-${uid}`" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect width="14" height="14" fill="#090909" />
@@ -724,7 +839,7 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
     </svg>
 
     <!-- Zone names: HTML, so they stay crisp at any size. -->
-    <div v-if="front && tags.length" class="pointer-events-none absolute inset-0" aria-hidden="true">
+    <div v-if="overlay && tags.length" class="pointer-events-none absolute inset-0" aria-hidden="true">
       <span
         v-for="tag in tags"
         :key="tag.key"
@@ -737,7 +852,7 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
     </div>
 
     <!-- The label pills, never on each other, with a leader when moved away from their box. -->
-    <div v-if="front && labels" class="pointer-events-none absolute inset-0" aria-hidden="true">
+    <div v-if="overlay && labels" class="pointer-events-none absolute inset-0" aria-hidden="true">
       <svg class="absolute inset-0 size-full" :viewBox="`0 0 ${size.w} ${size.h}`" preserveAspectRatio="none">
         <template v-for="pill in pills" :key="`leader-${pill.key}`">
           <g v-if="pill.leader" :opacity="pill.opacity" data-leader>
@@ -759,6 +874,19 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
         <span :style="pill.waitColor ? { color: pill.waitColor } : undefined">{{ pill.text }}</span>
       </span>
     </div>
+
+    <!-- The one mark that this is real video, out of the pills' way. -->
+    <Transition name="koz-swap">
+      <span
+        v-if="videoPlaying"
+        class="koz-chip pointer-events-none absolute bottom-3.5 right-3.5 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10.5px] font-bold uppercase tracking-[0.06em] text-white/80"
+        aria-hidden="true"
+        data-reserve
+        data-video-mark
+      >
+        <VideoIcon :size="12" class="shrink-0 text-white/65" />{{ t("vision.live.video") }}
+      </span>
+    </Transition>
 
     <!-- What stands in for the picture: never a spinner on black without words. -->
     <div v-if="state" class="koz-state absolute inset-0 grid place-items-center p-3 text-center" :data-kind="state">
@@ -817,6 +945,22 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
 .koz-tag[data-line] {
   color: #ffffff;
 }
+/* The live video's mark: the same glass as the tile's chips. */
+.koz-chip {
+  background: rgb(14 11 9 / 0.58);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+/* The relay pictures and the video hand over with a short fade, never a blank frame. */
+.koz-swap-enter-active,
+.koz-swap-leave-active {
+  transition: opacity 0.3s ease;
+}
+.koz-swap-enter-from,
+.koz-swap-leave-to {
+  opacity: 0;
+}
 .koz-state {
   background:
     radial-gradient(120% 90% at 50% 40%, rgb(255 255 255 / 0.05), transparent 60%),
@@ -850,5 +994,9 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
 :root[data-motion="reduced"] .koz-state::after,
 :root[data-motion="reduced"] .koz-breathe {
   animation: none;
+}
+:root[data-motion="reduced"] .koz-swap-enter-active,
+:root[data-motion="reduced"] .koz-swap-leave-active {
+  transition: none;
 }
 </style>

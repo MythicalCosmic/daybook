@@ -9,9 +9,10 @@
  * `playing` event and the decoded-frame count), and false again after 2 s without one, so the relay
  * pictures can come back while the video may still recover. With no frame for 5 s, or when the
  * connection fails, the session ends and the video is tried again after 5 s, then 10, 20, up to
- * 60. A 404 from the relay in the first 20 s only means the box hasn't started sending yet: that
- * one is tried again after 2 s. Without a video on offer (no relay, a demo or older box) it asks
- * only every 15 s.
+ * 60. A 404 from the relay ("no stream is available on path") in the first 15 s only means the box
+ * hasn't started sending yet (it takes 2–5 s after the first `video/`): that one is tried again
+ * every second, the relay pictures showing meanwhile. Without a video on offer (no relay, a demo or
+ * older box) it asks only every 15 s.
  */
 import { useDocumentVisibility } from "@vueuse/core";
 import { computed, getCurrentScope, onScopeDispose, ref, shallowRef, toValue, watch, type MaybeRefOrGetter } from "vue";
@@ -43,8 +44,8 @@ const RETRY_MAX_MS = 60_000;
 /** A video that played this long: its failure starts the backoff again from 5 s. */
 const STEADY_MS = 30_000;
 /** A 404 this soon after the video was first offered: the box hasn't started sending yet. */
-const STARTUP_MS = 20_000;
-const STARTUP_RETRY_MS = 2_000;
+const STARTUP_MS = 15_000;
+const STARTUP_RETRY_MS = 1_000;
 
 export function useLiveVideo(
   cameraId: MaybeRefOrGetter<number | null>,
@@ -66,7 +67,7 @@ export function useLiveVideo(
   let run = 0;
   let request: AbortController | null = null;
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
-  let lastMetaAt = 0;
+  let lastMetaAt: number | null = null;
 
   // The video.
   /** The latest offer (its token is fresh). */
@@ -77,9 +78,10 @@ export function useLiveVideo(
   let generation = 0;
   let retryAt = 0;
   let failures = 0;
-  let offeredAt = 0;
+  /** When the video was first offered (`performance.now()`), and when it began to play. */
+  let offeredAt: number | null = null;
+  let playingSince: number | null = null;
   let lastFrameAt = 0;
-  let playingSince = 0;
   let checkTimer: ReturnType<typeof setInterval> | undefined;
   let unwatchFrames: (() => void) | null = null;
   /** Without requestVideoFrameCallback: counts the decoded frames on each check. */
@@ -116,7 +118,7 @@ export function useLiveVideo(
     const at = feed.at ?? null;
     if (!meta.value || at !== meta.value.at) {
       const now = performance.now();
-      if (lastMetaAt) interval.value = now - lastMetaAt;
+      if (lastMetaAt !== null) interval.value = now - lastMetaAt;
       lastMetaAt = now;
       // The browser's wall clock, as the one-second clock the waits tick on.
       receivedAt.value = Date.now();
@@ -128,7 +130,7 @@ export function useLiveVideo(
       if (!session && !connecting) status.value = "unavailable";
       return;
     }
-    offeredAt ||= performance.now();
+    offeredAt ??= performance.now();
     if (!session && !connecting && performance.now() >= retryAt) void connect(source);
   }
 
@@ -180,7 +182,7 @@ export function useLiveVideo(
       lastFrameAt = performance.now();
       if (playing.value) return;
       playing.value = true;
-      playingSince ||= lastFrameAt;
+      playingSince ??= lastFrameAt;
       status.value = "playing";
     };
     if (typeof el.requestVideoFrameCallback === "function") {
@@ -223,9 +225,9 @@ export function useLiveVideo(
   /** The video failed or stopped: it ends, and is tried again after the backoff. */
   function fail(httpStatus: number | null = null): void {
     const now = performance.now();
-    if (playingSince && now - playingSince >= STEADY_MS) failures = 0;
+    if (playingSince !== null && now - playingSince >= STEADY_MS) failures = 0;
     endVideo();
-    const notYet = httpStatus === 404 && now - offeredAt < STARTUP_MS;
+    const notYet = httpStatus === 404 && offeredAt !== null && now - offeredAt < STARTUP_MS;
     retryAt = now + (notYet ? STARTUP_RETRY_MS : Math.min(RETRY_MAX_MS, RETRY_MS * 2 ** failures));
     if (!notYet) failures++;
     status.value = "retrying";
@@ -243,7 +245,7 @@ export function useLiveVideo(
     unwatchFrames = null;
     stream.value = null;
     playing.value = false;
-    playingSince = 0;
+    playingSince = null;
   }
 
   function stop(): void {
@@ -255,7 +257,7 @@ export function useLiveVideo(
     source = null;
     retryAt = 0;
     failures = 0;
-    offeredAt = 0;
+    offeredAt = null;
   }
 
   watch(
@@ -264,7 +266,7 @@ export function useLiveVideo(
       if (camera !== previous?.[1]) {
         meta.value = null;
         interval.value = null;
-        lastMetaAt = 0;
+        lastMetaAt = null;
       }
       stop();
       if (!on || !camera) {
