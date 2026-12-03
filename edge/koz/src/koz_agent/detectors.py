@@ -1,8 +1,11 @@
-"""Person detectors: ``yolox`` (YOLOX-tiny or YOLOX-s on ONNX Runtime, on the CPU or an NVIDIA GPU
-through CUDA) and ``sim`` (the generated scene's true boxes).
+"""Person detectors: ``yolox`` (YOLOX-tiny, -s or -m on ONNX Runtime: on the CPU, on an NVIDIA GPU
+through CUDA, or on any DirectX 12 GPU through DirectML on Windows) and ``sim`` (the generated
+scene's true boxes).
 
-``make_detector`` picks the device: ``auto`` takes CUDA when ONNX Runtime has the provider and a
-test picture works on it, else the CPU (logged either way); ``cuda`` insists; ``cpu`` never asks.
+``plan_detectors`` picks the device: ``auto`` tries CUDA, then DirectML, then the CPU, among the
+execution providers this ONNX Runtime build has, and keeps the first on which a test picture works
+(logged either way); ``cuda`` and ``dml`` insist; ``cpu`` never asks. A GPU that fails later, while
+running, hands its detector to the CPU for the rest of the run: the box never stops for it.
 
 YOLOX-tiny takes 416×416 (YOLOX-s 640×640): the frame is resized keeping its ratio into the
 top-left corner of a canvas filled with 114, kept BGR and float32 0–255 with no mean/std (the
@@ -14,13 +17,16 @@ class (0), kept from 0.35, then NMS at IoU 0.45 and scaled back to the frame.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import logging
+import re
 import statistics
 import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import Protocol
@@ -29,6 +35,7 @@ import cv2
 import numpy as np
 
 from .frames import Detection, Frame
+from .hardware import ENGINES
 
 log = logging.getLogger(__name__)
 
@@ -154,17 +161,63 @@ class DetectorError(RuntimeError):
     pass
 
 
-def cuda_available() -> bool:
-    """Whether this ONNX Runtime build has the CUDA provider (``onnxruntime-gpu``). It says
-    nothing about a working GPU: ``make_detector`` tries a picture to know."""
+DEVICES = ("auto", "cpu", "cuda", "dml")
+PROVIDERS = {"cuda": "CUDAExecutionProvider", "dml": "DmlExecutionProvider"}
+INSTALL = {"cuda": "the gpu group, onnxruntime-gpu", "dml": "the dml group, onnxruntime-directml"}
+
+
+def available_providers() -> list[str]:
     try:
         import onnxruntime as ort
-    except ImportError:
-        return False
-    return "CUDAExecutionProvider" in ort.get_available_providers()
+
+        return list(ort.get_available_providers())
+    except Exception:  # no ONNX Runtime, or a broken one: the CPU's own error says why later
+        return []
+
+
+def cuda_available() -> bool:
+    """Whether this ONNX Runtime build has the CUDA provider (``onnxruntime-gpu``). It says
+    nothing about a working GPU: ``plan_detectors`` tries a picture to know."""
+    return PROVIDERS["cuda"] in available_providers()
+
+
+def dml_available() -> bool:
+    """Whether this ONNX Runtime build has the DirectML provider (``onnxruntime-directml``, on
+    Windows). Again nothing about a working GPU."""
+    return PROVIDERS["dml"] in available_providers()
+
+
+def dml_adapters():
+    """DirectML's hardware adapters on this PC (DXGI's order is its ``device_id``)."""
+    from .hardware import dml_adapters as adapters
+
+    return adapters()
+
+
+def ort_reason(text: str) -> str:
+    """ONNX Runtime's reason for a provider that did not start, without its build path and
+    addresses. DirectML fails the Windows way (``…dml_provider_factory.cc(520)\\…pyd!00007FF…:
+    (caller: …) Exception(1) tid(1f4) 887A0004 The specified device interface or feature level is
+    not supported on this system.``): that is the HRESULT and its message."""
+    text = " ".join(text.replace("*", " ").split())
+    core = re.search(r"EP Error:? (.*?) (?:when )?using \[", text)
+    text = core.group(1) if core else text
+    failed = re.search(
+        r"\btid\([0-9a-fA-F]+\) ([0-9A-F]{8}) (.+?)(?: (?:Msg|CallContext):\[|$)", text
+    )
+    if failed:
+        return f"{failed.group(2).strip()} (0x{failed.group(1)})"
+    return re.sub(r"^\S+\.(?:cc|cpp|h)\(\d+\)\S*:?\s*", "", text)
 
 
 _PRELOADED: list[bool] = []
+
+
+def _quiet(ort) -> None:
+    # The GPU providers warn about the few shape nodes ONNX Runtime keeps on the CPU on purpose
+    # (and ORT 1.32 "No registered plugin EP device found" for the classic CUDA provider, which
+    # still runs every node on the GPU, checked with its profiler): errors only.
+    ort.set_default_logger_severity(3)
 
 
 def _preload_cuda(ort) -> None:
@@ -172,9 +225,7 @@ def _preload_cuda(ort) -> None:
     if _PRELOADED:
         return
     _PRELOADED.append(True)
-    # ORT 1.32 warns "No registered plugin EP device found" for the classic CUDA provider, which
-    # still runs every node on the GPU (checked with its profiler): errors only.
-    ort.set_default_logger_severity(3)
+    _quiet(ort)
     preload = getattr(ort, "preload_dlls", None)
     if preload is None:
         return
@@ -182,6 +233,9 @@ def _preload_cuda(ort) -> None:
         preload()
     except Exception as exc:  # the system's own CUDA may still work
         log.warning("could not preload the CUDA libraries: %s", exc)
+
+
+FALLBACK_RATE = 6.0  # pictures a second a detector moved from a failed GPU to the CPU may take
 
 
 class YoloxDetector:
@@ -198,27 +252,20 @@ class YoloxDetector:
         legacy_norm: bool = False,
         device: str = "cpu",
         label: str = "YOLOX-tiny",
+        device_id: int = 0,
     ) -> None:
         import onnxruntime as ort
 
-        if device not in ("cpu", "cuda"):
-            raise ValueError(f"device is cpu or cuda, not {device!r}")
-        options = ort.SessionOptions()
-        options.intra_op_num_threads = intra_threads
-        options.inter_op_num_threads = inter_threads
-        options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-        options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-        providers: list = ["CPUExecutionProvider"]
-        if device == "cuda":
-            if not cuda_available():
-                raise DetectorError("this ONNX Runtime has no CUDA provider (onnxruntime-gpu)")
-            _preload_cuda(ort)
-            cuda = {"device_id": 0, "arena_extend_strategy": "kSameAsRequested"}
-            providers = [("CUDAExecutionProvider", cuda), "CPUExecutionProvider"]
-        self.session = ort.InferenceSession(str(model_path), options, providers=providers)
-        if device == "cuda" and self.session.get_providers()[0] != "CUDAExecutionProvider":
-            raise DetectorError("the CUDA provider did not start (see ONNX Runtime's warning)")
+        if device not in ("cpu", "cuda", "dml"):
+            raise ValueError(f"device is cpu, cuda or dml, not {device!r}")
+        self.model_path = str(model_path)
+        self.threads = (intra_threads, inter_threads)
+        self.device_id = device_id
+        self.session = self._session(ort, device)
         self.device = device
+        self.failed_gpu: str | None = None  # the GPU this detector left for the CPU, and why
+        self._switch = threading.Lock()
+        self._next_run = 0.0
         self.label = label
         model_input = self.session.get_inputs()[0]
         self.input_name = model_input.name
@@ -231,13 +278,79 @@ class YoloxDetector:
         self.legacy_norm = legacy_norm
         self.last_ms = 0.0
 
+    def _session(self, ort, device: str):
+        options = ort.SessionOptions()
+        options.intra_op_num_threads, options.inter_op_num_threads = self.threads
+        options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        providers: list = ["CPUExecutionProvider"]
+        if device in PROVIDERS and PROVIDERS[device] not in available_providers():
+            raise DetectorError(
+                f"this ONNX Runtime has no {ENGINES[device]} provider ({INSTALL[device]})"
+            )
+        if device == "cuda":
+            _preload_cuda(ort)
+            cuda = {"device_id": self.device_id, "arena_extend_strategy": "kSameAsRequested"}
+            providers = [(PROVIDERS["cuda"], cuda), "CPUExecutionProvider"]
+        elif device == "dml":
+            _quiet(ort)
+            # DirectML plans its own memory and runs one node at a time (ONNX Runtime's docs);
+            # one caller per session, which the pool keeps.
+            options.enable_mem_pattern = False
+            providers = [(PROVIDERS["dml"], {"device_id": self.device_id}), "CPUExecutionProvider"]
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):  # ONNX Runtime prints its own fallback to the CPU
+            session = ort.InferenceSession(self.model_path, options, providers=providers)
+        if device in PROVIDERS:
+            if session.get_providers()[0] != PROVIDERS[device]:
+                log.debug("ONNX Runtime on %s: %s", device, said.getvalue().strip())
+                why = ort_reason(said.getvalue())
+                raise DetectorError(
+                    f"the {ENGINES[device]} provider did not start" + (f": {why}" if why else "")
+                )
+            # A provider failing while running raises here, and this detector moves to the CPU
+            # itself (``_to_cpu``), instead of ONNX Runtime doing it unseen at full speed.
+            session.disable_fallback()
+        return session
+
+    def _to_cpu(self, exc: Exception):
+        """The GPU failed while running (a driver reset, a lost device): this detector runs on the
+        CPU from now on, at most ``FALLBACK_RATE`` pictures a second, and says so once."""
+        import onnxruntime as ort
+
+        with self._switch:
+            if self.device != "cpu":
+                engine = ENGINES[self.device]
+                log.error(
+                    "%s on %s failed (%s); it runs on the CPU from now on (restart Ko‘z to try the "
+                    "GPU again)",
+                    self.label,
+                    engine,
+                    exc,
+                )
+                self.session = self._session(ort, "cpu")
+                self.failed_gpu = f"{engine}: {exc}"
+                self.device = "cpu"
+        return self.session
+
     def detect(self, frame: Frame) -> list[Detection]:
         return self.detect_image(frame.image)
 
     def detect_image(self, image: np.ndarray) -> list[Detection]:
+        if self.failed_gpu:  # keep the CPU quiet: its budget was the GPU's
+            wait = self._next_run - time.perf_counter()
+            if wait > 0:
+                time.sleep(wait)
+            self._next_run = time.perf_counter() + 1.0 / FALLBACK_RATE
         started = time.perf_counter()
         tensor, ratio = preprocess(image, self.size, legacy_norm=self.legacy_norm)
-        raw = self.session.run(None, {self.input_name: tensor})[0]
+        feed = {self.input_name: tensor}
+        try:
+            raw = self.session.run(None, feed)[0]
+        except Exception as exc:
+            if self.device == "cpu":
+                raise
+            raw = self._to_cpu(exc).run(None, feed)[0]
         h, w = image.shape[:2]
         result = postprocess(
             raw,
@@ -345,12 +458,34 @@ class DetectorPlan:
     budget: float  # analyses a second, for all cameras, that this pool keeps up with
     measured: dict[str, float]  # pictures a second per device and model, as measured here
     note: str
-    precise: DetectorPool | None = None  # a stronger model for the counter cameras (s or m)
+    precise: DetectorPool | None = None  # a more accurate model for the counter cameras
     precise_cost: float = 1.0  # one precise analysis in the main model's analyses
+    engine: str = "cpu"  # where the main model runs: cpu, cuda or dml
+    adapter: str | None = None  # the GPU's name, when this PC says it
+    device_id: int = 0  # the GPU's number for its provider
+    cameras: int = 0  # the cameras the plan was made for…
+    analysis_fps: float = 2.0  # …each analysed this often
+    tried: list[str] = field(default_factory=list)  # GPU engines that did not work here, and why
+
+    @property
+    def need(self) -> float:
+        """Analyses a second the cameras ask for, at least the CPU's quiet ``MIN_BUDGET``."""
+        return max(MIN_BUDGET, self.cameras * self.analysis_fps)
+
+    def rates(self) -> dict[str, float]:
+        """Pictures a second per model on the main engine, least accurate first."""
+        return {
+            name: self.measured[f"{self.engine}-{name}"]
+            for name in ORDER
+            if f"{self.engine}-{name}" in self.measured
+        }
 
 
-GPU_MODEL_S_MIN = 150.0  # pictures a second YOLOX-s must reach on the GPU to be the default
-PRECISE_MIN = 6.0  # …and to stand beside YOLOX-tiny for the counter cameras
+ORDER = ("tiny", "s", "m")  # least to most accurate: COCO AP 32.8, 40.5 and 46.9
+MIN_BUDGET = 6.0  # analyses a second: the CPU's quiet budget, and the least any plan asks for
+HEADROOM = 0.8  # a model keeps up when 80 % of its measured rate covers what the cameras need
+PRECISE_MIN = 6.0  # pictures a second the counters' model must reach beside the main one
+GPU_MIN = 6.0  # a GPU slower than this at YOLOX-tiny is no better than the CPU's quiet budget
 # The box keeps faint detections too: they only continue someone already tracked (tracker.py),
 # so a person half hidden in a queue keeps their box, id and wait.
 FAINT_SCORE = 0.15
@@ -361,6 +496,64 @@ def _rate(detector: YoloxDetector, seconds: float = 1.0) -> float:
     return detector.throughput(np.zeros((360, 640, 3), np.uint8), threads=1, seconds=seconds)
 
 
+def _short(exc: BaseException) -> str:
+    text = " ".join(str(exc).split()) or type(exc).__name__
+    return text if len(text) <= 160 else text[:157] + "…"
+
+
+def gpu_name(engine: str, device_id: int = 0) -> str | None:
+    """The GPU's name for the report, when this PC says it."""
+    try:
+        from .hardware import detect
+
+        return detect().adapter(engine, device_id)
+    except Exception:  # the name is a nicety
+        return None
+
+
+def choose_models(rates: dict[str, float], need: float) -> tuple[str, str | None]:
+    """``model="auto"`` on a GPU (§12.4), from the pictures a second each loaded model ran here.
+
+    The main model is the most accurate one (m, then s, then tiny) that keeps up with ``need``
+    analyses a second at 80 % of its rate; when none does, YOLOX-tiny. The counters get the next
+    more accurate loaded model that runs at least ``PRECISE_MIN`` a second, or none.
+    """
+    loaded = [name for name in ORDER if name in rates]
+    if not loaded:
+        raise ValueError("no model was measured")
+    main = next((n for n in reversed(loaded) if rates[n] * HEADROOM >= need), loaded[0])
+    above = loaded[loaded.index(main) + 1 :]
+    precise = next((n for n in above if rates[n] >= PRECISE_MIN), None)
+    return main, precise
+
+
+def _open_gpu(make, name: str, engine: str, measure: bool) -> tuple[YoloxDetector, float, int]:
+    """The first model's session on a GPU engine, its rate (0 when not measured) and its device
+    number. DirectML tries each hardware adapter, at most two (an integrated GPU and a discrete
+    one), and keeps the faster."""
+    if engine != "dml":
+        detector = make(name, engine)
+        return detector, _rate(detector) if measure else 0.0, 0
+    ids = [gpu.index for gpu in dml_adapters()][:2] or [0, 1]
+    best: tuple[YoloxDetector, float, int] | None = None
+    errors = []
+    for device_id in ids:
+        try:
+            detector = make(name, "dml", device_id)
+            rate = _rate(detector) if measure else 0.0
+        except Exception as exc:
+            errors.append(f"adapter {device_id}: {_short(exc)}")
+            continue
+        log.info("DirectML adapter %d (%s): %.0f/s", device_id, gpu_name("dml", device_id), rate)
+        if best is None or rate > best[1]:
+            best = (detector, rate, device_id)
+        if not measure:
+            break
+    if best is None:
+        raise DetectorError("; ".join(errors) or "no adapter")
+    return best
+
+
 def plan_detectors(
     model_for: Callable[[str], Path],
     *,
@@ -369,30 +562,42 @@ def plan_detectors(
     legacy_norm: bool = False,
     cpu_helpers: int | None = None,
     measure: bool = True,
+    cameras: int = 0,
+    analysis_fps: float = 2.0,
 ) -> DetectorPlan:
-    """The detectors for ``run`` (§12.4), measured on this PC.
+    """The detectors for ``run`` (§12.4), measured on this PC for ``cameras`` cameras each analysed
+    ``analysis_fps`` times a second.
 
     - ``cpu``: one YOLOX-tiny session, the pharmacy PC's quiet default (``cpu_helpers`` adds
       sessions for a stronger PC).
-    - ``cuda``, or ``auto`` with a working GPU: YOLOX-s alone when the GPU runs it at least 150
-      times a second; otherwise YOLOX-tiny on the GPU, plus ``cpu_helpers`` CPU sessions (none by
-      default: on the i5-13420H a helper adds about a quarter more and heats the CPU past 90 °C)
-      for the overflow, all one model so a camera's boxes never change style. One session per
-      device: several callers on one GPU session were measured slower than one.
+    - A GPU: ``cuda``, ``dml``, or ``auto``, which tries CUDA, then DirectML. The engine is the
+      first on which the first model runs a test picture; DirectML on a PC with two adapters (an
+      integrated GPU and a discrete one) measures both and keeps the faster. ``auto`` falls back to
+      the CPU when no GPU works, or when it runs YOLOX-tiny under ``GPU_MIN`` a second.
+    - ``model="auto"`` on a GPU knows the PC: it loads and measures YOLOX-tiny, -s and -m (m only
+      when its file can be had) and ``choose_models`` takes, for the ``max(6, cameras ×
+      analysis_fps)`` analyses a second the cameras need, the most accurate model that keeps up on
+      every camera and the next more accurate one for the counters (its cost counted in the
+      budget). When YOLOX-tiny is chosen, ``cpu_helpers`` CPU sessions of it take the overflow
+      (none by default: on the i5-13420H a helper adds about a quarter more and heats the CPU past
+      90 °C). One session per device and model: several callers on one GPU session were measured
+      slower than one.
     - ``max`` (a laptop on its charger): YOLOX-s on every camera and YOLOX-m, the most accurate,
-      on the counter cameras (YOLOX-s there when YOLOX-m is missing or too slow).
+      on the counter cameras (YOLOX-s there when YOLOX-m is missing or too slow). ``tiny`` and
+      ``s``: that model alone.
     """
-    if device not in ("auto", "cpu", "cuda"):
-        raise ValueError(f"device is auto, cpu or cuda, not {device!r}")
+    if device not in DEVICES:
+        raise ValueError(f"device is auto, cpu, cuda or dml, not {device!r}")
     if model not in ("auto", "tiny", "s", "max"):
         raise ValueError(f"model is auto, tiny, s or max, not {model!r}")
     from .model import MODELS
 
-    def make(name: str, dev: str) -> YoloxDetector:
+    def make(name: str, dev: str, device_id: int = 0) -> YoloxDetector:
         spec = MODELS[name]
         detector = YoloxDetector(
             model_for(name),
             device=dev,
+            device_id=device_id,
             label=spec.label,
             legacy_norm=legacy_norm,
             intra_threads=CPU_THREADS,
@@ -402,75 +607,105 @@ def plan_detectors(
         return detector
 
     first = {"auto": "tiny", "max": "s"}.get(model, model)
-    gpu: dict[str, YoloxDetector] = {}
-    if device in ("auto", "cuda") and cuda_available():
-        try:
-            gpu[first] = make(first, "cuda")
-        except Exception as exc:
-            if device == "cuda":
-                raise DetectorError(f"the GPU cannot run the detector: {exc}") from exc
-            log.warning("the GPU cannot run the detector (%s); using the CPU", exc)
-    elif device == "cuda":
-        raise DetectorError("this ONNX Runtime has no CUDA provider (install the gpu group)")
-
+    asked = {"cameras": max(0, int(cameras)), "analysis_fps": float(analysis_fps)}
+    need = max(MIN_BUDGET, asked["cameras"] * asked["analysis_fps"])
     measured: dict[str, float] = {}
-    if gpu:
-        name = first
+    tried: list[str] = []
+    gpu: dict[str, YoloxDetector] = {}
+    engine, device_id = "cpu", 0
+    engines = ("cuda", "dml") if device == "auto" else () if device == "cpu" else (device,)
+    for dev in engines:
+        if not (cuda_available() if dev == "cuda" else dml_available()):
+            if device == dev:
+                raise DetectorError(
+                    f"this ONNX Runtime has no {ENGINES[dev]} provider (install {INSTALL[dev]})"
+                )
+            continue
+        try:
+            detector, rate, number = _open_gpu(make, first, dev, measure)
+        except Exception as exc:
+            if device == dev:
+                raise DetectorError(f"the GPU cannot run the detector: {exc}") from exc
+            # expected on a PC without that GPU; the plan's report says it too (``tried``)
+            log.info("%s cannot run the detector (%s); trying the next", ENGINES[dev], exc)
+            tried.append(f"{ENGINES[dev]} failed: {_short(exc)}")
+            continue
         if measure:
-            measured[f"cuda-{first}"] = _rate(gpu[first])
-        if model == "max":
+            measured[f"{dev}-{first}"] = rate
+        if device == "auto" and model == "auto" and measure and rate < GPU_MIN:
+            log.warning("%s runs YOLOX-tiny only %.1f times a second: the CPU", ENGINES[dev], rate)
+            tried.append(f"{ENGINES[dev]} too slow: {rate:.1f}/s")
+            continue
+        gpu[first], engine, device_id = detector, dev, number
+        break
+
+    if gpu:
+        rates = {first: measured[f"{engine}-{first}"]} if measure else {}
+
+        def load(extra: str, *, optional: bool = False) -> None:
             try:
-                gpu["m"] = make("m", "cuda")
+                gpu[extra] = make(extra, engine, device_id)
                 if measure:
-                    measured["cuda-m"] = _rate(gpu["m"])
-            except Exception as exc:  # the m model missing or failing: s on the counters too
-                log.warning("YOLOX-m cannot run on the GPU (%s)", exc)
+                    rates[extra] = measured[f"{engine}-{extra}"] = _rate(gpu[extra])
+            except Exception as exc:  # missing or failing: the plan goes on without it
+                gpu.pop(extra, None)
+                say = log.info if optional else log.warning
+                say("%s cannot run on %s (%s)", MODELS[extra].label, ENGINES[engine], _short(exc))
+
+        name, precise_name = first, None
         if model == "auto" and measure:
-            try:
-                gpu["s"] = make("s", "cuda")
-                measured["cuda-s"] = _rate(gpu["s"])
-            except Exception as exc:  # the s model missing or failing: tiny it is
-                log.warning("YOLOX-s cannot run on the GPU (%s)", exc)
-            if measured.get("cuda-s", 0.0) >= GPU_MODEL_S_MIN:
-                name = "s"
+            load("s")
+            load("m", optional=True)  # 101 MB: a box that cannot fetch it goes on without it
+            name, precise_name = choose_models(rates, need)
+        elif model == "max":
+            load("m")
+            if "m" in gpu and rates.get("m", 0.0) >= PRECISE_MIN:
+                # The most accurate model where the queue is: 46.9 COCO AP against 40.5.
+                precise_name = "m"
         chosen = [gpu[name]]
-        helpers = 0
-        if name == "tiny":
-            helpers = max(0, cpu_helpers or 0)
+        helpers = max(0, cpu_helpers or 0) if name == "tiny" else 0
         for _ in range(helpers):
             chosen.append(make(name, "cpu"))
         if helpers and measure:
             measured[f"cpu-{name}"] = _rate(chosen[1])
-        total = measured.get(f"cuda-{name}", 0.0) + helpers * measured.get(f"cpu-{name}", 0.0)
+        total = measured.get(f"{engine}-{name}", 0.0) + helpers * measured.get(f"cpu-{name}", 0.0)
         extra = f" + {helpers} CPU helper{'s' if helpers > 1 else ''}" if helpers else ""
-        note = f"{MODELS[name].label} on CUDA{extra}"
+        note = f"{MODELS[name].label} on {ENGINES[engine]}{extra}"
         precise, cost = None, 1.0
-        if name == "tiny" and "s" in gpu and measured.get("cuda-s", 0.0) >= PRECISE_MIN:
-            # In the crowd at a counter YOLOX-s finds about a third more people (measured on a
-            # pharmacy's stills): it takes the counter cameras, its cost counted in the budget.
-            precise = DetectorPool([gpu["s"]])
-            cost = measured[f"cuda-{name}"] / measured["cuda-s"]
-            note += f", {MODELS['s'].label} for the counters"
-        elif name == "s" and "m" in gpu and measured.get("cuda-m", 0.0) >= PRECISE_MIN:
-            # The most accurate model where the queue is: 46.9 COCO AP against YOLOX-s's 40.5.
-            precise = DetectorPool([gpu["m"]])
-            cost = measured["cuda-s"] / measured["cuda-m"]
-            note += f", {MODELS['m'].label} for the counters"
+        if precise_name is not None:
+            # In the crowd at a counter a more accurate model finds more people (YOLOX-s about a
+            # third more than tiny on a pharmacy's stills): it takes the counter cameras, its cost
+            # counted in the budget.
+            precise = DetectorPool([gpu[precise_name]])
+            cost = measured[f"{engine}-{name}"] / measured[f"{engine}-{precise_name}"]
+            note += f", {MODELS[precise_name].label} for the counters"
         log.info("detector: %s (%s)", note, _rates(measured))
-        budget = float(max(6, round(total * 0.8)))
-        return DetectorPlan(DetectorPool(chosen), budget, measured, note, precise, cost)
+        budget = float(max(MIN_BUDGET, round(total * HEADROOM)))
+        return DetectorPlan(
+            DetectorPool(chosen),
+            budget,
+            measured,
+            note,
+            precise,
+            cost,
+            engine=engine,
+            adapter=gpu_name(engine, device_id),
+            device_id=device_id,
+            tried=tried,
+            **asked,
+        )
 
     if model == "max":
         first = "tiny"  # the CPU keeps its quiet model whatever was asked for the GPU
     helpers = max(0, cpu_helpers or 0)
     chosen = [make(first, "cpu") for _ in range(1 + helpers)]
-    budget = 6.0
+    budget = MIN_BUDGET
     if helpers and measure:
         measured[f"cpu-{first}"] = _rate(chosen[0])
-        budget = float(max(6, round(measured[f"cpu-{first}"] * (1 + helpers) * 0.8)))
+        budget = float(max(MIN_BUDGET, round(measured[f"cpu-{first}"] * (1 + helpers) * HEADROOM)))
     note = f"{MODELS[first].label} on the CPU" + (f" ×{1 + helpers}" if helpers else "")
     log.info("detector: %s", note)
-    return DetectorPlan(DetectorPool(chosen), budget, measured, note)
+    return DetectorPlan(DetectorPool(chosen), budget, measured, note, tried=tried, **asked)
 
 
 def _rates(measured: dict[str, float]) -> str:

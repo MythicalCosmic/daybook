@@ -41,12 +41,19 @@ def page_html() -> str:
 
 class StatusServer:
     def __init__(
-        self, agent, *, host: str = "127.0.0.1", port: int = 8737, mjpeg_fps: float = 6.0
+        self,
+        agent,
+        *,
+        host: str = "127.0.0.1",
+        port: int = 8737,
+        mjpeg_fps: float = 6.0,
+        hardware: dict | None = None,
     ) -> None:
         self.agent = agent
         self.host = host
         self.port = port
         self.mjpeg_fps = mjpeg_fps
+        self.hardware = hardware  # this PC and the detector plan, for /api/status (``run``)
         self._server: ThreadingHTTPServer | None = None
         self._stop = threading.Event()
 
@@ -129,7 +136,10 @@ class StatusServer:
                     elif path in ("/", "/index.html"):
                         self._send(200, page_html().encode("utf-8"), "text/html; charset=utf-8")
                     elif path == "/api/status":
-                        body = json.dumps(status.agent.status(), ensure_ascii=False).encode()
+                        data = status.agent.status()
+                        if status.hardware:
+                            data["hardware"] = status.hardware
+                        body = json.dumps(data, ensure_ascii=False).encode()
                         self._send(200, body, "application/json; charset=utf-8")
                     elif path == "/favicon.svg":
                         self._send(200, FAVICON.encode(), "image/svg+xml")

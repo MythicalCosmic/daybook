@@ -435,12 +435,15 @@ moving numbers generated from the clock.
 ## 10. Agent command line
 
 ```
+koz-agent                                              # no arguments: set up what is missing, run
+koz-agent setup                                        # pairing, the NVR, start with Windows
 koz-agent pair https://daybook.example KOZ-7F3K-92QD   # once, stores the token locally
 koz-agent nvr set 192.168.0.250                        # asks for the NVR user and password
 koz-agent sources                                      # NVR channels, RTSP sources, scenes
 koz-agent run                                          # the service; status page on :8737
 koz-agent run --scene rush                             # the generated scene, no cameras needed
 koz-agent selftest                                     # model, speed, server reachability
+koz-agent speed                                        # this PC, and the detector run chooses
 koz-agent nvr record --channels 6,9 --minutes 5        # those channels to MP4 on this PC (tuning)
 ```
 
@@ -448,11 +451,22 @@ koz-agent nvr record --channels 6,9 --minutes 5        # those channels to MP4 o
 `~/Videos/koz-tuning/<date>` by default. It runs only when someone types it, never by itself; the
 files show customers, so they stay on that PC and are deleted after the tuning.
 
+**On Windows** the box comes as an installer, `DaybookKoz-Setup-<version>.exe`
+(`edge/koz/packaging/windows`): the agent built with PyInstaller, ONNX Runtime for DirectML,
+ffmpeg and the three YOLOX models, installed for one user without admin rights into
+`%LOCALAPPDATA%\Programs\Daybook Ko‘z`. Its shortcut runs `koz-agent` with no arguments: a box not
+paired or without cameras gets a setup in the console, in Uzbek with English in brackets (paste
+the pairing command of §6.8, or the address and the code; the NVR's address, user and password
+through `nvr set`; start with Windows), then it runs. Starting with Windows is a Task Scheduler
+task “Daybook Koz” at the user's log on (no admin, no password stored, never stopped on battery),
+which the uninstaller removes. A paired box with cameras just runs; when one already runs, its
+status page opens instead.
+
 ## 11. Not in the first build
 
 Server-side person re-identification of any kind; stored heatmaps (the day's heat layer of §12.3
-lives only on the box); after-hours motion alarms; a Windows installer or service for the agent;
-AI-written summaries (every sentence is a template).
+lives only on the box); after-hours motion alarms; AI-written summaries (every sentence is a
+template).
 
 ## 12. Same-PC live view (box-direct)
 
@@ -534,28 +548,48 @@ boxes and refreshes it every 10 s.
 
 ### 12.4 The box on a strong PC
 
-- `koz-agent run --device auto|cpu|cuda --model auto|tiny|s`: `auto` (the default) uses an NVIDIA
-  GPU through ONNX Runtime's CUDA provider when it is installed and working, else the CPU. YOLOX-s
-  (the same Apache-2.0 release) finds smaller and half-hidden people; `--model auto` takes it only
-  when the GPU runs it at 150 a second or more, else YOLOX-tiny. The GPU build lives in its own
-  environment (`edge/koz/koz-gpu`, `.venv-gpu`), so the CPU install stays as it was.
+- `koz-agent run --device auto|cpu|cuda|dml --model auto|tiny|s|max`: `auto` (the default) tries
+  an NVIDIA GPU through ONNX Runtime's CUDA provider, then any DirectX 12 GPU through DirectML
+  (Windows: Intel, AMD or NVIDIA), then the CPU, among the providers its ONNX Runtime build has,
+  and keeps the first on which a test picture works. The CUDA build lives in its own environment
+  (`edge/koz/koz-gpu`, `.venv-gpu`), the DirectML one in the `dml` group and the Windows installer
+  (§10), so the CPU install stays as it was. With DirectML on a PC with two adapters (an
+  integrated GPU and a discrete one) both are measured and the faster kept. A GPU that runs
+  YOLOX-tiny under 6 a second is no better than the CPU, which is then used. A GPU that fails
+  while running hands its detector to the CPU for the rest of the run, at most 6 pictures a second
+  each.
+- **The model for this PC (`--model auto`).** On a GPU the box loads YOLOX-tiny, YOLOX-s and
+  YOLOX-m (the same Apache-2.0 release, each pinned by its SHA-256; m only when its file can be
+  had) and measures each. Its cameras (every source it has) at 2 analyses a second each need
+  `max(6, cameras × 2)` analyses a second. The main model is the most accurate of m, s and tiny
+  that keeps up with that at 80 % of its measured rate, else YOLOX-tiny; the counter cameras get
+  the next more accurate loaded model that runs at least 6 a second. So an RTX 3050 at full clocks
+  (tiny 176, s 65, m 34 a second) with 25 cameras runs YOLOX-s, and YOLOX-m at the counters; an
+  integrated GPU (tiny 40, s 12, m 6) with 25 cameras runs YOLOX-tiny, and YOLOX-s at the counters;
+  the same with 4 cameras runs YOLOX-s, and YOLOX-m at the counters. On the CPU it is YOLOX-tiny.
+  YOLOX-s finds smaller and half-hidden people, YOLOX-m more still (COCO AP 32.8, 40.5 and 46.9).
 - The total budget (`--budget`, inferences a second for all cameras) is measured when `run`
-  starts (80 % of the measured rate on the GPU; 6 on the CPU), and `--max-fps` (the cap of 12.2) is
-  12 on the GPU and 4 on the CPU. Under a short budget each camera gets a share in proportion to its
-  rate.
-- **The counter cameras on YOLOX-s.** When YOLOX-tiny is chosen on the GPU and YOLOX-s runs there
-  at 6 a second or more, YOLOX-s stays loaded beside it for up to 3 cameras: the `counter` ones
-  first, then any with a queue zone (by key). In the crowd at a pharmacy's counter it found about a
-  third more people than YOLOX-tiny (8 of about 11 against 5, on stills). Those cameras are analysed
-  at most 2.5 times a second, and each of their analyses counts in the budget at the measured cost
-  (YOLOX-tiny's rate over YOLOX-s's, about 2.6–3.8). The status page marks them (`precise`), and
+  starts (80 % of the main model's measured rate on the GPU; 6 on the CPU), and `--max-fps` (the
+  cap of 12.2) is 12 on the GPU and 4 on the CPU. Under a short budget each camera gets a share in
+  proportion to its rate.
+- **The counter cameras.** The model for the counters stays loaded beside the main one for up to
+  3 cameras: the `counter` ones first, then any with a queue zone (by key). In the crowd at a
+  pharmacy's counter YOLOX-s found about a third more people than YOLOX-tiny (8 of about 11
+  against 5, on stills). Those cameras are analysed at most 2.5 times a second, and each of their
+  analyses counts in the budget at the measured cost (the main model's rate over theirs: about
+  2.6–3.8 for tiny and s, about 1.9 for s and m). The status page marks them (`precise`), and
   `precise_detector` names the model.
-- **The most accurate: `--model max`.** For a laptop on its charger: YOLOX-s on every camera and
-  YOLOX-m (46.9 COCO AP against YOLOX-s's 40.5 and YOLOX-tiny's 32.8) on the same counter cameras,
-  its cost YOLOX-s's rate over YOLOX-m's (on an RTX 3050 at full clocks 65 and 34 a second, about
-  1.9). YOLOX-m comes from the same Megvii release, pinned by its SHA-256; when it is missing or
-  under 6 a second the counters keep YOLOX-s. On the CPU `max` is YOLOX-tiny. The laptop launcher
-  chooses `max` on the charger (`KOZ_MODEL`, docs/KOZ-LAPTOP.md).
+- **`--model max`.** For a laptop on its charger: YOLOX-s on every camera and YOLOX-m on the same
+  counter cameras, whatever the cameras need; when YOLOX-m is missing or under 6 a second the
+  counters keep YOLOX-s. On the CPU `max` is YOLOX-tiny. The laptop launcher chooses `max` on the
+  charger (`KOZ_MODEL`, docs/KOZ-LAPTOP.md). `--model tiny` and `--model s` run that model alone.
+- **What the box knows of its PC.** `koz-agent speed` prints the CPU with its cores and threads,
+  the RAM, the graphics adapters, the engine chosen (CUDA, DirectML or the CPU), the measured
+  rates, the models and the analyses a second for all cameras, and the choice for 4 to 32 cameras.
+  `run` writes the same at the start of its log, and `/api/status` carries it as `hardware`:
+  `{"cpu", "cores", "threads", "ram_gb", "gpus", "os", "engine": "cuda" | "dml" | "cpu" | null,
+  "adapter", "measured", "model", "precise", "cameras", "need", "budget"}` (`engine` null: the
+  generated scene, no detector). §12.1's `device` is `dml` on DirectML.
 
 ### 12.5 People in a crowd
 

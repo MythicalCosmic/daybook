@@ -1,11 +1,50 @@
 # Ko‘z box: the agent (`koz-agent`)
 
 The Ko‘z agent runs on a PC at the pharmacy (Windows 10/11 or Linux, x86-64). It reads the
-cameras, finds people with a small detector (YOLOX-tiny on the CPU), and sends Daybook only
-numbers, alerts and, when asked, pictures and short clips. The contract with Daybook is
-[`docs/KOZ.md`](../../docs/KOZ.md); this folder is its own Python project.
+cameras, finds people with a small detector (YOLOX on the CPU, or on the GPU when the PC has one),
+and sends Daybook only numbers, alerts and, when asked, pictures and short clips. The contract
+with Daybook is [`docs/KOZ.md`](../../docs/KOZ.md); this folder is its own Python project.
 
-## Setting up a pharmacy PC
+## Install on Windows
+
+The easy way for a pharmacy's Windows PC is the installer, `DaybookKoz-Setup-<version>.exe`
+(CI builds it: the artifact of the "Ko‘z Windows installer" run; how it is made:
+[packaging/windows](packaging/windows/README.md)). It brings everything: the program, ONNX
+Runtime for any GPU (DirectML), ffmpeg and the three YOLOX models, so nothing is downloaded on the
+PC.
+
+1. **Run the installer.** It is not signed, so Windows may say "Windows protected your PC":
+   click **More info**, then **Run anyway**. It needs no admin: it installs for this Windows user
+   into `%LOCALAPPDATA%\Programs\Daybook Ko‘z` and puts **Daybook Ko‘z** in the Start menu and on
+   the desktop.
+2. **Answer the setup.** At the end it opens **Daybook Ko‘z**, a console window that asks three
+   things, in Uzbek with English in brackets:
+   - **Pairing.** In Daybook open **Ko‘z → Cameras and boxes → Pair a box**, choose the branch,
+     copy the command it shows (`koz-agent pair https://… KOZ-…`), paste it into the window
+     (right-click or Ctrl+V) and press Enter. The code works once, for 15 minutes. Only the code
+     works too: the window then asks for Daybook's address.
+   - **The NVR.** Its address (for example `192.168.1.64`), the user (Enter for `admin`) and the
+     password. The password is not shown while it is typed and is kept only on this PC. It is
+     tried once: Hikvision locks an account after a few wrong tries, so check it first.
+   - **Start with Windows.** Enter for yes: Ko‘z then starts by itself 30 s after this user logs
+     on (a Task Scheduler task "Daybook Koz", no admin needed).
+3. **Ko‘z runs** in that window. Keep it open: closing it stops Ko‘z. **Ko‘z holati** in the Start
+   menu opens its status page, <http://127.0.0.1:8737>. Then, in Daybook, give each camera its
+   role, draw its zones and switch it on.
+
+Later, **Daybook Ko‘z** just starts it (or opens the status page when it already runs), and
+**Ko‘z sozlash** in the Start menu asks the three steps again (another NVR password, pairing
+again). The uninstaller (Windows Settings → Apps) stops Ko‘z, removes its task and asks whether
+to delete its data too.
+
+At each start Ko‘z looks at the PC: it uses the GPU through DirectML when there is one (Intel,
+AMD or NVIDIA; the faster one when there are two), measures YOLOX-tiny, -s and -m on it and takes
+the most accurate model that keeps up with the cameras (contract §12.4); without a GPU it uses
+YOLOX-tiny on the CPU. To see what it found, type in a console
+`"%LOCALAPPDATA%\Programs\Daybook Ko‘z\koz-agent.exe" speed`; every run also writes it at the top
+of its log (`%LOCALAPPDATA%\Daybook\Koz\logs\agent.log`).
+
+## Setting up a pharmacy PC from source
 
 1. **Install uv** (it brings its own Python):
    - Windows (PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
@@ -42,20 +81,23 @@ numbers, alerts and, when asked, pictures and short clips. The contract with Day
    zones and switch it on: the agent analyses only enabled cameras, but sends a snapshot of every
    camera so they can be set up.
 
-The first build has no installer or Windows service (§11). To start it with the PC, use Task
-Scheduler (a task "At log on" running `uv run koz-agent run` in this folder) on Windows, or a
-systemd user unit on Linux (`ExecStart=/home/<user>/.local/bin/uv run --directory
-/opt/koz koz-agent run`, `Restart=always`).
+To start it with the PC: on Windows `uv run koz-agent setup` asks the steps of the installer's
+setup, the last one registering the same log-on task (it runs this folder's Python); on Linux a
+systemd user unit (`ExecStart=/home/<user>/.local/bin/uv run --directory /opt/koz koz-agent run`,
+`Restart=always`).
 
 ### The commands
 
 | Command | What it does |
 |---|---|
+| `koz-agent` | No arguments (the installer's shortcut): a box not paired or without cameras gets the setup in the console, then it runs; a set-up box just runs, or opens the page of the one already running. |
+| `koz-agent setup` | The setup again, step by step: pairing, the NVR's login, starting with Windows. Then it runs. |
 | `koz-agent pair <url> <code>` | Pairs the PC with Daybook once and keeps the token locally. |
 | `koz-agent nvr set <host>` | Asks for the NVR's user and password, checks them once, keeps them; reads the RTSP port from the NVR. `--channels 1-24` when the NVR cannot list its channels, `--stream main` for main streams. `nvr list`, `nvr remove <host>`. |
 | `koz-agent sources` | NVR channels, RTSP and file sources, the scenes. `--refresh` asks the NVR again; `--suggest-zones` prints zones that fit the scene; `add` / `remove`. |
 | `koz-agent run` | The service, with the status page on :8737. `--scene demo` uses the generated scene instead of cameras (`--sim-cameras 24` for a camera wall); `--device`, `--model`, `--budget`, `--max-fps`, `--workers`, `--cpu-helpers`, `--no-record`, `--host`/`--port`. |
 | `koz-agent selftest` | Model, inference time, encoder, server reachability. |
+| `koz-agent speed` | This PC (CPU, cores, RAM, graphics), the engine and models `run` chooses for its cameras, the measured rates and the analyses a second; `--cameras N` plans for N cameras, `--no-download`, `--device`, `--model`. |
 | `koz-agent devserver` | A fake Daybook (device API only) for trying a box without the backend. |
 
 ## Privacy (contract §8)
@@ -91,29 +133,42 @@ systemd user unit on Linux (`ExecStart=/home/<user>/.local/bin/uv run --director
 While Daybook is unreachable, minute stats and alerts wait on disk (SQLite, up to 7 days) and go
 out in order when it is back. A revoked token makes the agent try once every 10 minutes.
 
-## A PC with an NVIDIA GPU (contract §12.4)
+## A PC with a GPU (contract §12.4)
 
-The agent can run YOLOX on an NVIDIA GPU through ONNX Runtime's CUDA provider. The GPU build lives
-in its own environment, so the CPU one (`uv sync`, `uv run`) never replaces it:
+The agent runs YOLOX on a GPU through ONNX Runtime: an NVIDIA GPU through CUDA, or any DirectX 12
+GPU on Windows (Intel, AMD or NVIDIA) through DirectML. Each is its own build of ONNX Runtime, in
+its own dependency group:
 
-```
-./koz-gpu selftest          # Windows: koz-gpu.cmd; the first run installs ~2 GB of NVIDIA wheels
-./koz-gpu run --port 8737   # the same commands as koz-agent
-```
+- **DirectML** (Windows; the build in the installer): `uv sync --no-group cpu --group dml`, then
+  `uv run --no-sync koz-agent …` (a plain `uv run` puts the CPU build back).
+- **CUDA** lives in its own environment, so the CPU one (`uv sync`, `uv run`) never replaces it:
 
-(`koz-gpu` is `UV_PROJECT_ENVIRONMENT=.venv-gpu uv run --no-group cpu --group gpu koz-agent …`.)
-`run --device auto` (the default) uses the GPU when a test picture works on it, else the CPU,
-and says so. It then measures and plans: YOLOX-s alone when the GPU runs it at least 150 times a
-second, else YOLOX-tiny on the GPU; `--cpu-helpers 1` adds a CPU session for the overflow (a
-quarter more, and a hotter CPU). Several callers on one GPU session were measured slower than
-one, so there is one session per device, shared by the analysis workers.
+  ```
+  ./koz-gpu selftest          # Windows: koz-gpu.cmd; the first run installs ~2 GB of NVIDIA wheels
+  ./koz-gpu run --port 8737   # the same commands as koz-agent
+  ```
 
-Measured on the i5-13420H / RTX 3050 6 GB laptop (2026-11-30), pre- and post-processing
-included: YOLOX-tiny 55–60 ms on the CPU (2 threads) and 20 ms on CUDA (50 a second); YOLOX-s
-140–230 ms on the CPU and 77 ms on CUDA (13 a second). Under CUDA load that GPU was held in P5
-(memory at 780 MHz of 5,486, "SW Power Cap" active at about 21 W of 40 W), so the numbers above
-are what it gives in that state; a GPU in P0/P2 is several times faster, and the plan then picks
-YOLOX-s by itself.
+  (`koz-gpu` is `UV_PROJECT_ENVIRONMENT=.venv-gpu uv run --no-group cpu --group gpu koz-agent …`.)
+
+`run --device auto` (the default) tries CUDA, then DirectML, then the CPU, keeps the first on which
+a test picture works, and says so; with DirectML and two adapters (an integrated GPU and a
+discrete one) it measures both and keeps the faster. It then knows the PC: it measures YOLOX-tiny,
+-s and -m on the GPU and takes the most accurate model that keeps up with the cameras
+(`max(6, cameras × 2)` analyses a second at 80 % of its rate; YOLOX-tiny when none does), with the
+next more accurate one at the counters. `koz-agent speed` shows the choice for 4 to 32 cameras.
+`--cpu-helpers 1` adds a CPU session of YOLOX-tiny for the overflow when tiny is chosen (a quarter
+more, and a hotter CPU). Several callers on one GPU session were measured slower than one, so
+there is one session per device and model, shared by the analysis workers. A GPU that fails while
+running (a driver reset) hands its detector to the CPU for the rest of the run.
+
+Measured on the i5-13420H / RTX 3050 6 GB laptop (2026-11-30 and 2026-12-03), pre- and
+post-processing included: YOLOX-tiny 55–60 ms on the CPU (2 threads) and 20 ms on CUDA (48–50 a
+second); YOLOX-s 140–230 ms on the CPU and 77 ms on CUDA (13 a second); YOLOX-m 6 a second on
+CUDA. With 24 cameras that gives YOLOX-tiny on every camera and YOLOX-s at the counters; with 4,
+YOLOX-s and YOLOX-m. Under CUDA load that GPU was held in P5 (memory at 780 MHz of 5,486, "SW
+Power Cap" active at about 21 W of 40 W), so the numbers above are what it gives in that state; at
+full clocks it runs YOLOX-s 65 and YOLOX-m 34 a second, and the plan then takes YOLOX-s with
+YOLOX-m at the counters for 24 cameras by itself.
 
 ## The same-PC live view (contract §12)
 

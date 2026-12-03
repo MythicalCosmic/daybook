@@ -16,16 +16,21 @@ koz-agent = "koz_agent.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8.3"]
-# ONNX Runtime, one of the two (both install the same `onnxruntime` module):
+# ONNX Runtime, one of the three (all install the same `onnxruntime` module):
 # - cpu (the default): `uv sync`
 # - gpu, an NVIDIA GPU through CUDA (brings NVIDIA's CUDA 13 and cuDNN 9 runtime wheels, about
 #   2 GB): `uv sync --no-group cpu --group gpu`, then run with `./koz-gpu …` (it keeps the group)
+# - dml, any DirectX 12 GPU through DirectML, Windows only (Intel, AMD or NVIDIA; the build in the
+#   Windows installer): `uv sync --no-group cpu --group dml`
 cpu = ["onnxruntime>=1.20"]
 gpu = ["onnxruntime-gpu[cuda,cudnn]>=1.20"]
+dml = ["onnxruntime-directml>=1.20; sys_platform == 'win32'"]
+# PyInstaller, for the Windows installer (packaging/windows/README.md)
+build = ["pyinstaller>=6.11"]
 
 [tool.uv]
 default-groups = ["dev", "cpu"]
-conflicts = [[{ group = "cpu" }, { group = "gpu" }]]
+conflicts = [[{ group = "cpu" }, { group = "gpu" }, { group = "dml" }]]
 
 [build-system]
 requires = ["uv_build>=0.13.0,<0.14"]

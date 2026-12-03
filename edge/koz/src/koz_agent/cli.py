@@ -1,11 +1,14 @@
 """``koz-agent``: the command line of the Ko‘z box (contract §10).
 
+koz-agent                                              # no arguments: set up what is missing, run
+koz-agent setup                                        # pair, the NVR, start with Windows: asked
 koz-agent pair https://daybook.example KOZ-7F3K-92QD   # once, stores the token locally
 koz-agent nvr set 192.168.0.250                        # asks for the NVR user and password
 koz-agent sources                                      # NVR channels, RTSP sources, scenes
 koz-agent run                                          # the service; status page on :8737
 koz-agent run --scene rush                             # the generated scene, no cameras needed
 koz-agent selftest                                     # model, speed, server reachability
+koz-agent speed                                        # this PC and the detector run chooses
 """
 
 from __future__ import annotations
@@ -72,36 +75,46 @@ def _print(text: str = "") -> None:
 # --- pair ---------------------------------------------------------------------------------
 
 
-def cmd_pair(args) -> int:
+def pair_box(server: str, code: str) -> dict:
+    """Pairs this PC with Daybook (§5.1) and keeps the token; Daybook's ``agent``. Raises
+    ``DaybookError`` (``bad_code``, ``OfflineError``, ``no_token``)."""
     from .client import DaybookClient, DaybookError
     from .settings import Settings
 
     paths = _paths()
-    server = args.server.rstrip("/")
+    server = server.rstrip("/")
     if not server.startswith(("https://", "http://")):
         server = "https://" + server
     client = DaybookClient(server)
     try:
-        reply = client.pair(args.code.strip().upper(), _host_info())
-    except DaybookError as exc:
-        if exc.code == "bad_code":
-            _print("This pairing code is unknown, used or expired. Create a new one in Daybook.")
-        else:
-            _print(f"Pairing failed: {exc}")
-        return 2
+        reply = client.pair(code.strip().upper(), _host_info())
     finally:
         client.close()
     token = reply.get("token")
     if not token:
-        _print("Daybook did not return a token.")
-        return 2
+        raise DaybookError(200, "no_token", "Daybook did not return a token")
     _store().set("token", token)
     settings = Settings.load(paths["settings"])
     settings.server = server
     settings.agent = reply.get("agent")
     settings.save(paths["settings"])
     paths["config"].unlink(missing_ok=True)
-    agent = reply.get("agent") or {}
+    return reply.get("agent") or {}
+
+
+def cmd_pair(args) -> int:
+    from .client import DaybookError
+
+    try:
+        agent = pair_box(args.server, args.code)
+    except DaybookError as exc:
+        if exc.code == "bad_code":
+            _print("This pairing code is unknown, used or expired. Create a new one in Daybook.")
+        elif exc.code == "no_token":
+            _print("Daybook did not return a token.")
+        else:
+            _print(f"Pairing failed: {exc}")
+        return 2
     company = (agent.get("company") or {}).get("name", "")
     branch = (agent.get("branch") or {}).get("name", "")
     _print(f"Paired: {agent.get('name', 'Ko‘z box')} · {branch} ({company})")
@@ -156,7 +169,8 @@ def cmd_nvr(args) -> int:
             return 2
     default_user = settings.nvr(args.host).user if settings.nvr(args.host) else "admin"
     user = args.user or input(f"NVR user [{default_user}]: ").strip() or default_user
-    password = getpass.getpass("NVR password (not shown): ")
+    # the first-run setup asks for it itself; never a command-line option (it would be seen)
+    password = getattr(args, "password", None) or getpass.getpass("NVR password (not shown): ")
     if not password:
         _print("No password given; nothing changed.")
         return 2
@@ -471,6 +485,7 @@ def cmd_run(args) -> int:
     yolox = None
     detectors = None
     if detector_name == "yolox":
+        log.info("measuring the detector on this PC for %d cameras…", len(sources))
         try:
             detectors = plan_detectors(
                 lambda name: ensure_model(paths["root"], name=name),
@@ -478,12 +493,15 @@ def cmd_run(args) -> int:
                 model=args.model or settings.model,
                 legacy_norm=settings.legacy_norm,
                 cpu_helpers=args.cpu_helpers,
+                cameras=len(sources),
+                analysis_fps=ANALYSIS_FPS,
             )
         except (ModelError, OSError, DetectorError, ValueError) as exc:
             _print(f"The detector cannot start: {exc}")
             return 2
         yolox = detectors.pool
     plan = _speed_plan(args, settings, detectors)
+    hardware = _hardware_report(detectors, plan["budget"])
 
     def detector_for(source):
         if source.kind == "sim" and detector_name == "sim":
@@ -542,7 +560,9 @@ def cmd_run(args) -> int:
     )
     if client is not None and agent.agent_info is None:
         agent.agent_info = settings.agent  # until the first config/ (the box's id for §12.1)
-    status = StatusServer(agent, host=args.host, port=args.port or settings.status_port)
+    status = StatusServer(
+        agent, host=args.host, port=args.port or settings.status_port, hardware=hardware
+    )
     try:
         port = status.start()
     except OSError as exc:
@@ -660,7 +680,7 @@ def _speed_plan(args, settings, detectors) -> dict:
             # one more worker for the precise model, so the counters never wait behind the rest
             "workers": pool.size + (1 if detectors.precise is not None else 0),
             "budget": detectors.budget,
-            "max_fps": 12.0 if pool.device == "cuda" else settings.max_live_fps,
+            "max_fps": 12.0 if pool.device in ("cuda", "dml") else settings.max_live_fps,
             "measured": _rates(detectors.measured) if detectors.measured else None,
         }
     if args.workers:
@@ -670,6 +690,30 @@ def _speed_plan(args, settings, detectors) -> dict:
     if args.max_fps:
         plan["max_fps"] = args.max_fps
     return plan
+
+
+ANALYSIS_FPS = 2.0  # a camera's analyses a second by default (§5.2 analysis_fps), for the plan
+
+
+def _camera_count(settings) -> int:
+    """The cameras this box knows: its NVRs' channels and its other sources."""
+    return sum(len(nvr.channels) for nvr in settings.nvrs) + len(settings.sources)
+
+
+def _hardware_report(detectors, budget: float) -> dict:
+    """This PC and what the plan chose (§12.4), in the log at the start of ``run``; the status
+    page's ``hardware`` block."""
+    from .hardware import detect, plan_json, plan_lines
+
+    pc = detect()
+    lines = pc.lines()
+    if detectors is not None:
+        lines += plan_lines(detectors, budget=budget)
+    else:
+        lines.append("Engine: none (the generated scene's own boxes)")
+    for line in lines:
+        log.info("%s", line)
+    return plan_json(pc, detectors, budget)
 
 
 def _nvr_callbacks(links: dict, ffmpeg: str | None, encoder: str | None):
@@ -716,7 +760,7 @@ def cmd_selftest(args) -> int:
     import numpy as np
 
     from .client import DaybookClient, DaybookError, OfflineError, RevokedError
-    from .detectors import YoloxDetector, cuda_available, plan_detectors
+    from .detectors import YoloxDetector, cuda_available, dml_available, plan_detectors
     from .model import MODELS, ModelError, ensure_model
     from .recorder import ffmpeg_exe, listed_encoders, pick_encoder
     from .settings import Settings
@@ -759,9 +803,10 @@ def cmd_selftest(args) -> int:
             if name == "tiny":
                 ok = False
             _print(f"Model: {spec.label} FAILED — {exc}")
-    devices = ["cpu"] + (["cuda"] if cuda_available() else [])
-    if not cuda_available():
-        _print("GPU: this ONNX Runtime has no CUDA provider (CPU only; see README for the GPU)")
+    gpus = [d for d, ok in (("cuda", cuda_available()), ("dml", dml_available())) if ok]
+    devices = ["cpu", *gpus]
+    if not gpus:
+        _print("GPU: this ONNX Runtime has no CUDA or DirectML provider (CPU only; see README)")
     for device in devices:
         workers = 1  # one caller per session: more were measured slower on the GPU
         for name, path in have.items():
@@ -789,7 +834,13 @@ def cmd_selftest(args) -> int:
             )
     if "tiny" in have:
         try:
-            plan = plan_detectors(lambda name: have.get(name) or have["tiny"])
+            plan = plan_detectors(
+                lambda name: (
+                    have.get(name) or ensure_model(paths["root"], name=name, download=False)
+                ),
+                cameras=_camera_count(Settings.load(paths["settings"])),
+                analysis_fps=ANALYSIS_FPS,
+            )
             _print(
                 f"`koz-agent run` uses: {plan.note}, about {plan.budget:g} analyses a second for "
                 "all cameras (change with --device, --model, --cpu-helpers and --budget)"
@@ -834,6 +885,58 @@ def cmd_selftest(args) -> int:
         state = "wrong login" if nvr.auth_failed_at else stored
         _print(f"NVR {nvr.host}: {len(nvr.channels)} channels, {state}")
     return 0 if ok else 1
+
+
+# --- speed and setup ------------------------------------------------------------------------
+
+
+def cmd_speed(args) -> int:
+    """``speed``: what this PC has and what ``run`` chooses on it for its cameras (§12.4)."""
+    from .detectors import MIN_BUDGET, DetectorError, _rate, choose_models, plan_detectors
+    from .hardware import detect, plan_lines
+    from .model import MODELS, ModelError, ensure_model
+    from .settings import Settings
+
+    paths = _paths()
+    settings = Settings.load(paths["settings"])
+    cameras = _camera_count(settings) if args.cameras is None else max(0, args.cameras)
+    _print(f"Ko‘z agent {__version__}: what this PC can do")
+    for line in detect().lines():
+        _print(line)
+    _print("Measuring the detector on this PC (a few seconds, up to a minute)…")
+    try:
+        plan = plan_detectors(
+            lambda name: ensure_model(paths["root"], name=name, download=not args.no_download),
+            device=args.device or settings.device,
+            model=args.model or settings.model,
+            legacy_norm=settings.legacy_norm,
+            cameras=cameras,
+            analysis_fps=ANALYSIS_FPS,
+        )
+    except (ModelError, OSError, DetectorError, ValueError) as exc:
+        _print(f"The detector cannot start: {exc}")
+        return 1
+    if not plan.rates():  # the CPU's quiet plan measures nothing: say what it does here
+        first = plan.pool.detectors[0]
+        plan.measured[f"{plan.engine}-{first.full_name.removeprefix('yolox-')}"] = _rate(first)
+    for line in plan_lines(plan):
+        _print(line)
+    rates = plan.rates()
+    if plan.engine != "cpu" and len(rates) > 1 and (args.model or settings.model) == "auto":
+        _print(f"With other numbers of cameras ({ANALYSIS_FPS:g} analyses a second each):")
+        for count in (4, 8, 16, 24, 32):
+            main, precise = choose_models(rates, max(MIN_BUDGET, count * ANALYSIS_FPS))
+            text = f"{MODELS[main].label} on every camera"
+            if precise:
+                text += f", {MODELS[precise].label} at the counters"
+            _print(f"  {count:>2} cameras: {text}")
+    return 0
+
+
+def cmd_setup(_args) -> int:
+    from .firstrun import run_setup
+
+    return run_setup()
 
 
 # --- devserver ----------------------------------------------------------------------------
@@ -953,17 +1056,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="with --scene: N cameras (pairs of further pharmacies), e.g. 24 for a camera wall",
     )
     p.add_argument("--detector", choices=("yolox", "sim"))
-    p.add_argument(
-        "--device",
-        choices=("auto", "cpu", "cuda"),
-        help="where YOLOX runs: auto (an NVIDIA GPU when it works, else the CPU), cpu or cuda",
-    )
-    p.add_argument(
-        "--model",
-        choices=("auto", "tiny", "s", "max"),
-        help="YOLOX-tiny or YOLOX-s (auto: tiny on every camera and s on the counters on a GPU, "
-        "tiny on the CPU); max: s on every camera and YOLOX-m on the counters (on a charger)",
-    )
+    _detector_options(p)
     p.add_argument(
         "--host", default="127.0.0.1", help="status page address (default 127.0.0.1, loopback)"
     )
@@ -1011,6 +1104,24 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--runs", type=int, default=20)
     p.set_defaults(func=cmd_selftest)
 
+    p = sub.add_parser(
+        "speed", help="this PC's CPU, RAM and GPU, and the detector run chooses on it"
+    )
+    p.add_argument("--no-download", action="store_true", help="use only models already here")
+    p.add_argument(
+        "--cameras",
+        type=int,
+        metavar="N",
+        help="plan for N cameras (default: the cameras this box knows)",
+    )
+    _detector_options(p)
+    p.set_defaults(func=cmd_speed)
+
+    p = sub.add_parser(
+        "setup", help="pair, the NVR's login and starting with Windows, asked step by step"
+    )
+    p.set_defaults(func=cmd_setup)
+
     p = sub.add_parser("devserver", help="a fake Daybook for trying a box locally")
     p.add_argument("--port", type=int, default=8780)
     p.add_argument(
@@ -1024,6 +1135,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--duration", type=float, default=0, help=argparse.SUPPRESS)
     p.set_defaults(func=cmd_devserver)
     return parser
+
+
+def _detector_options(p: argparse.ArgumentParser) -> None:
+    p.add_argument(
+        "--device",
+        choices=("auto", "cpu", "cuda", "dml"),
+        help="where YOLOX runs: auto (CUDA, then DirectML, when one works, else the CPU), cpu, "
+        "cuda (an NVIDIA GPU) or dml (DirectML: any DirectX 12 GPU on Windows)",
+    )
+    p.add_argument(
+        "--model",
+        choices=("auto", "tiny", "s", "max"),
+        help="auto: on a GPU the most accurate of YOLOX-m, -s and -tiny that keeps up with the "
+        "cameras, the next one at the counters; tiny on the CPU. tiny or s: that model alone. "
+        "max: s on every camera and YOLOX-m at the counters (on a charger)",
+    )
 
 
 def _utf8_output() -> None:
@@ -1056,6 +1183,12 @@ def zones_json(suggestion: dict) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     _utf8_output()
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv:  # a double-click (the installer's shortcut): set up what is missing, then run
+        from .firstrun import first_run
+
+        logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
+        return first_run()
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command != "run":

@@ -11,3 +11,7 @@
 *.key
 *.crt
 *.pem
+
+# The Windows build (packaging/windows): PyInstaller's work and output, the fetched models.
+/build/
+/dist/

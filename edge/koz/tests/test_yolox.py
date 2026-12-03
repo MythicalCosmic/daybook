@@ -2,13 +2,22 @@
 
 import hashlib
 import math
+import sys
 
 import httpx
 import numpy as np
 import pytest
 
 from koz_agent.detectors import decode, grids, nms, postprocess, preprocess
-from koz_agent.model import MODEL_SHA256, MODEL_URL, ModelError, ensure_model, model_file
+from koz_agent.model import (
+    MODEL_SHA256,
+    MODEL_URL,
+    ModelError,
+    bundled_dirs,
+    bundled_model,
+    ensure_model,
+    model_file,
+)
 
 
 def row_index(stride: int, gx: int, gy: int) -> int:
@@ -138,6 +147,39 @@ def test_model_download_checks_the_pinned_sha256(tmp_path):
     )
     assert len(calls) == 2
     assert len(MODEL_SHA256) == 64
+
+
+def test_a_shipped_model_with_the_pinned_sha256_is_used_without_downloading(tmp_path, monkeypatch):
+    shipped = tmp_path / "shipped"
+    shipped.mkdir()
+    body = b"the shipped stand-in"
+    (shipped / "yolox_tiny.onnx").write_bytes(body)
+    monkeypatch.setenv("KOZ_BUNDLED_MODELS", str(shipped))
+    calls: list = []
+    home = tmp_path / "home"
+    want = hashlib.sha256(body).hexdigest()
+    path = ensure_model(home, expected=want, transport=fake_model_server(b"never", calls))
+    assert path == shipped / "yolox_tiny.onnx" and calls == [] and not model_file(home).exists()
+    # one that does not match is passed over: the data folder's copy, downloaded
+    other = b"another stand-in"
+    path = ensure_model(
+        home, expected=hashlib.sha256(other).hexdigest(), transport=fake_model_server(other, calls)
+    )
+    assert path == model_file(home) and calls == [MODEL_URL]
+    # a frozen build (PyInstaller) also looks next to its exe and in its own folder
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "internal"), raising=False)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "app" / "koz-agent.exe"))
+    assert [p.resolve() for p in bundled_dirs()] == [
+        shipped.resolve(),
+        (tmp_path / "app" / "models").resolve(),
+        (tmp_path / "internal" / "models").resolve(),
+    ]
+    monkeypatch.delenv("KOZ_BUNDLED_MODELS")
+    (tmp_path / "internal" / "models").mkdir(parents=True)
+    (tmp_path / "internal" / "models" / "yolox_tiny.onnx").write_bytes(body)
+    assert bundled_model("tiny", want) == tmp_path / "internal" / "models" / "yolox_tiny.onnx"
+    assert bundled_model("tiny", "0" * 64) is None
 
 
 @pytest.mark.model

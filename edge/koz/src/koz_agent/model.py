@@ -1,10 +1,13 @@
 """The YOLOX models (Apache-2.0), fetched on first use from Megvii's official release and checked
-against a pinned SHA-256. They live in the agent's data folder and are never committed.
+against a pinned SHA-256. They live in the agent's data folder and are never committed. The
+Windows installer ships them (packaging/windows): a file in a bundled folder with the pinned
+SHA-256 is used as it is, nothing downloaded.
 
 - ``tiny`` (YOLOX-tiny, 416×416): the CPU's model, about 33 ms a picture on an i5-13420H.
-- ``s`` (YOLOX-s, 640×640): finds smaller and half-hidden people; the default on a GPU (§12.4).
-- ``m`` (YOLOX-m, 640×640): the most accurate, for the counters with ``--model max`` (a laptop on
-  its charger: about 34 pictures a second on an RTX 3050).
+- ``s`` (YOLOX-s, 640×640): finds smaller and half-hidden people; on a GPU for many cameras, or at
+  the counters (§12.4).
+- ``m`` (YOLOX-m, 640×640): the most accurate, for few cameras on a GPU, or the counters (about
+  34 pictures a second on an RTX 3050).
 """
 
 from __future__ import annotations
@@ -12,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -86,6 +90,37 @@ def model_file(root: Path | None = None, name: str = "tiny") -> Path:
     return models_dir(root) / MODELS[name].file
 
 
+def bundled_dirs() -> list[Path]:
+    """Folders that may hold models shipped with the program, in this order: ``KOZ_BUNDLED_MODELS``,
+    then, in a frozen build (PyInstaller), ``models`` next to the exe and in its own folder."""
+    folders = []
+    if os.environ.get("KOZ_BUNDLED_MODELS"):
+        folders.append(Path(os.environ["KOZ_BUNDLED_MODELS"]))
+    if getattr(sys, "frozen", False):
+        folders.append(Path(sys.executable).resolve().parent / "models")
+        if getattr(sys, "_MEIPASS", None):
+            folders.append(Path(sys._MEIPASS) / "models")
+    return folders
+
+
+def bundled_model(name: str = "tiny", expected: str | None = None) -> Path | None:
+    """A shipped copy of the model with the pinned SHA-256, or None."""
+    spec = MODELS[name]
+    want = spec.sha256 if expected is None else expected
+    if not want:
+        return None
+    for folder in bundled_dirs():
+        path = folder / spec.file
+        try:
+            if path.is_file():
+                if sha256_of(path) == want:
+                    return path
+                log.warning("%s does not match its checksum; not using it", path)
+        except OSError:
+            continue
+    return None
+
+
 def ensure_model(
     root: Path | None = None,
     *,
@@ -95,10 +130,14 @@ def ensure_model(
     progress: Callable[[int, int | None], None] | None = None,
     name: str = "tiny",
 ) -> Path:
-    """The model's path, downloading it when missing. A file whose SHA-256 differs from the pinned
-    one is deleted and fetched again; a download that does not match is refused."""
+    """The model's path: a shipped copy (``bundled_dirs``) with the pinned SHA-256 when there is
+    one, else the data folder's, downloading it when missing. A file there whose SHA-256 differs
+    from the pinned one is deleted and fetched again; a download that does not match is refused."""
     spec = MODELS[name]
     want = spec.sha256 if expected is None else expected
+    shipped = bundled_model(name, want)
+    if shipped is not None:
+        return shipped
     path = model_file(root, name)
     if path.exists():
         if not want or sha256_of(path) == want:
