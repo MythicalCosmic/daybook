@@ -98,6 +98,14 @@
 		}
 	}
 
+	# Ko‘z live video (docs/KOZ.md §13): a browser's WebRTC offer (WHEP) goes to the video relay,
+	# which answers it after asking Daybook (below); the video then flows straight between the
+	# browser and the relay on port 8189. No relay running (its profile off): 502 here, and the
+	# dashboard keeps to pictures.
+	handle_path /koz-video/* {
+		reverse_proxy koz-video:8889
+	}
+
 	# Everything else: the API, the admin, the mini app at /app/ and the dashboard at /dashboard/.
 	# Private files go through Django too (/api/v1/files/…), behind signed links.
 	# Connections to gunicorn are kept open between requests, and closed by Caddy before
@@ -148,6 +156,20 @@ http://{$DOMAIN} {
 	import devices
 	handle {
 		redir https://{$DOMAIN}{uri} permanent
+	}
+}
+
+# The video relay asks Daybook about every connection (docs/KOZ.md §13.5), on a port only the
+# containers reach (docker-compose.prod.yml publishes nothing for it), with the site's name so
+# Django takes the call.
+:8099 {
+	handle /api/v1/devices/koz/video-auth/ {
+		reverse_proxy backend:8000 {
+			header_up Host {$DOMAIN}
+		}
+	}
+	handle {
+		respond 404
 	}
 }
 

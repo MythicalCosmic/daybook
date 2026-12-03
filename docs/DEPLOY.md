@@ -137,6 +137,24 @@ Save, then press Test if the page has one (it answers 200). Then check:
 
 **How it reaches Django**: Caddy proxies `/api/v1/devices/*` over HTTPS (`{$DOMAIN}`), over plain HTTP for the same name (`http://{$DOMAIN}`) and on the bare IP (`:80`, sent on as `{$DOMAIN}`); everything else on port 80 still redirects to HTTPS. Bodies are at most 8 MB. Django never redirects that path to HTTPS (`SECURE_REDIRECT_EXEMPT`), answers 200 to every request with a known code (even an event it ignores or can't read, so the terminal never retries it forever), 404 to an unknown one, and allows 1200 requests a minute per code. Port 80 must be open on the server's firewall.
 
+## Ko‘z live video
+
+A camera opened in Ko‘z's live view plays as real video (about 15 frames a second, under a second behind) when the server runs the video relay (docs/KOZ.md §13). Without it the live view shows pictures twice a second, as before. The relay is MediaMTX (`koz-video` in docker-compose.prod.yml, its settings in `deploy/koz-video/mediamtx.yml`); it passes video through while someone watches and stores nothing.
+
+**In `.env`** (letters and digits only for the two secrets, e.g. `openssl rand -hex 24`):
+
+| Setting | Value |
+|---|---|
+| `KOZ_VIDEO_PUBLIC_HOST` | The server's public IP address (the relay tells browsers to send the video's packets there). |
+| `KOZ_VIDEO_SRT` | `srt://<public IP>:8890`: where the boxes publish. |
+| `KOZ_VIDEO_WHEP` | `/koz-video/` (the default): where browsers play from, through Caddy. |
+| `KOZ_VIDEO_PASSPHRASE` | 10–79 characters: encrypts the video between a box and the relay. |
+| `KOZ_VIDEO_AUTH_SECRET` | A long random string: the relay's calls to Daybook carry it. |
+
+**Start it** with the extra profile, and restart Caddy (its file changed): `docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile app --profile video up -d`, then `… restart caddy`. The relay's log (`… logs koz-video`) shows the SRT listener on 8890 and WebRTC on 8889 and 8189. Docker opens 8890/udp, 8189/udp and 8189/tcp by itself (ufw doesn't see Docker's ports); a firewall in front of the server (the hosting provider's) must let them through.
+
+**Check**: in the dashboard, open a camera of a box that runs 0.3 or newer: the picture turns into video within a few seconds and the box's status page shows the camera's `video` with its frames a second. Each watched camera uses about 0.5–1 Mbit/s of the pharmacy's upload and the same of the server's.
+
 ## Performance
 
 The defaults are sized for one server with 12 vCPU and 47 GB of memory serving a few hundred people at once, where a whole shift opens the mini app in the same minute from mobile networks (carrier-grade NAT puts hundreds of them behind one public address).

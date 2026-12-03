@@ -1,0 +1,49 @@
+# Daybook's video relay for Ko‘z live video (docs/KOZ.md §13): MediaMTX, pinned in
+# docker-compose.prod.yml. Boxes publish a watched camera over SRT (UDP 8890, AES with the
+# passphrase); browsers play it over WebRTC (WHEP on 8889 behind Caddy at /koz-video/, the media
+# on 8189 UDP or TCP). It records nothing and keeps nothing: a path lives while its box publishes.
+# Every connection is asked of Daybook (§13.5). The secrets and the public address come from the
+# environment (MTX_* in docker-compose.prod.yml), never from this file.
+
+logLevel: info
+logDestinations: [stdout]
+
+# Only what the relay needs.
+api: no
+metrics: no
+pprof: no
+playback: no
+rtsp: no
+rtmp: no
+hls: no
+moq: no
+
+# Asked of Daybook: a box publishing over SRT, a viewer reading over WebRTC; nothing else passes.
+authMethod: http
+authHTTPAddress: http://caddy:8099/api/v1/devices/koz/video-auth/
+authHTTPExclude: []
+
+srt: yes
+srtAddress: :8890
+
+webrtc: yes
+webrtcAddress: :8889
+webrtcLocalUDPAddress: :8189
+# For viewers whose network blocks UDP.
+webrtcLocalTCPAddress: :8189
+# The server's public address, given to browsers as where to send the media (the container only
+# knows its own).
+webrtcAdditionalHosts: []
+webrtcIPsFromInterfaces: no
+
+# A box that stops sending for 10 s is dropped; its next publish starts the path again.
+readTimeout: 10s
+writeTimeout: 10s
+
+pathDefaults:
+  # Only boxes, which got it from Daybook over HTTPS, can publish; it encrypts the video too.
+  srtPublishPassphrase: ""
+
+paths:
+  # One path per camera: koz/<camera id>.
+  "~^koz/[0-9]+$": {}
