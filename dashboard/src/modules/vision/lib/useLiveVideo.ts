@@ -9,10 +9,12 @@
  * `playing` event and the decoded-frame count), and false again after 2 s without one, so the relay
  * pictures can come back while the video may still recover. With no frame for 5 s, or when the
  * connection fails, the session ends and the video is tried again after 5 s, then 10, 20, up to
- * 60. A 404 from the relay ("no stream is available on path") in the first 15 s only means the box
- * hasn't started sending yet (it takes 2–5 s after the first `video/`): that one is tried again
- * every second, the relay pictures showing meanwhile. Without a video on offer (no relay, a demo or
- * older box) it asks only every 15 s.
+ * 60. During that wait `video/` isn't asked at all, so the box stops sending a video nobody can
+ * see (a network that blocks WebRTC); the relay pictures carry the boxes meanwhile. Once the wait
+ * is over, asking again is what asks the box to send. A 404 from the relay ("no stream is
+ * available on path") in the first 15 s of asking only means the box hasn't started sending yet
+ * (it takes 2–5 s): that one is tried again every second, still asking. Without a video on offer
+ * (no relay, a demo or older box) it asks only every 15 s.
  */
 import { useDocumentVisibility } from "@vueuse/core";
 import { computed, getCurrentScope, onScopeDispose, ref, shallowRef, toValue, watch, type MaybeRefOrGetter } from "vue";
@@ -43,7 +45,7 @@ const RETRY_MS = 5_000;
 const RETRY_MAX_MS = 60_000;
 /** A video that played this long: its failure starts the backoff again from 5 s. */
 const STEADY_MS = 30_000;
-/** A 404 this soon after the video was first offered: the box hasn't started sending yet. */
+/** A 404 this soon after the video was offered (again): the box hasn't started sending yet. */
 const STARTUP_MS = 15_000;
 const STARTUP_RETRY_MS = 1_000;
 
@@ -77,8 +79,11 @@ export function useLiveVideo(
   /** Bumped when a session starts or ends: the callbacks of an older one do nothing. */
   let generation = 0;
   let retryAt = 0;
+  /** A failed video's backoff: until then `video/` isn't asked, so the box stops sending it. */
+  let pausedUntil = 0;
   let failures = 0;
-  /** When the video was first offered (`performance.now()`), and when it began to play. */
+  /** When the video was offered since asking (re)started (`performance.now()`), and when it began
+   * to play. */
   let offeredAt: number | null = null;
   let playingSince: number | null = null;
   let lastFrameAt = 0;
@@ -89,6 +94,13 @@ export function useLiveVideo(
 
   async function loop(id: number, camera: number): Promise<void> {
     while (id === run) {
+      const paused = pausedUntil - performance.now();
+      if (paused > 0) {
+        await new Promise<void>((resolve) => (pollTimer = setTimeout(resolve, paused)));
+        // Asking again asks the box to send: its start-up gets its 404s again.
+        offeredAt = null;
+        continue;
+      }
       const started = performance.now();
       request = new AbortController();
       let wait = POLL_MS;
@@ -229,7 +241,12 @@ export function useLiveVideo(
     endVideo();
     const notYet = httpStatus === 404 && offeredAt !== null && now - offeredAt < STARTUP_MS;
     retryAt = now + (notYet ? STARTUP_RETRY_MS : Math.min(RETRY_MAX_MS, RETRY_MS * 2 ** failures));
-    if (!notYet) failures++;
+    // A box only starting to send is asked on (that is what starts it); a real failure waits
+    // without asking.
+    if (!notYet) {
+      failures++;
+      pausedUntil = retryAt;
+    }
     status.value = "retrying";
   }
 
@@ -256,6 +273,7 @@ export function useLiveVideo(
     endVideo();
     source = null;
     retryAt = 0;
+    pausedUntil = 0;
     failures = 0;
     offeredAt = null;
   }
