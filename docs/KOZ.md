@@ -19,14 +19,16 @@ cameras ──RTSP──▶ NVR ──RTSP / ISAPI──▶ Ko‘z agent (Window
                                           │ detector (YOLOX, ONNX, CPU), tracker, zones
                                           │ local status page http://127.0.0.1:8737
                                           │ rolling recorder of counter cameras
-                                          └──HTTPS──▶ Daybook  /api/v1/devices/koz/…
+                                          ├──HTTPS──▶ Daybook  /api/v1/devices/koz/…
+                                          └──SRT (only while watched)──▶ video relay ──WebRTC──▶ browser (§13)
                                                         │  apps/vision: stats, alerts, clips
                                                         ├──▶ employee and owner bots (alerts with a photo)
                                                         └──▶ dashboard  /c/<id>/vision…
 ```
 
 - **Agent**: `edge/koz/` in this repo, its own Python project (Python 3.12–3.13, uv), command
-  `koz-agent`. One agent per pharmacy (branch). It never sends video continuously.
+  `koz-agent`. One agent per pharmacy (branch). It sends video only while someone watches it
+  live, through Daybook's video relay (§13), and never records anything off the PC.
 - **Backend**: the Django app `apps/vision` (label `vision`).
 - **Dashboard**: the module `dashboard/src/modules/vision`, sidebar entry **Ko‘z**.
 
@@ -169,7 +171,8 @@ per camera, and soon after the key appears in `snapshot_requested` or `jobs.snap
    "agent": {"version": "0.1.0", "fps": 7.8, "cpu": 23},
    "cameras": [{"key": "nvr:3", "online": true, "fps": 2.0, "people": 3, "queue": 2,
                 "staff": 1, "wait_s": 45, "error": null}]}
-← {"config_version": "9f2c1a", "watch": ["nvr:3"], "jobs": 0, "server_time": "…"}
+← {"config_version": "9f2c1a", "watch": ["nvr:3"], "jobs": 0, "server_time": "…",
+   "video": [{"key": "nvr:3", "url": "srt://…"}]}
 ```
 
 `people`: persons in the frame outside masks; `queue`: persons in queue zones (someone in the
@@ -177,7 +180,9 @@ staff uniform never is, §4); `staff`: persons in staff zones and, with `staff_u
 the uniform anywhere in the picture (§4); someone hidden for a moment still counts in both (§12.5);
 `wait_s`: the longest current wait in a queue zone, whole seconds. Daybook keeps this in the cache for 30 s and updates `last_seen_at` at
 most once a minute. `watch` lists the cameras someone is watching live (5.6). `jobs > 0` tells the
-agent to call `jobs/` now.
+agent to call `jobs/` now. A box that can send video reports `"agent": {…, "video": true}`; then
+`video` lists the cameras someone watches as video, each with the address to publish it to (§13.3).
+While any camera is in `watch` or `video` the box calls `live/` every 2 s instead of 5.
 
 ### 5.6 `POST frames/<key>/` (only while watched)
 
@@ -195,6 +200,9 @@ the boxes) and `meta` (a JSON string):
 foot point is in, or null. `wait_s` only for a customer inside a queue zone. At most
 `rules.live_fps` frames a second per camera. Daybook keeps only the latest frame per camera, in
 the cache for 10 s, and never stores frames. 204.
+
+For a camera in `video` (§13.3) but not in `watch`, the box sends `meta` alone, without `image`,
+after each analysis and at most 4 times a second: the boxes drawn over the video.
 
 ### 5.7 `POST stats/` (every minute)
 
@@ -312,7 +320,7 @@ Lists are plain arrays unless they say `{count, results}` (`?page=N`).
 ### 6.3 `GET cameras/<id>/frame/` (`vision.video`)
 
 200 `{"at", "w", "h", "people": […as 5.6], "image_b64": "<JPEG base64>"}`, or 204 when there is no
-fresh frame yet. Every call marks the camera as watched for 15 s, which turns the agent's frames
+fresh frame yet (or only the boxes of a video, §13). Every call marks the camera as watched for 15 s, which turns the agent's frames
 on. Polled every 500 ms by the live view.
 
 ### 6.4 Cameras
@@ -405,8 +413,8 @@ saw nobody at the counter (`queue_max == 0` on that camera and minute).
 
 - No face recognition of customers: the detector finds person shapes only; nobody is identified.
 - The staff uniform (§4) is matched by the colours of clothes only, never by face or name.
-- Video stays at the pharmacy. What leaves it: live frames while someone watches (kept 10 s in the
-  cache, never stored), alert photos (kept `photos_keep_days`), snapshots for setup, and clips
+- Video stays at the pharmacy. What leaves it: live frames and live video while someone watches
+  (frames kept 10 s in the cache; the video relay passes video through and stores nothing, §13), alert photos (kept `photos_keep_days`), snapshots for setup, and clips
   someone asked for (kept `clips_keep_days`).
 - Masks black out areas on everything sent; with `privacy_blur`, heads are blurred on alert
   photos and on every live picture (§5.6 and §12), so a wall TV can face the customers.
@@ -569,3 +577,78 @@ age and their wait):
   time seen outside the queue zone.
 - **Still counted.** Someone in a queue or staff zone not seen for up to 2.5 s still counts in
   `queue`, `staff` and `wait_s` (not in `people`, and not drawn).
+
+## 13. Live video through Daybook
+
+Opening a camera in the live view from anywhere plays real video: about 15 frames a second, under a
+second behind, instead of relay pictures twice a second (§6.3). The box encodes the camera's frames
+itself, masked and with heads blurred under `privacy_blur` like every picture it sends (§8), to
+H.264, and publishes them over SRT (UDP, AES-encrypted with a passphrase) to Daybook's video relay
+(MediaMTX on Daybook's server); the browser plays them over WebRTC. The relay only passes video
+through while someone watches and stores nothing. Without the relay configured, with an older box,
+or while the video can't connect, the live view shows the relay pictures as before. A pharmacy
+needs about 0.5–1 Mbit/s of upload per camera watched as video.
+
+### 13.1 Server settings (environment)
+
+| Setting | |
+|---|---|
+| `KOZ_VIDEO_SRT` | Where boxes publish, e.g. `srt://203.0.113.5:8890`. Empty: no video (the default). |
+| `KOZ_VIDEO_WHEP` | Where browsers play from, a base URL: `/koz-video/` (the same site, through Caddy) or `http://127.0.0.1:8889/` (a laptop). |
+| `KOZ_VIDEO_PASSPHRASE` | The SRT passphrase (10–79 characters), the relay's `srtPublishPassphrase` too. |
+| `KOZ_VIDEO_AUTH_SECRET` | The relay's auth calls carry it (§13.5). |
+
+### 13.2 Paths and tokens
+
+One relay path per camera: `koz/<camera id>`. Tokens are signed by Daybook (Django signing, its
+`SECRET_KEY`): a publish token names the camera and its box and is good for 10 minutes, a read
+token names the camera and the member and is good for 60 s. The relay checks a token once, when a
+connection starts; a connection keeps going after its token expires.
+
+### 13.3 The box
+
+For each camera in `live/`'s `video` (§5.5) the box publishes to its `url`:
+
+```
+srt://203.0.113.5:8890?streamid=publish:koz/11:box:<token>&passphrase=…&pbkeylen=32&latency=400000
+```
+
+MPEG-TS with H.264 only: constrained baseline, no B-frames, a keyframe every second, 15 frames a
+second (the latest frame repeated when the camera gives fewer), at most 960 px wide, masked and
+blurred like the relay frames. It sends the boxes as `meta` without `image` (§5.6). It stops 10 s
+after the camera leaves `video`; a publish that fails starts again after 2 s, doubling up to 30 s,
+with the latest `url`. The status page shows each camera's video (`video`: `null`, or `{"fps",
+"error"}`).
+
+### 13.4 `GET cameras/<id>/video/` (`vision.video`)
+
+```json
+200 {"video": {"whep": "/koz-video/koz/11/whep", "token": "…"},
+     "at": "2026-11-23T16:31:05.400Z", "w": 640, "h": 360, "people": [{…as 5.6}]}
+```
+
+Every call marks the camera as watched as video for 15 s (so the box sends it) and, as `frame/`,
+puts the first view per member and camera in 10 minutes in the audit log. `video` is `null` when
+there is no relay (§13.1), on a demo box, or when the camera's box doesn't report `video` (an
+older box, or offline): the live view then keeps to `frame/`. `at`, `w`, `h` and `people` are the
+latest boxes (from a relay frame or a video's `meta`), `null` and `[]` when none is fresh. The live
+view polls it every 500 ms while it shows the video; each answer has a fresh token.
+
+The browser plays the video with WHEP: `POST <whep>` with `Authorization: Bearer <token>`,
+`Content-Type: application/sdp` and a receive-only offer whose ICE candidates are already gathered
+→ 201 with the answer. It shows the relay pictures (`frame/`) until the video plays, and goes back
+to them when the video fails or stops, trying the video again after 5 s, then 10, 20, up to 60.
+
+### 13.5 The relay's auth: `POST /api/v1/devices/koz/video-auth/?secret=<KOZ_VIDEO_AUTH_SECRET>`
+
+Called by the relay for every connection, with MediaMTX's JSON (`user`, `password`, `token`,
+`action`, `path`, `protocol`, `ip`, `id`, `query`). 200 allows; 401 refuses. Allowed: `publish`
+over `srt` with a publish token (as the `password`) for that path, whose camera still belongs to
+the same box, not revoked; `read` over `webrtc` with a read token (the `token`) for that path.
+Everything else is refused.
+
+### 13.6 The relay
+
+`deploy/koz-video/`: MediaMTX (a pinned release) with only SRT (`:8890` UDP) and WebRTC (`:8889`
+HTTP behind Caddy at `/koz-video/`, ICE on `:8189` UDP and TCP), `webrtcAdditionalHosts` set to the
+server's public address, auth through §13.5. The firewall opens 8890/udp, 8189/udp and 8189/tcp.
