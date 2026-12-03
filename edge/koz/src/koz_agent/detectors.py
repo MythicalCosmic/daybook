@@ -345,8 +345,8 @@ class DetectorPlan:
     budget: float  # analyses a second, for all cameras, that this pool keeps up with
     measured: dict[str, float]  # pictures a second per device and model, as measured here
     note: str
-    precise: DetectorPool | None = None  # YOLOX-s beside YOLOX-tiny, for the counter cameras
-    precise_cost: float = 1.0  # one precise analysis in tiny analyses
+    precise: DetectorPool | None = None  # a stronger model for the counter cameras (s or m)
+    precise_cost: float = 1.0  # one precise analysis in the main model's analyses
 
 
 GPU_MODEL_S_MIN = 150.0  # pictures a second YOLOX-s must reach on the GPU to be the default
@@ -379,11 +379,13 @@ def plan_detectors(
       default: on the i5-13420H a helper adds about a quarter more and heats the CPU past 90 °C)
       for the overflow, all one model so a camera's boxes never change style. One session per
       device: several callers on one GPU session were measured slower than one.
+    - ``max`` (a laptop on its charger): YOLOX-s on every camera and YOLOX-m, the most accurate,
+      on the counter cameras (YOLOX-s there when YOLOX-m is missing or too slow).
     """
     if device not in ("auto", "cpu", "cuda"):
         raise ValueError(f"device is auto, cpu or cuda, not {device!r}")
-    if model not in ("auto", "tiny", "s"):
-        raise ValueError(f"model is auto, tiny or s, not {model!r}")
+    if model not in ("auto", "tiny", "s", "max"):
+        raise ValueError(f"model is auto, tiny, s or max, not {model!r}")
     from .model import MODELS
 
     def make(name: str, dev: str) -> YoloxDetector:
@@ -399,7 +401,7 @@ def plan_detectors(
         detector.detect_image(np.zeros((360, 640, 3), np.uint8))  # it really runs
         return detector
 
-    first = "tiny" if model == "auto" else model
+    first = {"auto": "tiny", "max": "s"}.get(model, model)
     gpu: dict[str, YoloxDetector] = {}
     if device in ("auto", "cuda") and cuda_available():
         try:
@@ -416,6 +418,13 @@ def plan_detectors(
         name = first
         if measure:
             measured[f"cuda-{first}"] = _rate(gpu[first])
+        if model == "max":
+            try:
+                gpu["m"] = make("m", "cuda")
+                if measure:
+                    measured["cuda-m"] = _rate(gpu["m"])
+            except Exception as exc:  # the m model missing or failing: s on the counters too
+                log.warning("YOLOX-m cannot run on the GPU (%s)", exc)
         if model == "auto" and measure:
             try:
                 gpu["s"] = make("s", "cuda")
@@ -442,10 +451,17 @@ def plan_detectors(
             precise = DetectorPool([gpu["s"]])
             cost = measured[f"cuda-{name}"] / measured["cuda-s"]
             note += f", {MODELS['s'].label} for the counters"
+        elif name == "s" and "m" in gpu and measured.get("cuda-m", 0.0) >= PRECISE_MIN:
+            # The most accurate model where the queue is: 46.9 COCO AP against YOLOX-s's 40.5.
+            precise = DetectorPool([gpu["m"]])
+            cost = measured["cuda-s"] / measured["cuda-m"]
+            note += f", {MODELS['m'].label} for the counters"
         log.info("detector: %s (%s)", note, _rates(measured))
         budget = float(max(6, round(total * 0.8)))
         return DetectorPlan(DetectorPool(chosen), budget, measured, note, precise, cost)
 
+    if model == "max":
+        first = "tiny"  # the CPU keeps its quiet model whatever was asked for the GPU
     helpers = max(0, cpu_helpers or 0)
     chosen = [make(first, "cpu") for _ in range(1 + helpers)]
     budget = 6.0

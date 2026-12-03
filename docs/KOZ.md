@@ -541,6 +541,12 @@ boxes and refreshes it every 10 s.
   at most 2.5 times a second, and each of their analyses counts in the budget at the measured cost
   (YOLOX-tiny's rate over YOLOX-s's, about 2.6–3.8). The status page marks them (`precise`), and
   `precise_detector` names the model.
+- **The most accurate: `--model max`.** For a laptop on its charger: YOLOX-s on every camera and
+  YOLOX-m (46.9 COCO AP against YOLOX-s's 40.5 and YOLOX-tiny's 32.8) on the same counter cameras,
+  its cost YOLOX-s's rate over YOLOX-m's (on an RTX 3050 at full clocks 65 and 34 a second, about
+  1.9). YOLOX-m comes from the same Megvii release, pinned by its SHA-256; when it is missing or
+  under 6 a second the counters keep YOLOX-s. On the CPU `max` is YOLOX-tiny. The laptop launcher
+  chooses `max` on the charger (`KOZ_MODEL`, docs/KOZ-LAPTOP.md).
 
 ### 12.5 People in a crowd
 

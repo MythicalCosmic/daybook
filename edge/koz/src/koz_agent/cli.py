@@ -949,8 +949,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--model",
-        choices=("auto", "tiny", "s"),
-        help="YOLOX-tiny or YOLOX-s (auto: s on a GPU, tiny on the CPU)",
+        choices=("auto", "tiny", "s", "max"),
+        help="YOLOX-tiny or YOLOX-s (auto: tiny on every camera and s on the counters on a GPU, "
+        "tiny on the CPU); max: s on every camera and YOLOX-m on the counters (on a charger)",
     )
     p.add_argument(
         "--host", default="127.0.0.1", help="status page address (default 127.0.0.1, loopback)"

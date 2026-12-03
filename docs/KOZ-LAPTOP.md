@@ -45,6 +45,7 @@ numbers for the overview).
 | `KOZ_GPU` | found | `1`: the box's GPU build (`edge/koz/koz-gpu`, `.venv-gpu`); `0`: the CPU. By default the GPU when `nvidia-smi` answers. |
 | `KOZ_RECORD` | `0` | `1` keeps the rolling recording of counter cameras (an H.264 encoder each); off for a show, clips then come from the NVR. |
 | `KOZ_NO_BROWSER` | `0` | `1`: print the live wall's address instead of opening it. |
+| `KOZ_MODEL` | `max` on the charger | The box's models: `max` (YOLOX-s on every camera, YOLOX-m at the counters; chosen on the charger with a GPU), `auto` (YOLOX-tiny, YOLOX-s at the counters; on battery), `tiny` or `s`. |
 | `KOZ_RECORD_CHANNELS`, `KOZ_RECORD_ARGS` | | `record`'s channels when none are given, and extra `koz-agent nvr record` flags (`--main`, `--out`). |
 | `KOZ_OWNER_TG` | `1001` | The demo owner the dashboard signs in as. |
 | `KOZ_COMPANY`, `KOZ_BOX_NAME`, `KOZ_BOX_HOME` | | A test run (a fake NVR) kept apart from the real company, box and NVR login. |

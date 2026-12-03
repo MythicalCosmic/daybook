@@ -3,6 +3,8 @@ against a pinned SHA-256. They live in the agent's data folder and are never com
 
 - ``tiny`` (YOLOX-tiny, 416×416): the CPU's model, about 33 ms a picture on an i5-13420H.
 - ``s`` (YOLOX-s, 640×640): finds smaller and half-hidden people; the default on a GPU (§12.4).
+- ``m`` (YOLOX-m, 640×640): the most accurate, for the counters with ``--model max`` (a laptop on
+  its charger: about 34 pictures a second on an RTX 3050).
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ RELEASE = "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1
 
 @dataclass(frozen=True)
 class ModelSpec:
-    name: str  # "tiny" or "s"
+    name: str  # "tiny", "s" or "m"
     label: str
     file: str
     sha256: str
@@ -51,6 +53,14 @@ MODELS: dict[str, ModelSpec] = {
         "YOLOX-s",
         "yolox_s.onnx",
         "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063",
+        (640, 640),
+    ),
+    # Observed on 2026-12-03 (101,259,744 bytes; input 1×3×640×640, output 1×8400×85).
+    "m": ModelSpec(
+        "m",
+        "YOLOX-m",
+        "yolox_m.onnx",
+        "21ff6cfdeb53b013bac2249599e55f00bff3cfdfdab37ed7a4620818c1d15b3f",
         (640, 640),
     ),
 }

@@ -216,10 +216,20 @@ box_up() { # mode
 	[[ -f "$STATE/box.log" ]] && mv -f "$STATE/box.log" "$STATE/box.log.1"
 	local args=(run --port 8737)
 	[[ "$1" == sim ]] && args+=(--scene demo --sim-cameras 24)
+	# On the charger with a GPU: the most accurate models (YOLOX-s on every camera, YOLOX-m on the
+	# counters). KOZ_MODEL=auto|tiny|s|max chooses, e.g. KOZ_MODEL=auto for the lighter models.
+	local model="${KOZ_MODEL:-}"
+	if [[ -z "$model" && "$1" != sim && "$KOZ_GPU" == 1 ]]; then
+		[[ "$(cat /sys/class/power_supply/A*/online 2>/dev/null | head -1 || true)" == 0 ]] || model=max
+	fi
+	if [[ -n "$model" ]]; then
+		args+=(--model "$model")
+		[[ "$model" == max ]] && ok "on the charger: the most accurate models (YOLOX-s everywhere, YOLOX-m at the counters)"
+	fi
 	# shellcheck disable=SC2206 # extra flags, split on purpose
 	args+=($KOZ_RUN_ARGS)
 	(cd "$ROOT/edge/koz" && start_bg box env KOZ_HOME="$BOX_HOME" uv run --frozen $KOZ_UV_ARGS koz-agent "${args[@]}")
-	# The first start downloads the models (56 MB) and every start measures the GPU: up to minutes.
+	# The first start downloads the models (157 MB) and every start measures the GPU: up to minutes.
 	local waited=0 last=""
 	until curl -fs -o /dev/null --max-time 2 "$STATUS/api/status"; do
 		if ! running box; then
@@ -276,7 +286,7 @@ laptop_hints() { # what spoils a show: the battery, a weak Wi-Fi (every camera d
 	ac="$(cat /sys/class/power_supply/A*/online 2>/dev/null | head -1 || true)"
 	if [[ "$ac" == 0 ]]; then
 		battery="$(cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -1 || true)"
-		warn "on battery${battery:+ ($battery%)}: plug the charger in (on battery the laptop is slower and the Wi-Fi saves power)"
+		warn "on battery${battery:+ ($battery%)}: plug the charger in (on battery the laptop is slower and the Wi-Fi saves power; \`koz\` again then turns the most accurate models on)"
 	fi
 	wifi="$(nmcli -t -f ACTIVE,SSID,SIGNAL dev wifi 2>/dev/null | sed -n 's/^yes://p' | head -1 || true)"
 	signal="${wifi##*:}"

@@ -46,7 +46,7 @@ class Settings:
     sources: list[SourceSettings] = field(default_factory=list)
     detector: str = "yolox"
     device: str = "auto"  # auto (CUDA when it works), cpu or cuda (§12.4)
-    model: str = "auto"  # auto (s on CUDA, tiny on the CPU), tiny or s
+    model: str = "auto"  # auto (tiny + s on CUDA, tiny on the CPU), tiny, s or max
     language: str = "uz"
     max_inferences_per_s: float = 6.0
     max_live_fps: float = 4.0  # per camera while a same-PC stream watches it (§12.2)

@@ -106,6 +106,19 @@ def test_plan_takes_yolox_s_on_a_fast_gpu_and_tiny_on_a_slow_one(fake_plan):
     assert cpu.pool.device == "cpu" and cpu.precise is None
 
 
+def test_plan_max_takes_yolox_s_everywhere_and_yolox_m_at_the_counters(fake_plan):
+    rates, plan = fake_plan
+    rates.update({"cuda-tiny": 176.0, "cuda-s": 65.0, "cuda-m": 34.0, "cpu-tiny": 18.0})
+    got = plan(True, model="max")
+    assert got.note == "YOLOX-s on CUDA, YOLOX-m for the counters" and got.budget == 52.0
+    assert got.pool.full_name == "yolox-s" and got.precise.full_name == "yolox-m"
+    assert got.precise_cost == pytest.approx(65 / 34)
+    rates.update({"cuda-m": 4.0})  # too slow: YOLOX-s on the counters too
+    assert plan(True, model="max").note == "YOLOX-s on CUDA"
+    on_cpu = plan(False, model="max")  # no GPU: the CPU keeps its quiet tiny
+    assert on_cpu.note == "YOLOX-tiny on the CPU" and on_cpu.precise is None
+
+
 def test_plan_falls_back_to_the_cpu_when_the_gpu_fails(fake_plan, monkeypatch):
     rates, plan = fake_plan
     rates.update({"cpu-tiny": 18.0})
