@@ -26,10 +26,11 @@ import { useCompanyStore } from "@/stores/company";
 
 import { useStudyLists } from "../api";
 import ListDialog from "../components/ListDialog.vue";
-import { LIST_STATE_TONES, percentOf, stateCounts } from "../lists";
+import GradeBadge from "../components/GradeBadge.vue";
+import { formatAverage, LIST_STATE_TONES, percentOf, stateCounts } from "../lists";
 import type { StudyListDetail, StudyListRow } from "../types";
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const fmt = useFormat();
 const company = useCompanyStore();
 const router = useRouter();
@@ -71,6 +72,7 @@ const columns = computed<TableColumn<StudyListRow>[]>(() => [
     csv: (row) => `${row.topics} × ${row.students}`,
   },
   { id: "progress", header: t("learning.lists.col.progress"), minWidth: 220, value: (row) => percentOf(row.studied, row.cells), csv: (row) => `${row.studied}/${row.cells}` },
+  { id: "average", header: t("learning.lists.grade.average"), width: 120, value: (row) => row.average ?? -1, csv: (row) => formatAverage(row.average, locale.value) },
   { id: "state", header: t("learning.lists.col.state"), width: 140, csv: (row) => t(`learning.lists.state.${row.state}`) },
   { id: "dates", header: t("learning.lists.col.dates"), width: 200, value: (row) => row.sealed_at ?? row.created_at },
 ]);
@@ -156,6 +158,10 @@ function clearFilters(): void {
           <span class="w-20 text-right text-xs text-muted tabular-nums">{{ row.cells ? `${row.studied}/${row.cells}` : "—" }}</span>
         </div>
       </template>
+      <template #cell-average="{ row }">
+        <GradeBadge v-if="row.average !== null" :grade="row.average" average size="sm" />
+        <span v-else class="text-sm text-subtle">—</span>
+      </template>
       <template #cell-state="{ row }">
         <StatusPill :tone="LIST_STATE_TONES[row.state]" :icon="row.state === 'sealed' ? Lock : undefined" :label="t(`learning.lists.state.${row.state}`)" size="sm" />
       </template>
@@ -172,7 +178,10 @@ function clearFilters(): void {
               <span class="block truncate font-medium text-fg">{{ row.title }}</span>
               <span v-if="subtitle(row)" class="block truncate text-xs text-muted">{{ subtitle(row) }}</span>
             </span>
-            <StatusPill :tone="LIST_STATE_TONES[row.state]" :icon="row.state === 'sealed' ? Lock : undefined" :label="t(`learning.lists.state.${row.state}`)" size="sm" />
+            <span class="flex shrink-0 items-center gap-1.5">
+              <GradeBadge v-if="row.average !== null" :grade="row.average" average size="sm" />
+              <StatusPill :tone="LIST_STATE_TONES[row.state]" :icon="row.state === 'sealed' ? Lock : undefined" :label="t(`learning.lists.state.${row.state}`)" size="sm" />
+            </span>
           </div>
           <div class="flex items-center gap-2">
             <ProgressBar class="flex-1" size="sm" :value="row.studied" :max="row.cells || 1" tone="success" />

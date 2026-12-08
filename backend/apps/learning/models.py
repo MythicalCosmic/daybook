@@ -981,6 +981,8 @@ class StudyMark(TenantModel):
     topic = models.ForeignKey(StudyTopic, on_delete=models.PROTECT, related_name="marks")
     student = models.ForeignKey(StudyStudent, on_delete=models.PROTECT, related_name="marks")
     studied_on = models.DateField(null=True, blank=True)
+    # A "studied" line's grade, 1 to 5 in half steps; empty when the teacher gave none.
+    grade = models.DecimalField(max_digits=2, decimal_places=1, null=True, blank=True)
     note = models.CharField(max_length=300, blank=True)
     # A foreign key (one correction per line by the constraint below), so a company's removal can
     # delete corrections before the lines they take back (seed_demo goes leaves first).

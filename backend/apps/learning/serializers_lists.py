@@ -24,6 +24,9 @@ class LearningStudyListRowSerializer(serializers.Serializer):
     students = serializers.IntegerField()
     studied = serializers.IntegerField(help_text="Cells holding a standing 'studied' line.")
     cells = serializers.IntegerField(help_text="Topics × students.")
+    average = serializers.FloatField(
+        allow_null=True, help_text="The average grade of the standing lines; null with none."
+    )
     created_at = serializers.DateTimeField()
     sealed_at = serializers.DateTimeField(allow_null=True)
 
@@ -52,6 +55,12 @@ class LearningStudyMarkSerializer(serializers.Serializer):
     topic_id = serializers.IntegerField()
     student_id = serializers.IntegerField()
     studied_on = serializers.DateField(allow_null=True)
+    grade = serializers.FloatField(
+        allow_null=True, help_text="1 to 5 in half steps; null for a correction or no grade."
+    )
+    grade_in_note = serializers.BooleanField(
+        help_text="A line from before grades: its note only holds the grade."
+    )
     note = serializers.CharField()
     corrects_id = serializers.IntegerField(allow_null=True)
     corrected_by_id = serializers.IntegerField(allow_null=True)
@@ -128,7 +137,34 @@ class LearningStudyMarkWriteSerializer(serializers.Serializer):
     topic_id = serializers.IntegerField()
     student_id = serializers.IntegerField()
     studied_on = serializers.DateField(required=False, allow_null=True)
+    grade = serializers.DecimalField(
+        max_digits=2, decimal_places=1, required=False, allow_null=True
+    )
     note = serializers.CharField(required=False, allow_blank=True, max_length=300)
+
+
+class LearningStudyBatchItemSerializer(serializers.Serializer):
+    student_id = serializers.IntegerField()
+    grade = serializers.DecimalField(
+        max_digits=2, decimal_places=1, required=False, allow_null=True
+    )
+    note = serializers.CharField(required=False, allow_blank=True, max_length=300)
+
+
+class LearningStudyBatchSerializer(serializers.Serializer):
+    topic_id = serializers.IntegerField()
+    studied_on = serializers.DateField(required=False, allow_null=True)
+    items = LearningStudyBatchItemSerializer(many=True, min_length=1, max_length=200)
+
+
+class LearningStudyRegradeSerializer(serializers.Serializer):
+    grade = serializers.DecimalField(max_digits=2, decimal_places=1)
+    reason = serializers.CharField(min_length=3, max_length=300)
+
+
+class LearningStudyCopySerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=200)
+    with_topics = serializers.BooleanField(required=False, default=False)
 
 
 class LearningStudyCorrectSerializer(serializers.Serializer):

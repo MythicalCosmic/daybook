@@ -9,6 +9,11 @@ topic on a day. Lines are only ever added:
 - topics and students can be renamed or removed only until a line mentions them;
 - **sealing** is final: nothing is added afterwards, and the seal keeps a digest of the last line.
 
+A "studied" line may carry a **grade**, 1 to 5 in half steps. Lines written before grades
+existed kept the grade in their note ("4.5 ball"); `grade_of` reads it from there, so those lines
+show their grade without being touched. A grade is changed like anything else in the list: a
+correction takes the line back and a new line holds the new grade (`regrade`, in one go).
+
 Each line's `digest` is a SHA-256 of the line before it and of its own content (with the topic's
 and the student's number and name), so `verify` notices a row changed in the database behind the
 app's back. Writes lock the list's row, so two people marking at once still make one unbroken chain.
@@ -17,8 +22,10 @@ app's back. Writes lock the list's row, so two people marking at once still make
 from __future__ import annotations
 
 import hashlib
+import re
 from collections.abc import Iterable, Sequence
 from datetime import date
+from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
 from django.db.models import Count, Max, Q, QuerySet
@@ -41,6 +48,10 @@ MAX_NOTE = 300
 MAX_TOPICS = 300
 MAX_STUDENTS = 200
 SEP = "\x1f"
+MAX_BATCH = 200
+LOW_GRADE, TOP_GRADE = Decimal("1"), Decimal("5")
+# A grade written into the note before grades existed: "5", "4.5 ball", "4,5 балл", "5ball".
+LEGACY_GRADE = re.compile(r"^\s*([1-5](?:[.,][05])?)\s*(?:ball|bal|балл|бал|baho)?\s*$", re.IGNORECASE)
 
 
 # Helpers ----------------------------------------------------------------------------------
@@ -97,6 +108,41 @@ def _check_branch(company: Company, branch: Branch | None) -> None:
         raise DomainError(_("Pick a branch of this company."))
 
 
+def clean_grade(value) -> Decimal | None:
+    """A grade as given (number or text), checked: 1 to 5 in half steps; None for no grade."""
+    if value is None or value == "":
+        return None
+    try:
+        grade = Decimal(str(value).replace(",", "."))
+    except InvalidOperation:
+        grade = None
+    if grade is None or not (LOW_GRADE <= grade <= TOP_GRADE) or (grade * 2) % 1:
+        raise DomainError(_("A grade is from 1 to 5, in half steps."))
+    return grade.quantize(Decimal("0.1"))
+
+
+def legacy_grade(note: str) -> Decimal | None:
+    """The grade a line written before grades existed kept in its note, if the note is only that."""
+    found = LEGACY_GRADE.match(note or "")
+    if not found:
+        return None
+    grade = Decimal(found.group(1).replace(",", "."))
+    return grade.quantize(Decimal("0.1")) if (grade * 2) % 1 == 0 else None
+
+
+def grade_of(mark: StudyMark) -> Decimal | None:
+    """A "studied" line's grade: its own, else the one its note holds (lines from before grades)."""
+    if mark.kind != StudyMark.Kind.STUDIED:
+        return None
+    if mark.grade is not None:
+        return mark.grade
+    return legacy_grade(mark.note)
+
+
+def _grade_text(grade: Decimal | None) -> str:
+    return "" if grade is None else str(Decimal(grade).quantize(Decimal("0.1")))
+
+
 # Digests ----------------------------------------------------------------------------------
 
 
@@ -112,6 +158,7 @@ def line_digest(
     note: str,
     corrects_number: int | None,
     written_by_name: str,
+    grade: Decimal | None = None,
 ) -> str:
     parts = [
         previous,
@@ -125,6 +172,9 @@ def line_digest(
         str(corrects_number or ""),
         written_by_name,
     ]
+    if grade is not None:
+        # Only lines with a grade add it, so the lines written before grades keep their digests.
+        parts.append(f"grade:{_grade_text(grade)}")
     return hashlib.sha256(SEP.join(parts).encode()).hexdigest()
 
 
@@ -160,6 +210,7 @@ def verify(
             note=mark.note,
             corrects_number=corrects_number,
             written_by_name=mark.written_by_name,
+            grade=mark.grade,
         )
         if digest != mark.digest:
             return False
@@ -401,9 +452,60 @@ def _append(study_list: StudyList, mark: StudyMark, *, corrects_number: int | No
         note=mark.note,
         corrects_number=corrects_number,
         written_by_name=mark.written_by_name,
+        grade=mark.grade,
     )
     mark.save()
     return mark
+
+
+def _day(study_list: StudyList, studied_on: date | None) -> date:
+    today = company_today(study_list.company)
+    studied_on = studied_on or today
+    if studied_on > today:
+        raise DomainError(_("The day can't be in the future."))
+    return studied_on
+
+
+def _write(
+    study_list: StudyList,
+    *,
+    by: Membership,
+    topic: StudyTopic,
+    student: StudyStudent,
+    studied_on: date,
+    note: str,
+    grade: Decimal | None,
+) -> StudyMark:
+    """A "studied" line in an empty cell; the caller holds the list's lock."""
+    if standing(study_list, topic.pk, student.pk) is not None:
+        raise DomainError(
+            _("%(name)s already has a line for this topic. Correct it first if it's wrong.")
+            % {"name": student.name}
+        )
+    mark = _append(
+        study_list,
+        StudyMark(
+            kind=StudyMark.Kind.STUDIED,
+            topic=topic,
+            student=student,
+            studied_on=studied_on,
+            grade=grade,
+            note=note,
+            written_by=by,
+            written_by_name=member_name(by),
+        ),
+        corrects_number=None,
+    )
+    _audit(ListAction.LINE_WRITTEN, study_list, by, line=mark.number, grade=_grade_text(grade))
+    return mark
+
+
+def _topic_and_student(study_list: StudyList, topic_id: int, student_id: int):
+    topic = study_list.topics.filter(pk=topic_id).first()
+    student = study_list.students.filter(pk=student_id).first()
+    if topic is None or student is None:
+        raise DomainError(_("Pick a topic and a student of this list."))
+    return topic, student
 
 
 def write_mark(
@@ -414,76 +516,176 @@ def write_mark(
     student_id: int,
     studied_on: date | None = None,
     note: str = "",
+    grade=None,
 ) -> StudyMark:
-    today = company_today(study_list.company)
-    studied_on = studied_on or today
-    if studied_on > today:
-        raise DomainError(_("The day can't be in the future."))
+    studied_on = _day(study_list, studied_on)
     note = _optional(note, limit=MAX_NOTE)
+    grade = clean_grade(grade)
+    with transaction.atomic():
+        study_list = _lock(study_list)
+        _must_be_open(study_list)
+        topic, student = _topic_and_student(study_list, topic_id, student_id)
+        return _write(
+            study_list,
+            by=by,
+            topic=topic,
+            student=student,
+            studied_on=studied_on,
+            note=note,
+            grade=grade,
+        )
+
+
+def write_many(
+    study_list: StudyList,
+    *,
+    by: Membership,
+    topic_id: int,
+    studied_on: date | None = None,
+    items: Iterable[dict],
+) -> list[StudyMark]:
+    """A topic for several students at once (`items`: `student_id`, optional `grade` and `note`):
+    every line is written, or none is."""
+    studied_on = _day(study_list, studied_on)
+    rows = [
+        (
+            int(item["student_id"]),
+            clean_grade(item.get("grade")),
+            _optional(item.get("note", ""), limit=MAX_NOTE),
+        )
+        for item in items
+    ]
+    if not rows:
+        raise DomainError(_("Pick at least one student."))
+    if len(rows) > MAX_BATCH:
+        raise DomainError(_("Write at most %(n)d lines at once.") % {"n": MAX_BATCH})
+    if len({student_id for student_id, _grade, _note in rows}) != len(rows):
+        raise DomainError(_("Each student can appear only once."))
     with transaction.atomic():
         study_list = _lock(study_list)
         _must_be_open(study_list)
         topic = study_list.topics.filter(pk=topic_id).first()
-        student = study_list.students.filter(pk=student_id).first()
-        if topic is None or student is None:
+        students = {s.pk: s for s in study_list.students.filter(pk__in=[r[0] for r in rows])}
+        if topic is None or len(students) != len(rows):
             raise DomainError(_("Pick a topic and a student of this list."))
-        if standing(study_list, topic.pk, student.pk) is not None:
-            raise DomainError(
-                _("This student already has a line for this topic. Correct it first if it's wrong.")
-            )
-        mark = _append(
-            study_list,
-            StudyMark(
-                kind=StudyMark.Kind.STUDIED,
+        return [
+            _write(
+                study_list,
+                by=by,
                 topic=topic,
-                student=student,
+                student=students[student_id],
                 studied_on=studied_on,
                 note=note,
-                written_by=by,
-                written_by_name=member_name(by),
-            ),
-            corrects_number=None,
-        )
-        _audit(ListAction.LINE_WRITTEN, study_list, by, line=mark.number)
-    return mark
+                grade=grade,
+            )
+            for student_id, grade, note in rows
+        ]
 
 
-def correct_mark(study_list: StudyList, *, by: Membership, mark_id: int, reason: str) -> StudyMark:
+def _reason(reason: str) -> str:
     reason = _squash(reason)
     if len(reason) < 3:
         raise DomainError(_("Write why this line is wrong."))
     if len(reason) > MAX_NOTE:
         raise DomainError(_("Keep it under %(n)d characters.") % {"n": MAX_NOTE})
+    return reason
+
+
+def _correct(study_list: StudyList, *, by: Membership, mark_id: int, reason: str) -> StudyMark:
+    """Take a standing line back; the caller holds the list's lock. Answers the taken-back line."""
+    target = (
+        StudyMark.objects.filter(study_list=study_list, pk=mark_id)
+        .select_related("topic", "student")
+        .first()
+    )
+    if target is None:
+        raise DomainError(_("There's no such line in this list."))
+    if target.kind != StudyMark.Kind.STUDIED or StudyMark.objects.filter(corrects=target).exists():
+        raise DomainError(_("Only a line that still stands can be corrected."))
+    mark = _append(
+        study_list,
+        StudyMark(
+            kind=StudyMark.Kind.CORRECTION,
+            topic=target.topic,
+            student=target.student,
+            note=reason,
+            corrects=target,
+            written_by=by,
+            written_by_name=member_name(by),
+        ),
+        corrects_number=target.number,
+    )
+    _audit(ListAction.LINE_CORRECTED, study_list, by, line=mark.number, corrects=target.number)
+    return target
+
+
+def correct_mark(study_list: StudyList, *, by: Membership, mark_id: int, reason: str) -> StudyMark:
+    reason = _reason(reason)
     with transaction.atomic():
         study_list = _lock(study_list)
         _must_be_open(study_list)
-        target = (
-            StudyMark.objects.filter(study_list=study_list, pk=mark_id)
-            .select_related("topic", "student")
-            .first()
-        )
-        if target is None:
-            raise DomainError(_("There's no such line in this list."))
-        if (
-            target.kind != StudyMark.Kind.STUDIED
-            or StudyMark.objects.filter(corrects=target).exists()
-        ):
-            raise DomainError(_("Only a line that still stands can be corrected."))
-        mark = _append(
+        _correct(study_list, by=by, mark_id=mark_id, reason=reason)
+        return study_list.marks.order_by("-number").first()
+
+
+def regrade(
+    study_list: StudyList, *, by: Membership, mark_id: int, grade, reason: str
+) -> StudyMark:
+    """A new grade for a standing line, in one go: a correction takes the line back (with the
+    reason) and a new line holds the same day and note with the new grade."""
+    reason = _reason(reason)
+    grade = clean_grade(grade)
+    if grade is None:
+        raise DomainError(_("Pick the new grade."))
+    with transaction.atomic():
+        study_list = _lock(study_list)
+        _must_be_open(study_list)
+        old = _correct(study_list, by=by, mark_id=mark_id, reason=reason)
+        # A note that only held the old grade ("4.5 ball") doesn't follow the new one.
+        note = "" if old.grade is None and legacy_grade(old.note) is not None else old.note
+        return _write(
             study_list,
-            StudyMark(
-                kind=StudyMark.Kind.CORRECTION,
-                topic=target.topic,
-                student=target.student,
-                note=reason,
-                corrects=target,
-                written_by=by,
-                written_by_name=member_name(by),
-            ),
-            corrects_number=target.number,
+            by=by,
+            topic=old.topic,
+            student=old.student,
+            studied_on=old.studied_on or company_today(study_list.company),
+            note=note,
+            grade=grade,
         )
-        _audit(ListAction.LINE_CORRECTED, study_list, by, line=mark.number, corrects=target.number)
-    return mark
+
+
+def copy_list(
+    study_list: StudyList, *, by: Membership, title: str, with_topics: bool = False
+) -> StudyList:
+    """A new open list with the same students (and topics, if asked), teacher, branch and
+    description: the next session of the same group. Lines are never copied."""
+    with transaction.atomic():
+        new = create_list(
+            study_list.company,
+            by=by,
+            title=title,
+            description=study_list.description,
+            teacher=study_list.teacher,
+            branch=study_list.branch,
+        )
+        students = list(study_list.students.select_related("membership").order_by("number"))
+        StudyStudent.objects.bulk_create(
+            StudyStudent(
+                company_id=new.company_id,
+                study_list=new,
+                number=i,
+                membership=s.membership,
+                name=(member_name(s.membership) or s.name) if s.membership_id else s.name,
+                note=s.note,
+            )
+            for i, s in enumerate(students, start=1)
+        )
+        if with_topics:
+            StudyTopic.objects.bulk_create(
+                StudyTopic(company_id=new.company_id, study_list=new, number=i, title=t.title)
+                for i, t in enumerate(study_list.topics.order_by("number"), start=1)
+            )
+    return new
 
 
 # Reading ----------------------------------------------------------------------------------
@@ -495,6 +697,10 @@ def visible(company: Company, branch_ids: list[int] | None) -> QuerySet[StudyLis
     if branch_ids is not None:
         lists = lists.filter(Q(branch__isnull=True) | Q(branch_id__in=branch_ids))
     return lists
+
+
+def _grade_number(grade: Decimal | None) -> float | None:
+    return None if grade is None else float(grade)
 
 
 def _branch(study_list: StudyList) -> dict | None:
@@ -513,6 +719,17 @@ def rows(lists: QuerySet[StudyList]) -> list[dict]:
             distinct=True,
         ),
     )
+    lists = list(lists)
+    grades: dict[int, list[Decimal]] = {}
+    standing_lines = StudyMark.objects.filter(
+        study_list__in=[row.pk for row in lists],
+        kind=StudyMark.Kind.STUDIED,
+        corrections__isnull=True,
+    ).only("study_list_id", "kind", "grade", "note")
+    for mark in standing_lines:
+        grade = grade_of(mark)
+        if grade is not None:
+            grades.setdefault(mark.study_list_id, []).append(grade)
     return [
         {
             "id": row.pk,
@@ -524,11 +741,18 @@ def rows(lists: QuerySet[StudyList]) -> list[dict]:
             "students": row.n_students,
             "studied": row.n_studied,
             "cells": row.n_topics * row.n_students,
+            "average": _average(grades.get(row.pk)),
             "created_at": row.created_at,
             "sealed_at": row.sealed_at,
         }
         for row in lists
     ]
+
+
+def _average(grades: list[Decimal] | None) -> float | None:
+    if not grades:
+        return None
+    return round(float(sum(grades)) / len(grades), 2)
 
 
 def detail(study_list: StudyList) -> dict:
@@ -585,6 +809,9 @@ def detail(study_list: StudyList) -> dict:
                 "topic_id": m.topic_id,
                 "student_id": m.student_id,
                 "studied_on": m.studied_on,
+                "grade": _grade_number(grade_of(m)),
+                # The note only holds the grade (a line from before grades): no need to show it.
+                "grade_in_note": m.grade is None and grade_of(m) is not None,
                 "note": m.note,
                 "corrects_id": m.corrects_id,
                 "corrected_by_id": corrected_by.get(m.pk),

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 /**
- * One cell of an unchangeable list: a topic × a student. Empty, it writes a line (the day, today
- * unless changed and never in the future, and an optional note), after saying the line stays for
- * good. Holding a line, it shows it (its number, day, note, who wrote it and when) and the cell's
+ * One cell of an unchangeable list: a topic × a student. Empty, it writes a line (a grade from 1
+ * to 5, the day, today unless changed and never in the future, and an optional note), after saying
+ * the line stays for good. "New grade" takes the line back and writes the new grade in one go,
+ * with the reason, so the old grade stays visible in the history. Holding a line, it shows it (its number, day, note, who wrote it and when) and the cell's
  * history, corrected lines struck through with their reasons; "Correct…" asks for a reason, then
  * for a confirm, and takes the line back with a new, visible one.
  */
-import { Check, CornerDownRight, Undo2 } from "@lucide/vue";
+import { Check, CornerDownRight, PenLine, Undo2 } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
@@ -23,13 +24,15 @@ import { useFormat } from "@/lib/useFormat";
 import { useCompanyId, useCompanyToday } from "@/stores/company";
 
 import { learningApi, useApplyList } from "../api";
-import { cellKey, cellsOf, dottedDay, shortDigest, standingLine, studentLine } from "../lists";
+import { cellKey, cellsOf, dottedDay, formatGrade, lineNote, shortDigest, standingLine, studentLine } from "../lists";
 import type { StudyListDetail, StudyMark } from "../types";
+import GradeBadge from "./GradeBadge.vue";
+import GradePicker from "./GradePicker.vue";
 
 const open = defineModel<boolean>("open", { default: false });
 const props = defineProps<{ list: StudyListDetail; topicId: number; studentId: number; canWrite: boolean }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const fmt = useFormat();
 const cid = useCompanyId();
 const today = useCompanyToday();
@@ -45,9 +48,9 @@ const standing = computed(() => cell.value?.standing ?? null);
 const history = computed(() => cell.value?.history ?? []);
 const byId = computed(() => new Map(props.list.marks.map((mark) => [mark.id, mark])));
 
-const correcting = ref(false);
-const mode = computed<"mark" | "line" | "correct" | "history">(() => {
-  if (standing.value) return correcting.value && props.canWrite ? "correct" : "line";
+const correcting = ref<false | "correct" | "regrade">(false);
+const mode = computed<"mark" | "line" | "correct" | "regrade" | "history">(() => {
+  if (standing.value) return correcting.value && props.canWrite ? correcting.value : "line";
   return props.canWrite ? "mark" : "history";
 });
 /** The history is worth showing when it says more than the line on screen. */
@@ -56,12 +59,14 @@ const showHistory = computed(() => history.value.length > (standing.value ? 1 : 
 const title = computed(() => {
   if (mode.value === "mark") return t("learning.lists.mark.title");
   if (mode.value === "history") return t("learning.lists.cell.historyTitle");
+  if (mode.value === "regrade") return t("learning.lists.regrade.title");
   return t("learning.lists.cell.lineTitle", { n: standing.value?.number ?? "" });
 });
 
 // The forms ---------------------------------------------------------------------------------
 
 const day = ref<string | null>(null);
+const grade = ref<number | null>(null);
 const note = ref("");
 const reason = ref("");
 const errors = ref<{ studied_on?: string; note?: string; reason?: string }>({});
@@ -73,6 +78,7 @@ watch(
   () => {
     if (!open.value) return;
     day.value = today.value;
+    grade.value = null;
     note.value = "";
     reason.value = "";
     correcting.value = false;
@@ -103,6 +109,7 @@ async function write(): Promise<void> {
         topic_id: props.topicId,
         student_id: props.studentId,
         ...(day.value ? { studied_on: day.value } : {}),
+        ...(grade.value !== null ? { grade: grade.value } : {}),
         ...(note.value.trim() ? { note: note.value.trim() } : {}),
       }),
     );
@@ -116,8 +123,9 @@ async function write(): Promise<void> {
   }
 }
 
-function startCorrecting(): void {
-  correcting.value = true;
+function startCorrecting(kind: "correct" | "regrade" = "correct"): void {
+  correcting.value = kind;
+  grade.value = null;
   reason.value = "";
   errors.value = {};
   formError.value = null;
@@ -137,6 +145,32 @@ async function correct(): Promise<void> {
   try {
     apply(await learningApi.correct(cid.value, props.list.id, line.id, text));
     toast.success(t("learning.lists.correct.done", { n: line.number }));
+    open.value = false;
+  } catch (error) {
+    failed(error, ["reason"]);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function regrade(): Promise<void> {
+  const line = standing.value;
+  if (busy.value || !line || mode.value !== "regrade") return;
+  const text = reason.value.trim();
+  errors.value = {};
+  formError.value = null;
+  if (grade.value === null) {
+    formError.value = t("learning.lists.regrade.pick");
+    return;
+  }
+  if (text.length < REASON_MIN) {
+    errors.value = { reason: t("learning.lists.correct.tooShort", { n: REASON_MIN }) };
+    return;
+  }
+  busy.value = true;
+  try {
+    apply(await learningApi.regrade(cid.value, props.list.id, line.id, grade.value, text));
+    toast.success(t("learning.lists.regrade.done", { grade: formatGrade(grade.value, locale.value) }));
     open.value = false;
   } catch (error) {
     failed(error, ["reason"]);
@@ -171,10 +205,12 @@ const target = (mark: StudyMark) => (mark.corrects_id !== null ? (byId.value.get
 
       <!-- The line the cell holds. -->
       <div v-if="standing && mode === 'line'" class="flex items-start gap-3 rounded-[12px] border border-[color-mix(in_srgb,var(--c-success)_26%,transparent)] bg-success-soft/60 p-3.5" data-testid="cell-line">
-        <span class="grid size-9 shrink-0 place-items-center rounded-full bg-success text-white" aria-hidden="true"><Check :size="18" :stroke-width="3" /></span>
+        <GradeBadge v-if="standing.grade !== null" :grade="standing.grade" size="lg" data-testid="cell-grade" />
+        <span v-else class="grid size-9 shrink-0 place-items-center rounded-full bg-success text-white" aria-hidden="true"><Check :size="18" :stroke-width="3" /></span>
         <div class="min-w-0 flex-1">
+          <p v-if="standing.grade !== null" class="text-xs font-semibold uppercase tracking-[0.04em] text-muted">{{ t("learning.lists.grade.label") }}</p>
           <p class="text-base font-semibold text-fg">{{ t("learning.lists.cell.studiedOn", { day: standing.studied_on ? fmt.day(standing.studied_on, "long") : "—" }) }}</p>
-          <p v-if="standing.note" class="mt-1 whitespace-pre-line text-sm text-fg">{{ standing.note }}</p>
+          <p v-if="lineNote(standing)" class="mt-1 whitespace-pre-line text-sm text-fg">{{ lineNote(standing) }}</p>
           <p class="mt-1.5 text-xs text-muted">
             {{ t("learning.lists.cell.writtenBy", { name: standing.written_by || "—", when: fmt.instant(standing.written_at) }) }}
           </p>
@@ -187,6 +223,9 @@ const target = (mark: StudyMark) => (mark.corrects_id !== null ? (byId.value.get
 
       <!-- Writing a line. -->
       <form v-if="mode === 'mark'" class="flex flex-col gap-4" data-testid="mark-form" @submit.prevent="write">
+        <FormField :label="t('learning.lists.grade.label')" optional :hint="t('learning.lists.grade.hint')">
+          <GradePicker v-model="grade" />
+        </FormField>
         <div class="grid gap-4 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
           <FormField :label="t('learning.lists.mark.day')" :error="errors.studied_on" required>
             <DatePicker v-model="day" :max="today" />
@@ -207,6 +246,25 @@ const target = (mark: StudyMark) => (mark.corrects_id !== null ? (byId.value.get
         </FormField>
       </form>
 
+      <!-- A new grade: the old line is taken back with the reason, the new one written at once. -->
+      <form v-if="mode === 'regrade' && standing" class="flex flex-col gap-4" data-testid="regrade-form" @submit.prevent="regrade">
+        <div class="flex items-center gap-3 rounded-[10px] border border-line px-3.5 py-3 text-sm">
+          <span class="text-muted">{{ t("learning.lists.regrade.was") }}</span>
+          <GradeBadge v-if="standing.grade !== null" :grade="standing.grade" size="md" />
+          <span v-else class="font-medium text-fg">{{ t("learning.lists.grade.none") }}</span>
+          <span class="text-subtle" aria-hidden="true">→</span>
+          <GradeBadge v-if="grade !== null" :grade="grade" size="md" />
+          <span v-else class="text-subtle">?</span>
+        </div>
+        <FormField :label="t('learning.lists.regrade.new')" required>
+          <GradePicker v-model="grade" :clearable="false" />
+        </FormField>
+        <FormField :label="t('learning.lists.correct.reason')" :error="errors.reason" :count="reason.length" :max="REASON_MAX" required>
+          <TextArea v-model="reason" :rows="2" :maxlength="REASON_MAX" :placeholder="t('learning.lists.regrade.reasonPlaceholder')" @submit="regrade" />
+        </FormField>
+        <p class="text-xs text-muted">{{ t("learning.lists.regrade.body", { n: standing.number }) }}</p>
+      </form>
+
       <!-- The cell's history, oldest first. -->
       <section v-if="showHistory" class="flex flex-col gap-2" data-testid="cell-history">
         <h3 class="text-xs font-semibold uppercase tracking-[0.04em] text-muted">{{ t("learning.lists.cell.history") }}</h3>
@@ -215,7 +273,8 @@ const target = (mark: StudyMark) => (mark.corrects_id !== null ? (byId.value.get
             <span class="w-9 shrink-0 font-mono text-xs leading-5 text-subtle tabular-nums">#{{ mark.number }}</span>
             <div v-if="mark.kind === 'studied'" class="min-w-0 flex-1">
               <p :class="['leading-5', takenBack(mark) ? 'text-subtle line-through decoration-[color-mix(in_srgb,var(--c-danger)_70%,transparent)]' : 'text-fg']" :data-struck="takenBack(mark) || undefined">
-                {{ t("learning.lists.cell.studiedShort", { day: dottedDay(mark.studied_on) }) }}<template v-if="mark.note"> · {{ mark.note }}</template>
+                <template v-if="mark.grade !== null">{{ t("learning.lists.grade.short", { grade: formatGrade(mark.grade, locale) }) }} · </template>
+                {{ t("learning.lists.cell.studiedShort", { day: dottedDay(mark.studied_on) }) }}<template v-if="lineNote(mark)"> · {{ lineNote(mark) }}</template>
               </p>
               <p class="text-xs text-muted">{{ mark.written_by || "—" }} · {{ fmt.instant(mark.written_at, "short") }}</p>
             </div>
@@ -239,6 +298,12 @@ const target = (mark: StudyMark) => (mark.corrects_id !== null ? (byId.value.get
         <UiButton variant="ghost" :disabled="busy" @click="open = false">{{ t("common.cancel") }}</UiButton>
         <UiButton variant="primary" :loading="busy" data-testid="mark-write" @click="write">{{ t("learning.lists.mark.write") }}</UiButton>
       </template>
+      <template v-else-if="mode === 'regrade'">
+        <UiButton variant="ghost" :disabled="busy" @click="correcting = false">{{ t("common.back") }}</UiButton>
+        <UiButton variant="primary" :loading="busy" :disabled="grade === null || reason.trim().length < REASON_MIN" data-testid="regrade-confirm" @click="regrade">
+          {{ t("learning.lists.regrade.confirm") }}
+        </UiButton>
+      </template>
       <template v-else-if="mode === 'correct'">
         <UiButton variant="ghost" :disabled="busy" @click="correcting = false">{{ t("common.back") }}</UiButton>
         <UiButton variant="danger" :loading="busy" :disabled="reason.trim().length < REASON_MIN" data-testid="correct-confirm" @click="correct">
@@ -246,9 +311,10 @@ const target = (mark: StudyMark) => (mark.corrects_id !== null ? (byId.value.get
         </UiButton>
       </template>
       <template v-else>
-        <UiButton v-if="mode === 'line' && canWrite" variant="secondary" :icon="Undo2" class="mr-auto" data-testid="cell-correct" @click="startCorrecting">
-          {{ t("learning.lists.correct.start") }}
-        </UiButton>
+        <div v-if="mode === 'line' && canWrite" class="mr-auto flex flex-wrap gap-2">
+          <UiButton variant="secondary" :icon="PenLine" data-testid="cell-regrade" @click="startCorrecting('regrade')">{{ t("learning.lists.regrade.start") }}</UiButton>
+          <UiButton variant="ghost" :icon="Undo2" data-testid="cell-correct" @click="startCorrecting('correct')">{{ t("learning.lists.correct.start") }}</UiButton>
+        </div>
         <UiButton variant="ghost" @click="open = false">{{ t("common.close") }}</UiButton>
       </template>
     </template>

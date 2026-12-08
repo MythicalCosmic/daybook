@@ -31512,10 +31512,6 @@ msgid "Pick a topic and a student of this list."
 msgstr "Выберите тему и ученика из этого списка."
 
 #: backend/apps/learning/study_lists.py
-msgid "This student already has a line for this topic. Correct it first if it's wrong."
-msgstr "У этого ученика уже есть запись по этой теме. Если она ошибочна, сначала исправьте её."
-
-#: backend/apps/learning/study_lists.py
 msgid "Write why this line is wrong."
 msgstr "Напишите, почему эта запись ошибочна."
 
@@ -31526,3 +31522,29 @@ msgstr "В этом списке нет такой записи."
 #: backend/apps/learning/study_lists.py
 msgid "Only a line that still stands can be corrected."
 msgstr "Исправить можно только действующую запись."
+
+#: backend/apps/learning/study_lists.py
+msgid "A grade is from 1 to 5, in half steps."
+msgstr "Оценка — от 1 до 5, с шагом 0,5."
+
+#: backend/apps/learning/study_lists.py
+#, python-format
+msgid "%(name)s already has a line for this topic. Correct it first if it's wrong."
+msgstr "У %(name)s уже есть запись по этой теме. Если она ошибочна, сначала исправьте её."
+
+#: backend/apps/learning/study_lists.py
+msgid "Pick at least one student."
+msgstr "Выберите хотя бы одного ученика."
+
+#: backend/apps/learning/study_lists.py
+#, python-format
+msgid "Write at most %(n)d lines at once."
+msgstr "За раз можно внести не больше %(n)d записей."
+
+#: backend/apps/learning/study_lists.py
+msgid "Each student can appear only once."
+msgstr "Каждый ученик может быть указан только один раз."
+
+#: backend/apps/learning/study_lists.py
+msgid "Pick the new grade."
+msgstr "Выберите новую оценку."

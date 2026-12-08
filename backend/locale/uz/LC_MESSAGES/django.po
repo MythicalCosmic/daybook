@@ -31502,10 +31502,6 @@ msgid "Pick a topic and a student of this list."
 msgstr "Shu ro‘yxatdagi mavzu va o‘quvchini tanlang."
 
 #: backend/apps/learning/study_lists.py
-msgid "This student already has a line for this topic. Correct it first if it's wrong."
-msgstr "Bu o‘quvchida shu mavzu bo‘yicha yozuv bor. Agar u xato bo‘lsa, avval uni tuzating."
-
-#: backend/apps/learning/study_lists.py
 msgid "Write why this line is wrong."
 msgstr "Bu yozuv nima uchun xato ekanini yozing."
 
@@ -31516,3 +31512,29 @@ msgstr "Bu ro‘yxatda bunday yozuv yo‘q."
 #: backend/apps/learning/study_lists.py
 msgid "Only a line that still stands can be corrected."
 msgstr "Faqat amaldagi yozuvni tuzatish mumkin."
+
+#: backend/apps/learning/study_lists.py
+msgid "A grade is from 1 to 5, in half steps."
+msgstr "Baho 1–5 oralig‘ida, yarim ball qadam bilan qo‘yiladi."
+
+#: backend/apps/learning/study_lists.py
+#, python-format
+msgid "%(name)s already has a line for this topic. Correct it first if it's wrong."
+msgstr "%(name)s uchun shu mavzu bo‘yicha yozuv bor. Agar u xato bo‘lsa, avval uni tuzating."
+
+#: backend/apps/learning/study_lists.py
+msgid "Pick at least one student."
+msgstr "Kamida bitta o‘quvchini tanlang."
+
+#: backend/apps/learning/study_lists.py
+#, python-format
+msgid "Write at most %(n)d lines at once."
+msgstr "Bir martada ko‘pi bilan %(n)d ta yozuv kiritish mumkin."
+
+#: backend/apps/learning/study_lists.py
+msgid "Each student can appear only once."
+msgstr "Har bir o‘quvchi faqat bir marta bo‘lishi mumkin."
+
+#: backend/apps/learning/study_lists.py
+msgid "Pick the new grade."
+msgstr "Yangi bahoni tanlang."

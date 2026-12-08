@@ -20,7 +20,29 @@ import { company, json, manager, me } from "@/test/fixtures";
 import { mountWithProviders as mountRaw } from "@/test/plugins";
 
 import en from "../i18n/en.json";
-import { cellHistory, cellKey, cellsOf, dayMonth, dottedDay, journalOf, parseTitles, percentOf, progressOf, shortDigest, shortName, standingLine, stateCounts } from "../lists";
+import {
+  cellHistory,
+  cellKey,
+  cellsOf,
+  dayMonth,
+  dottedDay,
+  formatAverage,
+  formatGrade,
+  gradesOf,
+  gradeTone,
+  gridRows,
+  isGrade,
+  journalOf,
+  lineNote,
+  parseTitles,
+  percentOf,
+  progressOf,
+  rankingOf,
+  shortDigest,
+  shortName,
+  standingLine,
+  stateCounts,
+} from "../lists";
 import ListPage from "../pages/ListPage.vue";
 import ListsPage from "../pages/ListsPage.vue";
 import { routes } from "../routes";
@@ -123,6 +145,8 @@ const student = (id: number, number: number, name: string, extra: Partial<StudyS
 const mark = (fields: Partial<StudyMark> & Pick<StudyMark, "id" | "number" | "topic_id" | "student_id">): StudyMark => ({
   kind: "studied",
   studied_on: "2026-11-18",
+  grade: null,
+  grade_in_note: false,
   note: "",
   corrects_id: null,
   corrected_by_id: null,
@@ -171,6 +195,7 @@ const row = (overrides: Partial<StudyListRow> = {}): StudyListRow => ({
   students: 2,
   studied: 3,
   cells: 6,
+  average: null,
   created_at: "2026-11-17T05:00:00Z",
   sealed_at: null,
   ...overrides,
@@ -415,7 +440,8 @@ describe("one list", () => {
     expect(seal).toContain("Sealed by Dilnoza Karimova");
     expect(seal).toContain("9f86d081884c");
     expect(seal).not.toContain(SEAL);
-    for (const action of ["list-add-topics", "list-add-students", "list-seal", "list-more"]) expect(wrapper.find(`[data-testid="${action}"]`).exists()).toBe(false);
+    // The menu stays for the spreadsheet and a copy; nothing that writes is offered.
+    for (const action of ["list-add-topics", "list-add-students", "list-seal", "list-grade"]) expect(wrapper.find(`[data-testid="${action}"]`).exists()).toBe(false);
     expect(wrapper.find('[data-cell="3:11"]').exists()).toBe(false);
     // A held cell still opens to be read.
     expect(wrapper.find('[data-cell="1:11"]').exists()).toBe(true);
@@ -465,5 +491,159 @@ describe("one list", () => {
     await settle();
     expect(inBody('[data-testid="cell-line"]')).not.toBeNull();
     expect(inBody('[data-testid="cell-correct"]')).toBeNull();
+  });
+});
+
+
+// Grades: line 2 (Madina, topic 1) holds 4.5, line 4 (Alisher, topic 1) 5, line 5 (Madina,
+// topic 2) 3. Line 1 held 2 but was taken back, so it no longer counts.
+const graded = (): StudyListDetail =>
+  detail({
+    marks: marks().map((line) => ({ ...line, grade: ({ 101: 2, 102: 4.5, 104: 5, 105: 3 } as Record<number, number>)[line.id] ?? null })),
+  });
+
+describe("grades", () => {
+  it("are 1 to 5 in half steps, read by tone and written in the reader's language", () => {
+    expect([1, 4.5, 5].every(isGrade)).toBe(true);
+    expect([0, 0.5, 5.5, 4.3, Number.NaN].some(isGrade)).toBe(false);
+    expect([5, 4.8, 4.5, 4, 3.5, 3, 2.5, 1].map(gradeTone)).toEqual(["excellent", "excellent", "good", "good", "fair", "fair", "poor", "poor"]);
+    expect(formatGrade(4.5, "uz")).toBe("4,5");
+    expect(formatGrade(5, "en")).toBe("5");
+    expect(formatAverage(4.75, "en")).toBe("4.8");
+    expect(formatAverage(5, "ru")).toBe("5,0");
+    expect(formatAverage(null)).toBe("");
+    expect(lineNote({ note: "4.5 ball", grade_in_note: true })).toBe("");
+    expect(lineNote({ note: "Retold it", grade_in_note: false })).toBe("Retold it");
+  });
+
+  it("average the standing lines per student and per topic, and spread by the whole grade", () => {
+    const summary = gradesOf(graded());
+    expect(summary.average).toBeCloseTo(12.5 / 3);
+    expect(summary.graded).toBe(3);
+    expect(summary.byStudent[11]).toEqual({ average: 5, graded: 1 });
+    expect(summary.byStudent[12]).toEqual({ average: 3.75, graded: 2 });
+    expect(summary.byTopic[1]).toEqual({ average: 4.75, graded: 2 });
+    expect(summary.byTopic[3]).toEqual({ average: null, graded: 0 });
+    expect(summary.spread).toEqual({ 1: 0, 2: 0, 3: 1, 4: 1, 5: 1 });
+  });
+
+  it("rank students by average, ungraded last, with the topics each still lacks", () => {
+    const list = graded();
+    const ranking = rankingOf({ ...list, students: [...list.students, student(13, 3, "Nodir Aliyev")] });
+    expect(ranking.map((row) => [row.student.name, row.place, row.average])).toEqual([
+      ["Alisher Valiyev", 1, 5],
+      ["Madina Saidova", 2, 3.75],
+      ["Nodir Aliyev", null, null],
+    ]);
+    expect(ranking[0]!.missing.map((topic) => topic.number)).toEqual([2, 3]);
+    expect(ranking[1]!.studied).toBe(2);
+  });
+
+  it("write the grid for a spreadsheet: grades, a day without one, averages", () => {
+    const list = graded();
+    list.marks.push(mark({ id: 106, number: 6, topic_id: 3, student_id: 11, studied_on: "2026-11-21" }));
+    const rows = gridRows(list, { number: "#", topic: "Topic", average: "Average" }, "en");
+    expect(rows[0]).toEqual(["#", "Topic", "Alisher Valiyev", "Madina Saidova", "Average"]);
+    expect(rows[1]).toEqual(["1", "Tovarni qabul qilish", "5", "4.5", "4.8"]);
+    expect(rows[3]).toEqual(["3", "Kassa intizomi", "✓ 21.11", "", ""]);
+    expect(rows[4]).toEqual(["", "Average", "5.0", "3.8", "4.2"]);
+  });
+
+  it("show in the grid with each student's average", async () => {
+    stub({ "GET learning/lists/7/": () => json(graded()) });
+    const app = await pageApp("/c/1/learning/lists/7");
+    const { wrapper } = mountWithProviders(ListPage, { plugins: app.plugins });
+    await settle();
+    expect(wrapper.find('[data-cell="1:11"] [data-grade="5"]').exists()).toBe(true);
+    expect(wrapper.find('[data-cell="1:12"]').text()).toContain("4.5");
+    expect(wrapper.find('[data-testid="list-average"]').text()).toContain("4.2");
+  });
+
+  it("are picked when a line is written, halves with +½", async () => {
+    let shown = detail();
+    const calls = stub({
+      "GET learning/lists/7/": () => json(shown),
+      "POST learning/lists/7/marks/": (call) => {
+        const sent = call.body as { topic_id: number; student_id: number; grade: number };
+        shown = { ...shown, marks: [...shown.marks, mark({ id: 106, number: 6, topic_id: sent.topic_id, student_id: sent.student_id, grade: sent.grade })] };
+        return json(shown);
+      },
+    });
+    const app = await pageApp("/c/1/learning/lists/7");
+    const { wrapper } = mountWithProviders(ListPage, { plugins: app.plugins });
+    await settle();
+    await wrapper.find('[data-cell="3:11"]').trigger("click");
+    await settle();
+    inBody<HTMLButtonElement>('[data-testid="mark-form"] [data-grade-button="4"]')!.click();
+    await settle();
+    inBody<HTMLButtonElement>('[data-testid="mark-form"] [data-grade-half]')!.click();
+    await settle();
+    inBody<HTMLButtonElement>('[data-testid="mark-write"]')!.click();
+    await settle();
+    expect(calls.find((call) => call.method === "POST" && call.path === "learning/lists/7/marks/")?.body).toMatchObject({ topic_id: 3, student_id: 11, grade: 4.5 });
+    expect(wrapper.find('[data-cell="3:11"] [data-grade="4.5"]').exists()).toBe(true);
+  });
+
+  it("go in for a whole topic at once, skipping who already has a line", async () => {
+    const calls = stub({
+      "GET learning/lists/7/": () => json(detail()),
+      "POST learning/lists/7/marks/bulk/": () => json(detail()),
+    });
+    const app = await pageApp("/c/1/learning/lists/7");
+    const { wrapper } = mountWithProviders(ListPage, { plugins: app.plugins });
+    await settle();
+    await wrapper.find('[data-testid="list-grade"]').trigger("click");
+    await settle();
+    const dialog = inBody('[data-testid="batch-dialog"]')!;
+    // Topic 1 is complete, so the dialog starts on topic 2, where only Madina has a line.
+    expect(inBody('[data-batch-student="12"]')!.textContent).toContain("20.11");
+    expect(inBody('[data-batch-student="11"] [data-testid="grade-picker"]')).not.toBeNull();
+    expect(inBody<HTMLButtonElement>('[data-testid="batch-save"]')!.disabled).toBe(true);
+    dialog.querySelector<HTMLButtonElement>('[data-everyone="5"]')!.click();
+    await settle();
+    inBody<HTMLButtonElement>('[data-testid="batch-save"]')!.click();
+    await settle();
+    expect(calls.find((call) => call.path === "learning/lists/7/marks/bulk/")?.body).toEqual({
+      topic_id: 2,
+      studied_on: todayIn("Asia/Tashkent"),
+      items: [{ student_id: 11, grade: 5 }],
+    });
+  });
+
+  it("change through a correction and a new line, with the reason", async () => {
+    const calls = stub({
+      "GET learning/lists/7/": () => json(graded()),
+      "POST learning/lists/7/marks/104/regrade/": () => json(graded()),
+    });
+    const app = await pageApp("/c/1/learning/lists/7");
+    const { wrapper } = mountWithProviders(ListPage, { plugins: app.plugins });
+    await settle();
+    await wrapper.find('[data-cell="1:11"]').trigger("click");
+    await settle();
+    expect(inBody('[data-testid="cell-grade"]')?.textContent).toBe("5");
+    inBody<HTMLButtonElement>('[data-testid="cell-regrade"]')!.click();
+    await settle();
+    const confirmButton = () => inBody<HTMLButtonElement>('[data-testid="regrade-confirm"]')!;
+    expect(confirmButton().disabled).toBe(true);
+    inBody<HTMLButtonElement>('[data-testid="regrade-form"] [data-grade-button="3"]')!.click();
+    type(inBody<HTMLTextAreaElement>('[data-testid="regrade-form"] textarea'), "Mavzuni chalkashtirdi");
+    await settle();
+    confirmButton().click();
+    await settle();
+    expect(calls.find((call) => call.path === "learning/lists/7/marks/104/regrade/")?.body).toEqual({ grade: 3, reason: "Mavzuni chalkashtirdi" });
+  });
+
+  it("add up in the results: the ranking, the spread and each topic's average", async () => {
+    stub({ "GET learning/lists/7/": () => json(graded()) });
+    const app = await pageApp("/c/1/learning/lists/7");
+    const { wrapper } = mountWithProviders(ListPage, { plugins: app.plugins });
+    await settle();
+    const tab = wrapper.findAll("button").find((button) => button.text().includes(en["learning.lists.tabResults"]));
+    await tab!.trigger("click");
+    await settle();
+    const ranking = wrapper.find('[data-testid="results-ranking"]').text();
+    expect(ranking.indexOf("Alisher Valiyev")).toBeLessThan(ranking.indexOf("Madina Saidova"));
+    expect(wrapper.find('[data-testid="results-topics"]').text()).toContain("4.8");
+    expect(wrapper.find('[data-testid="results-spread"]').exists()).toBe(true);
   });
 });

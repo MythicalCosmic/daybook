@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 911 Trello API
-  version: 0.8.3
+  version: 0.8.4
   description: API for the employee mini app and the owner dashboard.
 paths:
   /api/v1/owner/auth/dev-login/:
@@ -18800,6 +18800,46 @@ paths:
                 items:
                   $ref: '#/components/schemas/LearningStudyCandidate'
           description: ''
+  /api/v1/owner/companies/{company_id}/learning/lists/{id}/copy/:
+    post:
+      operationId: companies_learning_lists_copy_create
+      description: 'Unchangeable lists: the register, its topics and students, its
+        lines and the seal.'
+      parameters:
+      - in: path
+        name: company_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - companies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningStudyCopyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LearningStudyCopyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LearningStudyCopyRequest'
+        required: true
+      security:
+      - ownerJwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningStudyList'
+          description: ''
   /api/v1/owner/companies/{company_id}/learning/lists/{id}/marks/:
     post:
       operationId: companies_learning_lists_marks_create
@@ -18876,6 +18916,92 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/LearningStudyCorrectRequest'
+        required: true
+      security:
+      - ownerJwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningStudyList'
+          description: ''
+  /api/v1/owner/companies/{company_id}/learning/lists/{id}/marks/{mark_id}/regrade/:
+    post:
+      operationId: companies_learning_lists_marks_regrade_create
+      description: 'Unchangeable lists: the register, its topics and students, its
+        lines and the seal.'
+      parameters:
+      - in: path
+        name: company_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      - in: path
+        name: mark_id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - companies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningStudyRegradeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LearningStudyRegradeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LearningStudyRegradeRequest'
+        required: true
+      security:
+      - ownerJwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningStudyList'
+          description: ''
+  /api/v1/owner/companies/{company_id}/learning/lists/{id}/marks/bulk/:
+    post:
+      operationId: companies_learning_lists_marks_bulk_create
+      description: 'Unchangeable lists: the register, its topics and students, its
+        lines and the seal.'
+      parameters:
+      - in: path
+        name: company_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - companies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningStudyBatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LearningStudyBatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LearningStudyBatchRequest'
         required: true
       security:
       - ownerJwtAuth: []
@@ -59631,6 +59757,37 @@ components:
       required:
       - kind
       - target_id
+    LearningStudyBatchItemRequest:
+      type: object
+      properties:
+        student_id:
+          type: integer
+        grade:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,1}(?:\.\d{0,1})?$
+          nullable: true
+        note:
+          type: string
+          maxLength: 300
+      required:
+      - student_id
+    LearningStudyBatchRequest:
+      type: object
+      properties:
+        topic_id:
+          type: integer
+        studied_on:
+          type: string
+          format: date
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LearningStudyBatchItemRequest'
+      required:
+      - items
+      - topic_id
     LearningStudyBranch:
       type: object
       properties:
@@ -59659,6 +59816,18 @@ components:
       - id
       - name
       - position
+    LearningStudyCopyRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        with_topics:
+          type: boolean
+          default: false
+      required:
+      - title
     LearningStudyCorrectRequest:
       type: object
       properties:
@@ -59754,6 +59923,11 @@ components:
         cells:
           type: integer
           description: Topics × students.
+        average:
+          type: number
+          format: double
+          nullable: true
+          description: The average grade of the standing lines; null with none.
         created_at:
           type: string
           format: date-time
@@ -59762,6 +59936,7 @@ components:
           format: date-time
           nullable: true
       required:
+      - average
       - branch
       - cells
       - created_at
@@ -59816,6 +59991,14 @@ components:
           type: string
           format: date
           nullable: true
+        grade:
+          type: number
+          format: double
+          nullable: true
+          description: 1 to 5 in half steps; null for a correction or no grade.
+        grade_in_note:
+          type: boolean
+          description: 'A line from before grades: its note only holds the grade.'
         note:
           type: string
         corrects_id:
@@ -59835,6 +60018,8 @@ components:
       - corrected_by_id
       - corrects_id
       - digest
+      - grade
+      - grade_in_note
       - id
       - kind
       - note
@@ -59863,6 +60048,11 @@ components:
           type: string
           format: date
           nullable: true
+        grade:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,1}(?:\.\d{0,1})?$
+          nullable: true
         note:
           type: string
           maxLength: 300
@@ -59881,6 +60071,20 @@ components:
           maxLength: 200
       required:
       - name
+    LearningStudyRegradeRequest:
+      type: object
+      properties:
+        grade:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,1}(?:\.\d{0,1})?$
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 300
+      required:
+      - grade
+      - reason
     LearningStudyStudent:
       type: object
       properties:

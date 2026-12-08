@@ -328,6 +328,8 @@ export interface StudyListRow {
   studied: number;
   /** Topics × students. */
   cells: number;
+  /** The average grade of the standing lines; null with none. */
+  average: number | null;
   created_at: string;
   sealed_at: string | null;
 }
@@ -364,6 +366,10 @@ export interface StudyMark {
   student_id: number;
   /** YYYY-MM-DD for "studied"; null for a correction. */
   studied_on: string | null;
+  /** 1 to 5 in half steps; null for a correction or a line without a grade. */
+  grade: number | null;
+  /** A line from before grades: its note only holds the grade ("4.5 ball"), so it isn't shown. */
+  grade_in_note: boolean;
   /** "studied": an optional note; "correction": the reason. */
   note: string;
   /** A correction: the line it takes back. */
@@ -427,5 +433,19 @@ export interface StudyMarkInput {
   student_id: number;
   /** YYYY-MM-DD; the server's default is today in company time, never in the future. */
   studied_on?: string;
+  /** 1 to 5 in half steps. */
+  grade?: number | null;
   note?: string;
+}
+
+/** One topic for several students at once: every line is written, or none is. */
+export interface StudyBatchInput {
+  topic_id: number;
+  studied_on?: string;
+  items: { student_id: number; grade?: number | null; note?: string }[];
+}
+
+export interface StudyCopyInput {
+  title: string;
+  with_topics?: boolean;
 }

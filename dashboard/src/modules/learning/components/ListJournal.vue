@@ -14,19 +14,22 @@ import type { TableColumn } from "@/components/table";
 import { useDataTable } from "@/components/useDataTable";
 import { useFormat } from "@/lib/useFormat";
 
-import { dottedDay, journalOf, shortDigest, type JournalLine } from "../lists";
+import { dottedDay, formatGrade, journalOf, lineNote, shortDigest, type JournalLine } from "../lists";
 import type { StudyListDetail } from "../types";
 
 const props = defineProps<{ list: StudyListDetail }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const fmt = useFormat();
 const table = useDataTable({ id: "learning.listJournal", pageSize: 200 });
 
 const lines = computed(() => journalOf(props.list));
 const struck = (line: JournalLine) => line.correctedBy !== null;
 const topicText = (line: JournalLine) => (line.topic ? `${line.topic.number}. ${line.topic.title}` : "—");
-const detailText = (line: JournalLine) => (line.mark.kind === "studied" ? [dottedDay(line.mark.studied_on), line.mark.note].filter(Boolean).join(" · ") : line.mark.note);
+const detailText = (line: JournalLine) =>
+  line.mark.kind === "studied"
+    ? [line.mark.grade !== null ? t("learning.lists.grade.short", { grade: formatGrade(line.mark.grade, locale.value) }) : "", dottedDay(line.mark.studied_on), lineNote(line.mark)].filter(Boolean).join(" · ")
+    : line.mark.note;
 
 const columns = computed<TableColumn<JournalLine>[]>(() => [
   { id: "number", header: "#", width: 64, numeric: true, hideable: false, value: (line) => line.mark.number },

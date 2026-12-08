@@ -178,3 +178,167 @@ export function shortDigest(digest: string | null | undefined, length: number): 
 export function studentLine(student: Pick<StudyStudent, "note" | "position">): string {
   return student.note || student.position || "";
 }
+
+// Grades ------------------------------------------------------------------------------------
+
+/** The whole grades a teacher taps; a half step (4.5) is the "+½" next to them. */
+export const GRADES = [1, 2, 3, 4, 5] as const;
+export const LOW_GRADE = 1;
+export const TOP_GRADE = 5;
+
+/** A grade as the server takes it: 1 to 5 in half steps. */
+export function isGrade(value: unknown): value is number {
+  return typeof value === "number" && value >= LOW_GRADE && value <= TOP_GRADE && Number.isInteger(value * 2);
+}
+
+export type GradeTone = "excellent" | "good" | "fair" | "poor";
+
+/** How a grade (or an average) reads: 5 excellent, 4 good, 3 fair, below that poor. */
+export function gradeTone(grade: number): GradeTone {
+  if (grade >= 4.75) return "excellent";
+  if (grade >= 3.75) return "good";
+  if (grade >= 2.75) return "fair";
+  return "poor";
+}
+
+/** The badge colours of each tone. */
+export const GRADE_TONE_CLASSES: Record<GradeTone, string> = {
+  excellent: "bg-success text-white",
+  good: "bg-success-soft text-success",
+  fair: "bg-warning-soft text-warning",
+  poor: "bg-danger-soft text-danger",
+};
+
+/** The bar colours of each tone (the results' spread and averages). */
+export const GRADE_BAR_CLASSES: Record<GradeTone, string> = {
+  excellent: "bg-success",
+  good: "bg-[color-mix(in_srgb,var(--c-success)_60%,transparent)]",
+  fair: "bg-warning",
+  poor: "bg-danger",
+};
+
+/** "4,5" / "5" (a grade) in the reader's language. */
+export function formatGrade(grade: number | null | undefined, locale = "uz"): string {
+  if (grade === null || grade === undefined) return "";
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(grade);
+}
+
+/** "4,8" / "5,0" (an average): always one decimal, so a column of them lines up. */
+export function formatAverage(average: number | null | undefined, locale = "uz"): string {
+  if (average === null || average === undefined) return "";
+  // The nudge keeps 4.45 (a float sum that lands on 4.4499…) rounding the way the server's exact sum does.
+  return new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Math.round(average * 10 + 1e-9) / 10);
+}
+
+export function averageOf(grades: readonly number[]): number | null {
+  if (!grades.length) return null;
+  return grades.reduce((sum, grade) => sum + grade, 0) / grades.length;
+}
+
+export interface GradeLine {
+  /** Average of the graded lines; null with none. */
+  average: number | null;
+  /** Lines with a grade. */
+  graded: number;
+}
+
+/** The spread's buckets: 5, 4–4.5, 3–3.5, 2–2.5 and 1–1.5, by the whole grade. */
+export type GradeSpread = Record<1 | 2 | 3 | 4 | 5, number>;
+
+export interface GradeSummary extends GradeLine {
+  byStudent: Record<number, GradeLine>;
+  byTopic: Record<number, GradeLine>;
+  spread: GradeSpread;
+}
+
+/** The grades of a list's standing lines: overall, per student, per topic and how they spread. */
+export function gradesOf(list: Pick<StudyListDetail, "topics" | "students" | "marks">): GradeSummary {
+  const perStudent = new Map<number, number[]>(list.students.map((student) => [student.id, []]));
+  const perTopic = new Map<number, number[]>(list.topics.map((topic) => [topic.id, []]));
+  const all: number[] = [];
+  const spread: GradeSpread = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  for (const cell of cellsOf(list.marks).values()) {
+    const grade = cell.standing?.grade;
+    if (grade === null || grade === undefined || !perStudent.has(cell.studentId) || !perTopic.has(cell.topicId)) continue;
+    all.push(grade);
+    perStudent.get(cell.studentId)!.push(grade);
+    perTopic.get(cell.topicId)!.push(grade);
+    spread[Math.min(TOP_GRADE, Math.max(LOW_GRADE, Math.floor(grade))) as keyof GradeSpread] += 1;
+  }
+  const line = (grades: number[]): GradeLine => ({ average: averageOf(grades), graded: grades.length });
+  return {
+    ...line(all),
+    byStudent: Object.fromEntries([...perStudent].map(([id, grades]) => [id, line(grades)])),
+    byTopic: Object.fromEntries([...perTopic].map(([id, grades]) => [id, line(grades)])),
+    spread,
+  };
+}
+
+export interface RankedStudent {
+  student: StudyStudent;
+  /** 1, 2, 3…; students with the same average and topics share a place. Null without a grade. */
+  place: number | null;
+  average: number | null;
+  graded: number;
+  /** Topics with a standing line. */
+  studied: number;
+  /** Topics still without one. */
+  missing: StudyTopic[];
+}
+
+/** Students by their average grade (then by how much they studied), ungraded ones last. */
+export function rankingOf(list: Pick<StudyListDetail, "topics" | "students" | "marks">): RankedStudent[] {
+  const cells = cellsOf(list.marks);
+  const grades = gradesOf(list);
+  const rows = list.students.map((student) => {
+    const missing = list.topics.filter((topic) => !cells.get(cellKey(topic.id, student.id))?.standing);
+    const line = grades.byStudent[student.id] ?? { average: null, graded: 0 };
+    return { student, place: null as number | null, average: line.average, graded: line.graded, studied: list.topics.length - missing.length, missing };
+  });
+  rows.sort((a, b) => {
+    if (a.average === null || b.average === null) {
+      if (a.average !== b.average) return a.average === null ? 1 : -1;
+    } else if (a.average !== b.average) return b.average - a.average;
+    return b.studied - a.studied || a.student.number - b.student.number;
+  });
+  let place = 0;
+  rows.forEach((row, index) => {
+    if (row.average === null) return;
+    const before = rows[index - 1];
+    if (!before || before.average !== row.average || before.studied !== row.studied) place = index + 1;
+    row.place = place;
+  });
+  return rows;
+}
+
+/**
+ * The grid as rows of text for a spreadsheet: a header (number, topic, each student, the
+ * average), one row per topic (a cell's grade, or its day when it has no grade), and the students'
+ * averages at the bottom.
+ */
+export function gridRows(
+  list: Pick<StudyListDetail, "topics" | "students" | "marks">,
+  labels: { number: string; topic: string; average: string },
+  locale = "uz",
+): string[][] {
+  const cells = cellsOf(list.marks);
+  const grades = gradesOf(list);
+  const header = [labels.number, labels.topic, ...list.students.map((student) => student.name), labels.average];
+  const body = list.topics.map((topic) => [
+    String(topic.number),
+    topic.title,
+    ...list.students.map((student) => {
+      const line = cells.get(cellKey(topic.id, student.id))?.standing;
+      if (!line) return "";
+      return line.grade !== null ? formatGrade(line.grade, locale) : `✓ ${dayMonth(line.studied_on)}`;
+    }),
+    formatAverage(grades.byTopic[topic.id]?.average, locale),
+  ]);
+  const footer = ["", labels.average, ...list.students.map((student) => formatAverage(grades.byStudent[student.id]?.average, locale)), formatAverage(grades.average, locale)];
+  return [header, ...body, footer];
+}
+
+/** A note worth showing under a line: not the grade an old line kept in its note. */
+export function lineNote(mark: Pick<StudyMark, "note" | "grade_in_note">): string {
+  return mark.grade_in_note ? "" : mark.note;
+}

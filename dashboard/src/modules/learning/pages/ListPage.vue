@@ -2,11 +2,34 @@
 /**
  * One unchangeable list (O‘zgarmas ro‘yxat): its header (state, teacher, branch, who opened it and
  * when; the chain of lines checked; who sealed it, when, and the start of the seal), the grid of
- * topics × students where a teacher writes who studied what and on what day, every line in order
- * as a bound journal, and a print of it all. Lines are never edited or deleted: a mistake is taken
+ * topics × students where a teacher writes who studied what, on what day and with what grade (on a
+ * phone, one card per topic), the results (averages, ranking, spread), every line in order as a
+ * bound journal, a print of it all and a spreadsheet. "Grade" writes a whole topic at once; "Copy"
+ * starts the next session with the same students. Lines are never edited or deleted: a mistake is taken
  * back by a correction, a new visible line with a reason. Sealing is final.
  */
-import { CalendarPlus, Check, Ellipsis, GraduationCap, LayoutGrid, ListPlus, Lock, MapPin, NotebookPen, Pencil, Printer, ScrollText, ShieldAlert, ShieldCheck, Trash2, UserPlus } from "@lucide/vue";
+import {
+  ChartColumn,
+  CalendarPlus,
+  Check,
+  Copy,
+  Ellipsis,
+  FileSpreadsheet,
+  GraduationCap,
+  LayoutGrid,
+  ListPlus,
+  Lock,
+  MapPin,
+  NotebookPen,
+  Pencil,
+  Printer,
+  ScrollText,
+  ShieldAlert,
+  ShieldCheck,
+  Star,
+  Trash2,
+  UserPlus,
+} from "@lucide/vue";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
@@ -23,23 +46,32 @@ import StatusPill from "@/components/StatusPill.vue";
 import UiButton from "@/components/UiButton.vue";
 import { useConfirm } from "@/components/useConfirm";
 import { toast } from "@/components/useToast";
+import { csvCell, downloadFile, safeFilename } from "@/lib/csv";
+import { useBreakpoints } from "@/lib/useBreakpoints";
 import { useFormat } from "@/lib/useFormat";
 import { useCompanyId, useCompanyStore } from "@/stores/company";
 
 import { learningApi, useApplyList, useRefresh, useStudyList } from "../api";
 import CellDialog from "../components/CellDialog.vue";
+import CopyListDialog from "../components/CopyListDialog.vue";
+import GradeBadge from "../components/GradeBadge.vue";
+import GradeTopicDialog from "../components/GradeTopicDialog.vue";
+import ListCards from "../components/ListCards.vue";
 import ListDialog from "../components/ListDialog.vue";
 import ListGrid from "../components/ListGrid.vue";
 import ListJournal from "../components/ListJournal.vue";
 import ListPrint from "../components/ListPrint.vue";
+import ListResults from "../components/ListResults.vue";
 import RenameDialog, { type RenameTarget } from "../components/RenameDialog.vue";
+import StudentDialog from "../components/StudentDialog.vue";
 import StudentsDialog from "../components/StudentsDialog.vue";
 import TopicsDialog from "../components/TopicsDialog.vue";
-import { cellsOf, LIST_STATE_TONES, progressOf, shortDigest } from "../lists";
+import { cellsOf, gradesOf, gridRows, LIST_STATE_TONES, progressOf, shortDigest } from "../lists";
 import type { StudyListDetail, StudyStudent, StudyTopic } from "../types";
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const fmt = useFormat();
+const { isPhone } = useBreakpoints();
 const route = useRoute();
 const router = useRouter();
 const company = useCompanyStore();
@@ -56,11 +88,15 @@ const canManage = computed(() => company.can("learning.manage"));
 const canWrite = computed(() => canManage.value && data.value?.state === "open");
 const cells = computed(() => cellsOf(data.value?.marks ?? []));
 const progress = computed(() => progressOf(data.value ?? { topics: [], students: [], marks: [] }));
+const grades = computed(() => gradesOf(data.value ?? { topics: [], students: [], marks: [] }));
+/** Grading needs topics and students to grade. */
+const canGrade = computed(() => canWrite.value && Boolean(data.value?.topics.length && data.value.students.length));
 const backTo = computed(() => `/c/${company.currentId}/learning/lists`);
 
-const tab = ref<"grid" | "journal">("grid");
+const tab = ref<"grid" | "results" | "journal">("grid");
 const tabs = computed(() => [
   { id: "grid", label: t("learning.lists.tabGrid"), icon: LayoutGrid },
+  { id: "results", label: t("learning.lists.tabResults"), icon: ChartColumn },
   { id: "journal", label: t("learning.lists.tabJournal"), icon: ScrollText, count: data.value?.marks.length },
 ]);
 
@@ -69,13 +105,46 @@ const tabs = computed(() => [
 const addingTopics = ref(false);
 const addingStudents = ref(false);
 const editingDetails = ref(false);
+const copying = ref(false);
+const grading = ref(false);
+const gradingTopic = ref<number | null>(null);
 
-const moreItems = computed<MenuEntry[]>(() => [
-  { label: t("learning.lists.editDetails"), icon: Pencil, onSelect: () => (editingDetails.value = true) },
-  ...(data.value && !data.value.marks.length
-    ? ([{ type: "separator" }, { label: t("learning.lists.delete"), icon: Trash2, danger: true, onSelect: () => void remove() }] as MenuEntry[])
-    : []),
-]);
+function gradeTopic(topicId: number | null = null): void {
+  gradingTopic.value = topicId;
+  grading.value = true;
+}
+
+/** On a phone the header keeps "Grade" and the menu; everything else moves into the menu. */
+const moreItems = computed<MenuEntry[]>(() => {
+  const current = data.value;
+  const items: MenuEntry[] = [];
+  if (isPhone.value) {
+    if (canWrite.value) {
+      items.push(
+        { label: t("learning.lists.addTopics"), icon: ListPlus, onSelect: () => (addingTopics.value = true) },
+        { label: t("learning.lists.addStudents"), icon: UserPlus, onSelect: () => (addingStudents.value = true) },
+      );
+    }
+    items.push({ label: t("learning.lists.print.button"), icon: Printer, onSelect: print });
+  }
+  items.push({ label: t("learning.lists.export"), icon: FileSpreadsheet, onSelect: exportGrid });
+  if (canManage.value && current?.students.length) items.push({ label: t("learning.lists.copy.menu"), icon: Copy, onSelect: () => (copying.value = true) });
+  if (canWrite.value) {
+    items.push({ label: t("learning.lists.editDetails"), icon: Pencil, onSelect: () => (editingDetails.value = true) });
+    if (isPhone.value) items.push({ type: "separator" }, { label: t("learning.lists.seal"), icon: Lock, onSelect: () => void seal() });
+    if (current && !current.marks.length) items.push({ type: "separator" }, { label: t("learning.lists.delete"), icon: Trash2, danger: true, onSelect: () => void remove() });
+  }
+  return items;
+});
+
+/** The grid as a spreadsheet (CSV that Excel opens): grades, or the day without one, and averages. */
+function exportGrid(): void {
+  const current = data.value;
+  if (!current) return;
+  const rows = gridRows(current, { number: "#", topic: t("learning.lists.topic.label"), average: t("learning.lists.grade.average") }, locale.value);
+  const text = "\ufeff" + rows.map((row) => row.map((cell) => csvCell(cell, ";")).join(";")).join("\r\n") + "\r\n";
+  downloadFile(safeFilename(current.title || "list", "csv"), text);
+}
 
 function print(): void {
   window.print();
@@ -153,13 +222,19 @@ async function removeStudent(student: StudyStudent): Promise<void> {
   if (answer) toast.success(t("learning.lists.student.removed"));
 }
 
-// A cell ------------------------------------------------------------------------------------
+// A cell and a student ----------------------------------------------------------------------
 
 const cellOpen = ref(false);
 const cellAt = ref({ topicId: 0, studentId: 0 });
 function openCell(topicId: number, studentId: number): void {
   cellAt.value = { topicId, studentId };
   cellOpen.value = true;
+}
+const studentOpen = ref(false);
+const studentAt = ref(0);
+function openStudent(studentId: number): void {
+  studentAt.value = studentId;
+  studentOpen.value = true;
 }
 
 const emptyGrid = computed(() => {
@@ -193,17 +268,20 @@ const emptyGrid = computed(() => {
         :tabs="tabs"
       >
         <template #actions>
-          <UiButton variant="secondary" :icon="Printer" data-testid="list-print" @click="print">{{ t("learning.lists.print.button") }}</UiButton>
-          <template v-if="canWrite">
-            <UiButton variant="secondary" :icon="ListPlus" data-testid="list-add-topics" @click="addingTopics = true">{{ t("learning.lists.addTopics") }}</UiButton>
-            <UiButton variant="secondary" :icon="UserPlus" data-testid="list-add-students" @click="addingStudents = true">{{ t("learning.lists.addStudents") }}</UiButton>
-            <UiButton variant="primary" :icon="Lock" data-testid="list-seal" @click="seal">{{ t("learning.lists.seal") }}</UiButton>
-            <DropdownMenu :items="moreItems" width="220px">
-              <template #trigger>
-                <IconButton :icon="Ellipsis" variant="secondary" :label="t('common.more')" data-testid="list-more" />
-              </template>
-            </DropdownMenu>
+          <template v-if="!isPhone">
+            <IconButton :icon="Printer" variant="secondary" :label="t('learning.lists.print.button')" data-testid="list-print" @click="print" />
+            <template v-if="canWrite">
+              <UiButton variant="secondary" :icon="ListPlus" data-testid="list-add-topics" @click="addingTopics = true">{{ t("learning.lists.addTopics") }}</UiButton>
+              <UiButton variant="secondary" :icon="UserPlus" data-testid="list-add-students" @click="addingStudents = true">{{ t("learning.lists.addStudents") }}</UiButton>
+              <UiButton variant="secondary" :icon="Lock" data-testid="list-seal" @click="seal">{{ t("learning.lists.seal") }}</UiButton>
+            </template>
           </template>
+          <UiButton v-if="canGrade" variant="primary" :icon="Star" data-testid="list-grade" @click="gradeTopic()">{{ t("learning.lists.batch.button") }}</UiButton>
+          <DropdownMenu :items="moreItems" width="230px">
+            <template #trigger>
+              <IconButton :icon="Ellipsis" variant="secondary" :label="t('common.more')" data-testid="list-more" />
+            </template>
+          </DropdownMenu>
         </template>
         <template #meta>
           <StatusPill :tone="LIST_STATE_TONES[data.state]" :icon="data.state === 'sealed' ? Lock : undefined" :label="t(`learning.lists.state.${data.state}`)" />
@@ -239,6 +317,9 @@ const emptyGrid = computed(() => {
           <span>{{ t("learning.lists.sealedBy", { name: data.sealed_by || "—", day: data.sealed_at ? fmt.instant(data.sealed_at, "date") : "—" }) }}</span>
           <code class="rounded-[6px] bg-surface-2 px-1.5 py-0.5 font-mono text-xs text-fg dark:bg-surface-3" :title="data.seal_digest">{{ shortDigest(data.seal_digest, 12) }}</code>
         </span>
+        <span v-if="grades.average !== null" class="inline-flex items-center gap-2 text-sm text-muted" data-testid="list-average">
+          <GradeBadge :grade="grades.average" average size="sm" />{{ t("learning.lists.grade.average") }}
+        </span>
         <div class="flex min-w-[min(100%,220px)] flex-1 items-center gap-2.5 sm:ml-auto sm:max-w-[340px]">
           <ProgressBar class="flex-1" size="sm" :value="progress.studied" :max="progress.cells || 1" tone="success" :label="t('learning.lists.col.progress')" />
           <span class="shrink-0 text-xs text-muted tabular-nums">{{ t("learning.lists.progress", { studied: progress.studied, cells: progress.cells, percent: progress.percent }) }}</span>
@@ -257,18 +338,37 @@ const emptyGrid = computed(() => {
           </EmptyState>
         </div>
         <template v-else>
-          <ListGrid
+          <ListCards
+            v-if="isPhone"
             :list="data"
             :cells="cells"
             :progress="progress"
+            :grades="grades"
             :can-write="canWrite"
             @open="openCell"
+            @grade-topic="gradeTopic"
+            @edit-topic="editTopic"
+            @remove-topic="removeTopic"
+          />
+          <ListGrid
+            v-else
+            :list="data"
+            :cells="cells"
+            :progress="progress"
+            :grades="grades"
+            :can-write="canWrite"
+            @open="openCell"
+            @open-student="openStudent"
             @edit-topic="editTopic"
             @remove-topic="removeTopic"
             @edit-student="editStudent"
             @remove-student="removeStudent"
           />
           <div class="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="inline-flex gap-0.5" aria-hidden="true"><GradeBadge :grade="5" size="xs" /><GradeBadge :grade="4" size="xs" /><GradeBadge :grade="3" size="xs" /><GradeBadge :grade="2" size="xs" /></span>
+              {{ t("learning.lists.legend.grade") }}
+            </span>
             <span class="inline-flex items-center gap-1.5">
               <span class="inline-grid h-4 w-5 place-items-center rounded-[4px] bg-success-soft text-success" aria-hidden="true"><Check :size="10" :stroke-width="3" /></span>
               {{ t("learning.lists.legend.studied") }}
@@ -281,6 +381,9 @@ const emptyGrid = computed(() => {
           </div>
         </template>
       </template>
+      <ListResults v-else-if="tab === 'results'" :list="data" :grades="grades" :progress="progress" @open-student="openStudent" @grade-topic="(topicId) => (canGrade ? gradeTopic(topicId) : undefined)">
+        <UiButton v-if="canGrade" variant="primary" :icon="Star" @click="gradeTopic()">{{ t("learning.lists.batch.button") }}</UiButton>
+      </ListResults>
       <ListJournal v-else :list="data" />
 
       <CellDialog v-model:open="cellOpen" :list="data" :topic-id="cellAt.topicId" :student-id="cellAt.studentId" :can-write="canWrite" />
@@ -288,6 +391,9 @@ const emptyGrid = computed(() => {
       <StudentsDialog v-if="canWrite" v-model:open="addingStudents" :list="data" />
       <RenameDialog v-if="canWrite" v-model:open="renameOpen" :list-id="data.id" :target="renameTarget" />
       <ListDialog v-if="canWrite" v-model:open="editingDetails" :list="data" />
+      <GradeTopicDialog v-if="canGrade" v-model:open="grading" :list="data" :topic-id="gradingTopic" />
+      <StudentDialog v-model:open="studentOpen" :list="data" :student-id="studentAt" :cells="cells" :grades="grades" :progress="progress" @open-cell="openCell" />
+      <CopyListDialog v-if="canManage" v-model:open="copying" :list="data" />
       <ListPrint :list="data" :cells="cells" :progress="progress" />
     </template>
   </div>

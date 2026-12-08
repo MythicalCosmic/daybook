@@ -6,8 +6,11 @@ routed by `owner_urls_lists.py` under `/api/v1/owner/companies/<id>/learning/lis
     lists/{id}/topics/ (+ {tid}/)        add topics; rename or remove one no line mentions yet
     lists/{id}/students/ (+ {sid}/)      add staff or typed-in names; change or remove one unused
     lists/{id}/candidates/?q=            staff who could be added
-    lists/{id}/marks/                    write a line ("studied")
+    lists/{id}/marks/                    write a line ("studied"), with an optional grade
+    lists/{id}/marks/bulk/               one topic for several students at once (all or none)
     lists/{id}/marks/{mid}/correct/      take a line back, with the reason
+    lists/{id}/marks/{mid}/regrade/      a new grade: a correction and a new line, in one go
+    lists/{id}/copy/                     a new list with the same students (and topics)
     lists/{id}/seal/                     seal the list: final
 
 Reading needs `learning.view` (or `learning.manage`), every change `learning.manage`. A list of a
@@ -31,8 +34,11 @@ from apps.learning import queries, study_lists
 from apps.learning.models import StudyList
 from apps.learning.owner_api_courses import BRANCH, MANAGE, READ, LearningOn, Scope
 from apps.learning.serializers_lists import (
+    LearningStudyBatchSerializer,
     LearningStudyCandidateSerializer,
+    LearningStudyCopySerializer,
     LearningStudyCorrectSerializer,
+    LearningStudyRegradeSerializer,
     LearningStudyListRowSerializer,
     LearningStudyListSerializer,
     LearningStudyListWriteSerializer,
@@ -53,7 +59,10 @@ WRITES = (
     "students",
     "student",
     "marks",
+    "bulk",
     "correct",
+    "regrade",
+    "copy",
     "seal",
 )
 
@@ -259,8 +268,49 @@ class StudyListViewSet(LearningOn, Scope, OwnerViewSet):
             student_id=data["student_id"],
             studied_on=data.get("studied_on"),
             note=data.get("note", ""),
+            grade=data.get("grade"),
         )
         return self.answer(found)
+
+    @extend_schema(request=LearningStudyBatchSerializer, responses=LearningStudyListSerializer)
+    @action(detail=True, methods=["post"], url_path="marks/bulk")
+    def bulk(self, request, company_id, pk=None):
+        found = self.study_list(pk)
+        data = _valid(LearningStudyBatchSerializer, request.data)
+        study_lists.write_many(
+            found,
+            by=self.membership,
+            topic_id=data["topic_id"],
+            studied_on=data.get("studied_on"),
+            items=data["items"],
+        )
+        return self.answer(found)
+
+    @extend_schema(request=LearningStudyRegradeSerializer, responses=LearningStudyListSerializer)
+    @action(detail=True, methods=["post"], url_path=r"marks/(?P<mark_id>\d+)/regrade")
+    def regrade(self, request, company_id, pk=None, mark_id=None):
+        found = self.study_list(pk)
+        data = _valid(LearningStudyRegradeSerializer, request.data)
+        study_lists.regrade(
+            found,
+            by=self.membership,
+            mark_id=int(mark_id),
+            grade=data["grade"],
+            reason=data["reason"],
+        )
+        return self.answer(found)
+
+    @extend_schema(
+        request=LearningStudyCopySerializer, responses={201: LearningStudyListSerializer}
+    )
+    @action(detail=True, methods=["post"])
+    def copy(self, request, company_id, pk=None):
+        found = self.study_list(pk)
+        data = _valid(LearningStudyCopySerializer, request.data)
+        new = study_lists.copy_list(
+            found, by=self.membership, title=data["title"], with_topics=data["with_topics"]
+        )
+        return self.answer(new, status.HTTP_201_CREATED)
 
     @extend_schema(request=LearningStudyCorrectSerializer, responses=LearningStudyListSerializer)
     @action(detail=True, methods=["post"], url_path=r"marks/(?P<mark_id>\d+)/correct")

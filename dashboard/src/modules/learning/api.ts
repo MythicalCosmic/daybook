@@ -30,7 +30,9 @@ import type {
   PersonPage,
   Pick,
   StepKind,
+  StudyBatchInput,
   StudyCandidate,
+  StudyCopyInput,
   StudyListDetail,
   StudyListInput,
   StudyListRow,
@@ -128,6 +130,10 @@ export const learningApi = {
   removeStudent: (cid: number, id: number, studentId: number) => http.delete<StudyListDetail>(path(cid, `lists/${id}/students/${studentId}/`)),
   mark: (cid: number, id: number, input: StudyMarkInput) => http.post<StudyListDetail>(path(cid, `lists/${id}/marks/`), input),
   correct: (cid: number, id: number, markId: number, reason: string) => http.post<StudyListDetail>(path(cid, `lists/${id}/marks/${markId}/correct/`), { reason }),
+  markMany: (cid: number, id: number, input: StudyBatchInput) => http.post<StudyListDetail>(path(cid, `lists/${id}/marks/bulk/`), input),
+  regrade: (cid: number, id: number, markId: number, grade: number, reason: string) =>
+    http.post<StudyListDetail>(path(cid, `lists/${id}/marks/${markId}/regrade/`), { grade, reason }),
+  copyList: (cid: number, id: number, input: StudyCopyInput) => http.post<StudyListDetail>(path(cid, `lists/${id}/copy/`), input),
   seal: (cid: number, id: number) => http.post<StudyListDetail>(path(cid, `lists/${id}/seal/`)),
 };
 

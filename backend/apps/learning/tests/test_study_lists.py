@@ -349,3 +349,148 @@ def test_the_index_counts_standing_lines(company, boss, api):
     assert [r["id"] for r in api.get(url(company, "?state=sealed")).data] == []
     assert [r["id"] for r in api.get(url(company, "?q=november")).data] == [lid]
     assert study_lists.standing(StudyList.objects.get(pk=lid), 0, 0) is None
+
+
+def _grid(api, company, topics=("Serebran baby", "Polyoxidonium"), names=("Dildora", "Moxinur")):
+    data = new_list(api, company, teacher="Dilfuza")
+    lid = data["id"]
+    api.post(url(company, f"{lid}/topics/"), {"titles": list(topics)}, format="json")
+    data = api.post(
+        url(company, f"{lid}/students/"),
+        {"names": [{"name": name} for name in names]},
+        format="json",
+    ).data
+    return lid, data
+
+
+def test_a_line_carries_a_grade_in_half_steps_and_the_chain_covers_it(company, boss, api):
+    lid, data = _grid(api, company)
+    topic, student = data["topics"][0]["id"], data["students"][0]["id"]
+    for bad in ("0.5", "5.5", "4.3", "abc"):
+        response = api.post(
+            url(company, f"{lid}/marks/"),
+            {"topic_id": topic, "student_id": student, "grade": bad},
+            format="json",
+        )
+        assert response.status_code == 400, bad
+    data = api.post(
+        url(company, f"{lid}/marks/"),
+        {"topic_id": topic, "student_id": student, "grade": 4.5},
+        format="json",
+    ).data
+    line = cell(data, 1, 1)
+    assert line["grade"] == 4.5 and line["grade_in_note"] is False and data["intact"] is True
+    # The grade is part of the line's digest: changing it behind the app's back shows.
+    with connection.cursor() as cursor:
+        cursor.execute("UPDATE learning_studymark SET grade = 5 WHERE id = %s", [line["id"]])
+    assert api.get(url(company, f"{lid}/")).data["intact"] is False
+
+
+def test_lines_from_before_grades_read_their_grade_from_the_note(company, boss, api):
+    lid, data = _grid(api, company, names=("A", "B", "C"))
+    topic = data["topics"][0]["id"]
+    for student, note in zip(data["students"], ("4.5 ball", "5ball", "came late"), strict=True):
+        data = api.post(
+            url(company, f"{lid}/marks/"),
+            {"topic_id": topic, "student_id": student["id"], "note": note},
+            format="json",
+        ).data
+    assert [(cell(data, 1, n)["grade"], cell(data, 1, n)["grade_in_note"]) for n in (1, 2, 3)] == [
+        (4.5, True),
+        (5.0, True),
+        (None, False),
+    ]
+    assert data["intact"] is True
+    row = api.get(url(company)).data[0]
+    assert row["average"] == 4.75
+
+
+def test_a_whole_topic_at_once_is_written_entirely_or_not_at_all(company, boss, api):
+    lid, data = _grid(api, company, names=("A", "B", "C"))
+    topic = data["topics"][0]["id"]
+    a, b, c = (s["id"] for s in data["students"])
+    api.post(url(company, f"{lid}/marks/"), {"topic_id": topic, "student_id": c}, format="json")
+    clash = api.post(
+        url(company, f"{lid}/marks/bulk/"),
+        {"topic_id": topic, "items": [{"student_id": a, "grade": 5}, {"student_id": c}]},
+        format="json",
+    )
+    assert clash.status_code == 400 and "C" in str(clash.data)
+    assert len(api.get(url(company, f"{lid}/")).data["marks"]) == 1  # nothing of it was written
+    yesterday = company_today(company) - timedelta(days=1)
+    data = api.post(
+        url(company, f"{lid}/marks/bulk/"),
+        {
+            "topic_id": topic,
+            "studied_on": yesterday.isoformat(),
+            "items": [{"student_id": a, "grade": 5}, {"student_id": b, "grade": "3.5"}],
+        },
+        format="json",
+    ).data
+    assert [cell(data, 1, n)["grade"] for n in (1, 2)] == [5.0, 3.5]
+    assert cell(data, 1, 1)["studied_on"] == yesterday
+    assert [m["number"] for m in data["marks"]] == [1, 2, 3] and data["intact"] is True
+    twice = api.post(
+        url(company, f"{lid}/marks/bulk/"),
+        {"topic_id": topic, "items": [{"student_id": a}, {"student_id": a}]},
+        format="json",
+    )
+    assert twice.status_code == 400
+
+
+def test_a_new_grade_is_a_correction_and_a_new_line_in_one_go(company, boss, api):
+    lid, data = _grid(api, company)
+    topic, student = data["topics"][0]["id"], data["students"][0]["id"]
+    yesterday = company_today(company) - timedelta(days=1)
+    data = api.post(
+        url(company, f"{lid}/marks/"),
+        {"topic_id": topic, "student_id": student, "studied_on": yesterday.isoformat(), "note": "4 ball"},
+        format="json",
+    ).data
+    old = cell(data, 1, 1)
+    assert old["grade"] == 4.0
+    assert api.post(
+        url(company, f"{lid}/marks/{old['id']}/regrade/"), {"grade": 5, "reason": "x"}
+    ).status_code == 400
+    data = api.post(
+        url(company, f"{lid}/marks/{old['id']}/regrade/"),
+        {"grade": 5, "reason": "Retold it well"},
+        format="json",
+    ).data
+    new = cell(data, 1, 1)
+    assert [m["kind"] for m in data["marks"]] == ["studied", "correction", "studied"]
+    assert new["grade"] == 5.0 and new["studied_on"] == yesterday
+    assert new["note"] == ""  # the old note only held the old grade
+    assert data["marks"][1]["note"] == "Retold it well" and data["intact"] is True
+    again = api.post(
+        url(company, f"{lid}/marks/{old['id']}/regrade/"),
+        {"grade": 3, "reason": "Once more"},
+        format="json",
+    )
+    assert again.status_code == 400  # only a standing line takes a new grade
+
+
+def test_a_copy_is_the_next_session_with_the_same_students(company, boss, api, member):
+    aziz = member(company, first_name="Aziz", last_name="Karimov")
+    lid, data = _grid(api, company)
+    api.post(url(company, f"{lid}/students/"), {"member_ids": [aziz.pk]}, format="json")
+    data = api.post(
+        url(company, f"{lid}/marks/"),
+        {"topic_id": data["topics"][0]["id"], "student_id": data["students"][0]["id"], "grade": 5},
+        format="json",
+    ).data
+    api.post(url(company, f"{lid}/seal/"))
+    response = api.post(url(company, f"{lid}/copy/"), {"title": "December"}, format="json")
+    assert response.status_code == 201, response.data
+    copy = response.data
+    assert copy["id"] != lid and copy["state"] == "open" and copy["title"] == "December"
+    assert copy["teacher"] == "Dilfuza" and copy["topics"] == [] and copy["marks"] == []
+    assert [(s["number"], s["name"], s["member_id"]) for s in copy["students"]] == [
+        (1, "Dildora", None),
+        (2, "Moxinur", None),
+        (3, "Aziz Karimov", aziz.pk),
+    ]
+    with_topics = api.post(
+        url(company, f"{lid}/copy/"), {"title": "Again", "with_topics": True}, format="json"
+    ).data
+    assert [t["title"] for t in with_topics["topics"]] == ["Serebran baby", "Polyoxidonium"]

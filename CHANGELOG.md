@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.8.4 — 2026-12-08
+
+### Unchangeable lists: grades
+- **A grade on every line**, 1 to 5, with half points (4.5). The grid shows each grade in colour
+  (5 green, 4 light green, 3 amber, below that red) with the day under it, and every student and
+  topic shows its average. Lines written before grades that kept the grade in their note
+  ("4.5 ball") show it as their grade; nothing written is touched.
+- **Grade a whole topic at once** (Baholash): pick the topic and the day, tap each student's grade
+  or "everyone 5" and fix the few, write them all in one go. Students who already have a line are
+  skipped. Built for a phone: big buttons, a bottom sheet.
+- **Change a grade** in one step, with the reason: the old line is struck through and the new grade
+  is a new line, so the journal still shows what it was.
+- **Results** tab: the list's average, how much is graded and studied, the top students, how the
+  grades spread, students ranked by average with the topics each still lacks, and each topic's
+  average (which one to go over again). A student's name opens their card: every topic with its
+  grade.
+- **On a phone** the grid becomes one card per topic; the first unfinished topic is open, the
+  others fold to a row of small grade squares.
+- **Copy for the next session**: a new list with the same students, teacher and branch (and the
+  topics, if asked), named with today's date.
+- **Download for Excel**: the grid with grades and averages. The print and the journal show
+  grades too, and the lists page shows each list's average.
+
 ## 0.8.3 — 2026-11-21
 
 ### Unchangeable lists (O‘zgarmas ro‘yxat)
