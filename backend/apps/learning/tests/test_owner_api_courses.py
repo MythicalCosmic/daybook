@@ -97,13 +97,13 @@ def test_a_course_from_draft_to_people(company, boss, api, member):
     person = member(company)
     assigned = api.post(
         url(company, f"courses/{course_id}/assign/"),
-        {"member_ids": [person.pk], "due_on": "2026-12-01"},
+        {"member_ids": [person.pk], "due_on": "2030-12-01"},
         format="json",
     )
     assert assigned.json() == {"count": 1}
     row = Assignment.objects.get(course_id=course_id, membership=person)
     local = timezone.localtime(row.due_at, queries.zone(company))
-    assert local.strftime("%Y-%m-%d %H:%M:%S") == "2026-12-01 23:59:59"
+    assert local.strftime("%Y-%m-%d %H:%M:%S") == "2030-12-01 23:59:59"
     people = api.get(url(company, f"courses/{course_id}/people/")).json()
     assert people["counts"]["open"] == 1
     entry = people["results"][0]
