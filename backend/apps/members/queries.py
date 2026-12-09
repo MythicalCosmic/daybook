@@ -402,9 +402,17 @@ def former_member(membership: Membership) -> dict | None:
     )
     if row is None:
         return None
-    left_on = (row.details or {}).get("terminated_on") or row.created_at.date().isoformat()
     how = "blocked" if row.action == AuditLog.Action.MEMBER_BLOCKED else "left"
-    return {"left_on": left_on, "how": how}
+    return {"left_on": _left_on(row, membership.company), "how": how}
+
+
+def _left_on(row, company: Company) -> str:
+    """The day someone left: the termination day the log keeps, else the company's day the log
+    was written (02:00 in Tashkent is still the day before in UTC)."""
+    terminated = (row.details or {}).get("terminated_on")
+    if terminated:
+        return terminated
+    return timezone.localtime(row.created_at, ZoneInfo(company.timezone)).date().isoformat()
 
 
 def former_members(company: Company, member_ids: list[int]) -> dict[int, dict | None]:
@@ -423,9 +431,8 @@ def former_members(company: Company, member_ids: list[int]) -> dict[int, dict | 
         .distinct("target_id")
     )
     for row in rows:
-        left_on = (row.details or {}).get("terminated_on") or row.created_at.date().isoformat()
         how = "blocked" if row.action == AuditLog.Action.MEMBER_BLOCKED else "left"
-        found[row.target_id] = {"left_on": left_on, "how": how}
+        found[row.target_id] = {"left_on": _left_on(row, company), "how": how}
     return found
 
 
