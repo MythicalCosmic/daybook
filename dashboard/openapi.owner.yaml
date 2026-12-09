@@ -41900,7 +41900,7 @@ components:
           nullable: true
         kind:
           allOf:
-          - $ref: '#/components/schemas/BranchKindEnum'
+          - $ref: '#/components/schemas/CompaniesBranchKindEnum'
           description: |-
             The pharmacy rules apply at pharmacies only.
 
@@ -41974,16 +41974,6 @@ components:
       - latitude
       - longitude
       - name
-    BranchKindEnum:
-      enum:
-      - pharmacy
-      - warehouse
-      - office
-      type: string
-      description: |-
-        * `pharmacy` - Pharmacy
-        * `warehouse` - Warehouse
-        * `office` - Office
     BranchRequest:
       type: object
       properties:
@@ -42042,7 +42032,7 @@ components:
           nullable: true
         kind:
           allOf:
-          - $ref: '#/components/schemas/BranchKindEnum'
+          - $ref: '#/components/schemas/CompaniesBranchKindEnum'
           description: |-
             The pharmacy rules apply at pharmacies only.
 
@@ -43555,6 +43545,16 @@ components:
       - created_at
       - id
       - text
+    CompaniesBranchKindEnum:
+      enum:
+      - pharmacy
+      - warehouse
+      - office
+      type: string
+      description: |-
+        * `pharmacy` - Pharmacy
+        * `warehouse` - Warehouse
+        * `office` - Office
     CompaniesFeatureEnum:
       enum:
       - finance
@@ -64377,7 +64377,7 @@ components:
         code:
           type: string
         kind:
-          $ref: '#/components/schemas/BranchKindEnum'
+          $ref: '#/components/schemas/CompaniesBranchKindEnum'
         opens_at:
           type: string
           nullable: true
@@ -68279,7 +68279,7 @@ components:
           nullable: true
         kind:
           allOf:
-          - $ref: '#/components/schemas/BranchKindEnum'
+          - $ref: '#/components/schemas/CompaniesBranchKindEnum'
           description: |-
             The pharmacy rules apply at pharmacies only.
 
