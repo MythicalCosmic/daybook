@@ -386,3 +386,31 @@ def test_the_endpoint_answers_from_the_cache(get_live, staff, make, chilonzor, f
     assert len(again.captured_queries) <= 4
     assert response.json()["attendance"]["stays"][0]["person"] == staff.ali.pk
     assert AttendanceRecord.objects.count() == 1
+
+
+def test_a_task_closed_without_a_completion_moment_is_done_when_confirmed(
+    shop, staff, make, chilonzor
+):
+    make.task(
+        staff.ali, chilonzor, local(DAY, 9), by=staff.manager, status=Task.Status.DONE,
+        confirmed_at=local(DAY, 9, 40), title="Closed",
+    )  # fmt: skip
+    make.task(
+        staff.ali, chilonzor, local(DAY, 9) - timedelta(days=2), by=staff.manager,
+        status=Task.Status.DONE, confirmed_at=local(DAY, 8, 15), title="Closed today",
+    )  # fmt: skip
+    items = {item["title"]: item for item in build(shop, staff.owner)["tasks"]["items"]}
+    assert items["Closed"]["done"] == "2026-10-21T09:40:00+05:00"
+    assert items["Closed"]["late"] is True
+    assert items["Closed today"]["done"] == "2026-10-21T08:15:00+05:00"
+
+
+def test_a_readings_routine_for_the_whole_company_makes_no_point_of_its_own(shop, staff):
+    TaskTemplate.objects.create(
+        company=shop,
+        title="Every fridge",
+        due_time="09:00",
+        proof=Proof.READINGS,
+        readings=[{"key": "t", "label": "Muzlatgich", "unit": "°C", "min": "2", "max": "8"}],
+    )
+    assert build(shop, staff.owner)["readings"] is None
