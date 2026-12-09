@@ -2,6 +2,7 @@
 
 import pytest
 from django.core.cache import cache
+from django.utils import timezone
 
 from apps.console import pulse, registry
 from apps.members.permissions import Perm
@@ -98,3 +99,51 @@ def test_pulse_needs_dashboard_access_in_that_company(company, other_company, me
 
     assert owner_api(employee).get(pulse_url(company)).status_code == 403
     assert owner_api(owner).get(pulse_url(company)).status_code == 404
+
+
+def test_a_count_two_badges_share_runs_once_per_poll(company, member, owner_api):
+    calls = []
+
+    def pending(m):
+        calls.append(m.pk)
+        return 3
+
+    registry.register_queue(
+        "console.requests", perm=None, label="R", count=pending, items=lambda m, limit: []
+    )
+    registry.register_pulse("console.requests", perm=None, count=pending)
+    owner = member(company, "Owner")
+
+    counters = owner_api(owner).get(pulse_url(company)).data["counters"]
+
+    assert counters["console.requests"] == 3
+    assert counters["console.queue"] >= 3
+    assert calls == [owner.pk]
+    # Outside a poll nothing is remembered: "Needs you" counts afresh every time.
+    registry.queue_counts(owner)
+    registry.queue_counts(owner)
+    assert calls == [owner.pk] * 3
+
+
+def test_a_poll_reads_as_many_rows_with_more_waiting(company, member, owner_api):
+    """The real badges: the queries of an uncached poll don't grow with what waits."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from apps.members.models import Membership
+
+    owner = member(company, "Owner")
+    client = owner_api(owner)
+
+    def poll() -> int:
+        cache.clear()
+        with CaptureQueriesContext(connection) as ctx:
+            assert client.get(pulse_url(company)).status_code == 200
+        return len(ctx.captured_queries)
+
+    member(company, status=Membership.Status.PENDING, onboarded_at=timezone.now())
+    poll()  # the first one also makes the modules' settings rows
+    few = poll()
+    for _ in range(5):
+        member(company, status=Membership.Status.PENDING, onboarded_at=timezone.now())
+    assert poll() == few
