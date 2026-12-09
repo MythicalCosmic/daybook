@@ -2025,7 +2025,7 @@ class DefekturaView(StockView):
     )
     def get(self, request, company_id):
         rows = MissingRequest.objects.for_company(self.company).select_related(
-            "branch", "product", "requested_by"
+            "branch", "product", "requested_by__user"
         )
         scope = self.branches()
         if scope is not None:

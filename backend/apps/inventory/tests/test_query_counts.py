@@ -6,6 +6,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from apps.inventory import services
+from apps.inventory.models import MissingRequest
 from apps.inventory.tests.conftest import D, line, receive
 from apps.inventory.tests.factories import ProductFactory
 
@@ -66,3 +67,20 @@ def test_a_reviewed_count_reads_as_much_with_more_lines(
         client, f"{base(shop)}/counts/{big.pk}/"
     )
     assert queries_of(client, f"{base(shop)}/counts/") <= 6
+
+
+def test_the_defektura_reads_as_much_with_more_requests(
+    shop, owner, head, ali, chilonzor, owner_api
+):
+    def ask(by, name: str) -> None:
+        MissingRequest.objects.create(company=shop, branch=chilonzor, name=name, requested_by=by)
+
+    client = owner_api(owner)
+    url = f"{base(shop)}/defektura/"
+    ask(ali, "Sitramon")
+    few = queries_of(client, url)
+    for index, person in enumerate((owner, head, ali, head)):
+        ask(person, f"Validol {index}")
+
+    assert queries_of(client, url) == few
+    assert len(client.get(url).json()) == 5
