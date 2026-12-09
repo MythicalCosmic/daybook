@@ -15,6 +15,7 @@ from apps.accounts.models import User
 from apps.audit import services as audit
 from apps.audit.models import AuditLog
 from apps.companies.models import Company
+from apps.console import pulse
 from apps.core.exceptions import DomainError
 from apps.core.signals import send_on_commit
 from apps.core.uploads import accept_document
@@ -34,6 +35,9 @@ MAX_DAYS = 60
 MAX_RECORD_DAYS = 366
 TAKEN = (TimeOff.Status.PENDING, TimeOff.Status.APPROVED)
 REQUEST_KIND = "timeoff.request"
+# What a request, a cancel or a decision moves in open dashboards (their time off pages and the
+# badges), wherever it came from: the mini app, Telegram's buttons or the dashboard itself.
+PULSE_KEYS = ("timeoff.pending", "timeoff.time_off")
 APPROVED = gettext_lazy("Approved")
 REJECTED = gettext_lazy("Rejected")
 CANCELLED = gettext_lazy("Cancelled")
@@ -81,6 +85,7 @@ def request_time_off(
         _settle(time_off, TimeOff.Status.APPROVED, member.user)
     else:
         transaction.on_commit(partial(jobs.notify_time_off_requested.delay, time_off.pk))
+    _bump(member.company_id)
     return time_off
 
 
@@ -112,6 +117,7 @@ def decide(time_off_id: int, approve: bool, *, by: User) -> TimeOff:
         kind=REQUEST_KIND,
     )
     transaction.on_commit(partial(jobs.notify_time_off_decided.delay, time_off.pk))
+    _bump(time_off.company_id)
     return time_off
 
 
@@ -136,6 +142,7 @@ def cancel(time_off: TimeOff, *, by: Membership) -> TimeOff:
         by=by,
         previous_status=previous_status,
     )
+    _bump(time_off.company_id)
     return time_off
 
 
@@ -397,6 +404,10 @@ def add_public_holidays(company: Company, *, by: Membership, year: int) -> list[
 
 
 # Helpers --------------------------------------------------------------------------------
+
+
+def _bump(company_id: int) -> None:
+    transaction.on_commit(lambda: pulse.bump(company_id, *PULSE_KEYS))
 
 
 def _settle(time_off: TimeOff, status: TimeOff.Status, by: User) -> None:
