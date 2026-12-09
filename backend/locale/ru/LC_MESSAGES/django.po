@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: 911 Trello\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-12 02:56+0500\n"
+"POT-Creation-Date: 2026-12-10 03:32+0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: \n"
 "Language-Team: ru\n"
@@ -12,7 +12,9 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);\n"
+"Plural-Forms: nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || "
+"(n%100>=11 && n%100<=14)? 2 : 3);\n"
 
 #: backend/apps/accounts/admin.py backend/apps/briefings/models.py
 #: backend/apps/davomat/importing.py backend/apps/inventory/models.py
@@ -207,8 +209,7 @@ msgstr "Через %(minutes)d мин: %(title)s"
 msgid "I'll come"
 msgstr "Приду"
 
-#. Translators: the attendee's own answer on a button ("I can't come"), not
-#. their status.
+#. Translators: the attendee's own answer on a button ("I can't come"), not their status.
 #: backend/apps/agenda/bot_messages.py
 msgctxt "event answer button"
 msgid "Can't come"
@@ -419,8 +420,9 @@ msgid "A reminder can come at most a week before."
 msgstr "Напоминание можно поставить не раньше чем за неделю."
 
 #: backend/apps/agenda/services.py backend/apps/hr/hiring/services.py
-#: backend/apps/lifecycle/job_changes.py backend/apps/members/join_links.py
-#: backend/apps/members/owner_api.py backend/apps/members/services.py
+#: backend/apps/learning/study_lists.py backend/apps/lifecycle/job_changes.py
+#: backend/apps/members/join_links.py backend/apps/members/owner_api.py
+#: backend/apps/members/services.py
 msgid "Pick a branch of this company."
 msgstr "Выберите филиал этой компании."
 
@@ -511,8 +513,8 @@ msgid ""
 "One more pharmacy that costs about %(cost)s a month to run: the lowest "
 "balance would be %(low)s (%(date)s)."
 msgstr ""
-"Ещё одна аптека с расходами на содержание около %(cost)s в месяц: минимальный"
-" остаток составил бы %(low)s (%(date)s)."
+"Ещё одна аптека с расходами на содержание около %(cost)s в месяц: "
+"минимальный остаток составил бы %(low)s (%(date)s)."
 
 #: backend/apps/ai/agents/advisor.py
 #, python-format
@@ -529,8 +531,8 @@ msgid ""
 "Even then the money lasts the next %(days)s day: it fits, as long as the new "
 "pharmacy starts selling soon."
 msgid_plural ""
-"Even then the money lasts the next %(days)s days: it fits, as long as the new"
-" pharmacy starts selling soon."
+"Even then the money lasts the next %(days)s days: it fits, as long as the "
+"new pharmacy starts selling soon."
 msgstr[0] ""
 "Даже тогда денег хватит на ближайший %(days)s день: это по силам, если новая "
 "аптека скоро начнёт продавать."
@@ -547,15 +549,15 @@ msgstr "Советник"
 
 #: backend/apps/ai/agents/advisor.py
 msgid ""
-"Your business advisor: every Monday morning the weekly review of the business"
-" (what went well, what went wrong and three concrete suggestions, each tied "
-"to a number), the monthly one on the first, and answers about the business "
-"any time: can I afford a second pharmacy, where is my money going."
+"Your business advisor: every Monday morning the weekly review of the "
+"business (what went well, what went wrong and three concrete suggestions, "
+"each tied to a number), the monthly one on the first, and answers about the "
+"business any time: can I afford a second pharmacy, where is my money going."
 msgstr ""
-"Ваш бизнес-советник: каждый понедельник утром еженедельный обзор бизнеса (что"
-" получилось, что пошло не так и три конкретных предложения, каждое опирается "
-"на цифру), первого числа ежемесячный, и ответы о бизнесе в любое время: "
-"потяну ли я вторую аптеку, куда уходят мои деньги."
+"Ваш бизнес-советник: каждый понедельник утром еженедельный обзор бизнеса "
+"(что получилось, что пошло не так и три конкретных предложения, каждое "
+"опирается на цифру), первого числа ежемесячный, и ответы о бизнесе в любое "
+"время: потяну ли я вторую аптеку, куда уходят мои деньги."
 
 #: backend/apps/ai/agents/advisor.py
 msgid "The business review"
@@ -870,13 +872,13 @@ msgstr "Вечерний отчёт"
 msgid ""
 "Every workday evening, sum up the day in a few lines: how many tasks were "
 "done and how many are late (name the late ones and whose they are), who came "
-"to work late today, and today's sales at each pharmacy compared with the same"
-" weekday last week. Put anything unusual first."
+"to work late today, and today's sales at each pharmacy compared with the "
+"same weekday last week. Put anything unusual first."
 msgstr ""
 "Каждый рабочий вечер подведи итоги дня в нескольких строках: сколько задач "
 "выполнено и сколько просрочено (назови просроченные и чьи они), кто сегодня "
-"опоздал на работу и как прошли сегодняшние продажи каждой аптеки по сравнению"
-" с тем же днём прошлой недели. Необычное — в начале."
+"опоздал на работу и как прошли сегодняшние продажи каждой аптеки по "
+"сравнению с тем же днём прошлой недели. Необычное — в начале."
 
 #: backend/apps/ai/agents/custom_templates.py
 msgid "Monday: the best of last week"
@@ -900,12 +902,12 @@ msgstr "Кто на работе в 10:00"
 #: backend/apps/ai/agents/custom_templates.py
 msgid ""
 "Every workday at 10:00: who has not come to work yet, who came late today, "
-"and which pharmacy is short of people right now. If everyone is in, say so in"
-" one line."
+"and which pharmacy is short of people right now. If everyone is in, say so "
+"in one line."
 msgstr ""
-"Каждый рабочий день в 10:00: кто ещё не пришёл на работу, кто сегодня опоздал"
-" и в какой аптеке сейчас не хватает людей. Если все на месте — скажи об этом "
-"одной строкой."
+"Каждый рабочий день в 10:00: кто ещё не пришёл на работу, кто сегодня "
+"опоздал и в какой аптеке сейчас не хватает людей. Если все на месте — скажи "
+"об этом одной строкой."
 
 #: backend/apps/ai/agents/custom_templates.py
 msgid "Last week's biggest expenses"
@@ -928,8 +930,8 @@ msgstr "Месяц вкратце"
 #: backend/apps/ai/agents/custom_templates.py
 msgid ""
 "On the 1st of each month: last month in short. Sales and profit, the biggest "
-"expenses, how many tasks the team did on time, and what changed most from the"
-" month before. Five to eight lines."
+"expenses, how many tasks the team did on time, and what changed most from "
+"the month before. Five to eight lines."
 msgstr ""
 "1-го числа каждого месяца: прошлый месяц вкратце. Продажи и прибыль, "
 "крупнейшие расходы, сколько задач команда выполнила в срок и что изменилось "
@@ -955,15 +957,15 @@ msgstr "Аптека продала меньше обычного"
 
 #: backend/apps/ai/agents/custom_templates.py
 msgid ""
-"Every evening, compare today's sales at each pharmacy with its usual for this"
-" weekday (the average of the last four same weekdays). Name every pharmacy "
-"that sold more than 15 percent below its usual, with both numbers. If all are"
-" as usual, say so in one line."
+"Every evening, compare today's sales at each pharmacy with its usual for "
+"this weekday (the average of the last four same weekdays). Name every "
+"pharmacy that sold more than 15 percent below its usual, with both numbers. "
+"If all are as usual, say so in one line."
 msgstr ""
-"Каждый вечер сравни сегодняшние продажи каждой аптеки с её обычными для этого"
-" дня недели (среднее за последние четыре таких дня). Назови каждую аптеку, "
-"которая продала больше чем на 15 процентов меньше обычного, с обеими цифрами."
-" Если всё как обычно — скажи об этом одной строкой."
+"Каждый вечер сравни сегодняшние продажи каждой аптеки с её обычными для "
+"этого дня недели (среднее за последние четыре таких дня). Назови каждую "
+"аптеку, которая продала больше чем на 15 процентов меньше обычного, с обеими "
+"цифрами. Если всё как обычно — скажи об этом одной строкой."
 
 #: backend/apps/ai/agents/custom_templates.py
 msgid "Late work every morning"
@@ -1056,8 +1058,8 @@ msgstr ""
 "Каждое рабочее утро сообщает кадровикам, что требует внимания: истекающие "
 "документы и договоры, испытательные сроки, ожидаемые объяснительные и дни "
 "рождения. Перед днём зарплаты рассчитывает черновик и говорит, что ему "
-"мешает; может предложить премии тем, кто лучше всех выполняет задачи вовремя,"
-" а утверждает их человек."
+"мешает; может предложить премии тем, кто лучше всех выполняет задачи "
+"вовремя, а утверждает их человек."
 
 #: backend/apps/ai/agents/hr_assistant.py
 msgid "The morning HR note"
@@ -1217,8 +1219,8 @@ msgstr "Разошлёт утренние планы"
 #: backend/apps/ai/agents/morning_plan.py
 #, python-format
 msgid ""
-"Morning plan for %(to)s: %(due_today)s due today, %(late)s late, %(to_check)s"
-" to check"
+"Morning plan for %(to)s: %(due_today)s due today, %(late)s late, "
+"%(to_check)s to check"
 msgstr ""
 "Утренний план (%(to)s): сегодня к сроку — %(due_today)s, опаздывают — "
 "%(late)s, на проверке — %(to_check)s"
@@ -1342,11 +1344,11 @@ msgstr "Наставник"
 
 #: backend/apps/ai/agents/tutor.py
 msgid ""
-"Coaches the pharmacy's training: each week managers hear who is ahead and who"
-" needs help and why, with suggestions to act on in one tap (assign a course, "
-"a lesson that is missing, someone who could coach, a thank-you); after a hard"
-" test the person hears which lesson helps. It also writes questions from a "
-"page or a lesson and answers questions about the training."
+"Coaches the pharmacy's training: each week managers hear who is ahead and "
+"who needs help and why, with suggestions to act on in one tap (assign a "
+"course, a lesson that is missing, someone who could coach, a thank-you); "
+"after a hard test the person hears which lesson helps. It also writes "
+"questions from a page or a lesson and answers questions about the training."
 msgstr ""
 "Помогает с обучением сотрудников аптеки: каждую неделю руководители узнают, "
 "кто впереди, кому нужна помощь и почему, с предложениями в одно касание "
@@ -1716,8 +1718,7 @@ msgstr "Изменить в приложении"
 msgid "Late task"
 msgstr "Просроченная задача"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/ai/bot_messages.py backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "For: %(name)s"
@@ -1964,8 +1965,8 @@ msgstr[3] "**Сейчас опаздывают %(count)s задачи.** Сна�
 
 #: backend/apps/ai/chat.py
 msgid ""
-"**Nobody has answered enough questions yet** to rate a topic. Start a quiz or"
-" switch the question of the day on, and ask me again in a week."
+"**Nobody has answered enough questions yet** to rate a topic. Start a quiz "
+"or switch the question of the day on, and ask me again in a week."
 msgstr ""
 "**Пока никто не ответил на достаточное число вопросов**, чтобы оценить тему. "
 "Запустите тест или включите вопрос дня и спросите меня снова через неделю."
@@ -2867,8 +2868,8 @@ msgstr "На сколько процентов в год дорожает зам
 
 #: backend/apps/assets/models.py
 msgid ""
-"Show the tax depreciation too (straight line at the Tax Code's annual rates),"
-" for companies that pay profit tax."
+"Show the tax depreciation too (straight line at the Tax Code's annual "
+"rates), for companies that pay profit tax."
 msgstr ""
 "Показывать и налоговую амортизацию (линейно по годовым нормам Налогового "
 "кодекса) для плательщиков налога на прибыль."
@@ -3770,8 +3771,8 @@ msgstr "Укажите курс на тот день."
 
 #: backend/apps/assets/services.py
 msgid ""
-"Its depreciation is already in the books: use Change estimate, Add to cost or"
-" Write down instead."
+"Its depreciation is already in the books: use Change estimate, Add to cost "
+"or Write down instead."
 msgstr ""
 "Амортизация уже в учёте: используйте «Изменить срок», «Увеличить стоимость» "
 "или «Уменьшить стоимость»."
@@ -3785,16 +3786,16 @@ msgstr ""
 
 #: backend/apps/assets/services.py
 msgid ""
-"Its purchase left the P&L and comes back as depreciation: booking it can't be"
-" switched off."
+"Its purchase left the P&L and comes back as depreciation: booking it can't "
+"be switched off."
 msgstr ""
 "Покупка исключена из отчёта о прибыли и возвращается амортизацией: учёт "
 "амортизации нельзя отключить."
 
 #: backend/apps/assets/services.py
 msgid ""
-"Its purchase is already a cost in the P&L: booking its depreciation too would"
-" count it twice."
+"Its purchase is already a cost in the P&L: booking its depreciation too "
+"would count it twice."
 msgstr ""
 "Покупка уже учтена в расходах отчёта о прибыли: учёт амортизации посчитал бы "
 "её дважды."
@@ -4030,13 +4031,13 @@ msgstr "Запрос отправлен! Руководитель подтвер
 
 #: backend/apps/attendance/ai_tools.py
 msgid ""
-"Attendance between two days: totals (present, late, absent, on-time %, worked"
-" hours) and per person scheduled, attended, absent and late days with worked "
-"hours"
+"Attendance between two days: totals (present, late, absent, on-time %, "
+"worked hours) and per person scheduled, attended, absent and late days with "
+"worked hours"
 msgstr ""
 "Посещаемость за период между двумя датами: итоги (пришли, опоздали, "
-"отсутствовали, % вовремя, отработанные часы) и по каждому сотруднику — дни по"
-" графику, дни присутствия, отсутствия и опозданий, отработанные часы"
+"отсутствовали, % вовремя, отработанные часы) и по каждому сотруднику — дни "
+"по графику, дни присутствия, отсутствия и опозданий, отработанные часы"
 
 #: backend/apps/attendance/api.py backend/apps/attendance/owner_api.py
 #: backend/apps/attendance/services.py
@@ -4237,7 +4238,8 @@ msgid ""
 "No shift is planned for you today; it will be marked as an extra day."
 msgstr ""
 "<b>Отметка прихода</b>\n"
-"На сегодня у вас нет смены, поэтому день будет отмечен как дополнительный рабочий."
+"На сегодня у вас нет смены, поэтому день будет отмечен как дополнительный "
+"рабочий."
 
 #: backend/apps/attendance/bot_messages.py
 msgid "Send your location with the button below."
@@ -5814,20 +5816,20 @@ msgid ""
 "suggestions"
 msgstr ""
 "Последний бизнес-обзор советника: его цифры (выручка, маржа и прибыль каждой "
-"аптеки в сравнении с прошлым периодом и обычным уровнем, деньги и минимальный"
-" остаток по прогнозу, резко выросшие расходы, просроченные долги, медленно "
-"продающийся запас, опоздания), что получилось и что пошло не так, и его "
-"предложения"
+"аптеки в сравнении с прошлым периодом и обычным уровнем, деньги и "
+"минимальный остаток по прогнозу, резко выросшие расходы, просроченные долги, "
+"медленно продающийся запас, опоздания), что получилось и что пошло не так, и "
+"его предложения"
 
 #: backend/apps/briefings/ai_tools.py
 msgid ""
 "What if: the cash forecast with a monthly cost or income added from a date "
-"(and a one-time outlay): the lowest balance, the first day below zero and how"
-" many days the money lasts, before and after"
+"(and a one-time outlay): the lowest balance, the first day below zero and "
+"how many days the money lasts, before and after"
 msgstr ""
 "Что если: прогноз денег с ежемесячным расходом или доходом с указанной даты "
-"(и разовым платежом): минимальный остаток, первый день ниже нуля и на сколько"
-" дней хватит денег, до и после"
+"(и разовым платежом): минимальный остаток, первый день ниже нуля и на "
+"сколько дней хватит денег, до и после"
 
 #: backend/apps/briefings/audit_actions.py
 msgid "Changed when the business reviews go out"
@@ -5995,8 +5997,8 @@ msgstr "Денег не хватает: по прогнозу остаток н�
 #: backend/apps/briefings/writing.py
 #, python-format
 msgid ""
-"At the current pace the money lasts %(days)s day: the balance goes below zero"
-" on %(date)s."
+"At the current pace the money lasts %(days)s day: the balance goes below "
+"zero on %(date)s."
 msgid_plural ""
 "At the current pace the money lasts %(days)s days: the balance goes below "
 "zero on %(date)s."
@@ -6979,8 +6981,8 @@ msgstr "Добавьте аренду и договоры"
 
 #: backend/apps/contracts/hooks.py
 msgid ""
-"The pharmacy leases and the main supplier and service contracts: the scans in"
-" one place, the rent in the cash forecast, and a reminder before each one "
+"The pharmacy leases and the main supplier and service contracts: the scans "
+"in one place, the rent in the cash forecast, and a reminder before each one "
 "ends."
 msgstr ""
 "Аренда аптек и главные договоры с поставщиками и подрядчиками: сканы в одном "
@@ -7136,8 +7138,8 @@ msgid ""
 "%(count)d day left. Agree the renewal with the landlord in time, or plan the "
 "move."
 msgid_plural ""
-"%(count)d days left. Agree the renewal with the landlord in time, or plan the"
-" move."
+"%(count)d days left. Agree the renewal with the landlord in time, or plan "
+"the move."
 msgstr[0] ""
 "Остался %(count)d день. Вовремя договоритесь с арендодателем о продлении или "
 "спланируйте переезд."
@@ -7145,8 +7147,8 @@ msgstr[1] ""
 "Осталось %(count)d дня. Вовремя договоритесь с арендодателем о продлении или "
 "спланируйте переезд."
 msgstr[2] ""
-"Осталось %(count)d дней. Вовремя договоритесь с арендодателем о продлении или"
-" спланируйте переезд."
+"Осталось %(count)d дней. Вовремя договоритесь с арендодателем о продлении "
+"или спланируйте переезд."
 
 #: backend/apps/contracts/notify.py
 #, python-format
@@ -8171,8 +8173,8 @@ msgstr "Также отправить файл в Telegram тому, кто ег
 #: backend/apps/exports/models.py
 msgid "Salaries, IDs or per-person money: copied from the exporter."
 msgstr ""
-"Зарплаты, номера документов или суммы по конкретным людям. Копируется из типа"
-" выгрузки."
+"Зарплаты, номера документов или суммы по конкретным людям. Копируется из "
+"типа выгрузки."
 
 #: backend/apps/exports/services.py
 msgid "This export doesn't exist."
@@ -8395,8 +8397,8 @@ msgstr "К сообщениям в группах прикладывается �
 msgid ""
 "A linked person gets a bot message when the terminal checks them in or out."
 msgstr ""
-"Привязанный сотрудник получает сообщение бота, когда терминал отмечает приход"
-" или уход."
+"Привязанный сотрудник получает сообщение бота, когда терминал отмечает "
+"приход или уход."
 
 #: backend/apps/faceid/models.py
 msgid "An unknown face alerts the branch's managers, at most every 10 minutes."
@@ -8410,6 +8412,18 @@ msgstr "Повторное сканирование в течение этого
 #: backend/apps/faceid/models.py
 msgid "Snapshots are deleted after this many days. 0: none are kept."
 msgstr "Снимки удаляются через столько дней. 0 — снимки не хранятся."
+
+#: backend/apps/faceid/models.py
+msgid "Check the terminal's name before linking a scan."
+msgstr "Проверять имя на терминале, прежде чем привязать сканирование."
+
+#: backend/apps/faceid/models.py
+msgid ""
+"When a number is linked, turn its scans from the last N days into attendance "
+"(0: never)."
+msgstr ""
+"Когда номер привязан, превращать его сканирования за последние N дней в "
+"посещаемость (0 — никогда)."
 
 #: backend/apps/faceid/models.py
 msgid "Face ID settings"
@@ -8556,9 +8570,21 @@ msgid "Test scan"
 msgstr "Тестовое сканирование"
 
 #: backend/apps/faceid/models.py
+msgid "Another name on this terminal"
+msgstr "На этом терминале другое имя"
+
+#: backend/apps/faceid/models.py
+msgid "Counted when the number was linked"
+msgstr "Учтено при привязке номера"
+
+#: backend/apps/faceid/models.py
 msgid ""
 "The terminal's time, or when it arrived if the terminal's clock is wrong."
 msgstr "Время терминала или время получения, если часы терминала неверны."
+
+#: backend/apps/faceid/models.py
+msgid "The terminal the link holds on; empty: every terminal."
+msgstr "Терминал, на котором действует привязка; пусто — все терминалы."
 
 #: backend/apps/faceid/models.py
 msgid "Linked automatically by name."
@@ -8608,6 +8634,26 @@ msgstr "Выключен"
 msgid "How close the names are, 0 to 100."
 msgstr "Насколько похожи имена, 0–100."
 
+#: backend/apps/faceid/serializers.py
+msgid "The terminal the link holds on; null: every terminal."
+msgstr "Терминал, на котором действует привязка; null — все терминалы."
+
+#: backend/apps/faceid/serializers.py
+msgid ""
+"Whom the number is linked to on every terminal, when the name this terminal "
+"sends is clearly someone else's: the number needs a link on this terminal."
+msgstr ""
+"К кому номер привязан на всех терминалах, если имя с этого терминала явно "
+"чужое: номер нужно привязать на этом терминале."
+
+#: backend/apps/faceid/serializers.py
+msgid "Link on this terminal only; empty: on every terminal."
+msgstr "Привязать только на этом терминале; пусто — на всех терминалах."
+
+#: backend/apps/faceid/serializers.py
+msgid "How many of the number's earlier scans became attendance."
+msgstr "Сколько прежних сканирований номера стали посещаемостью."
+
 #: backend/apps/faceid/services.py
 msgid "Give the terminal a name."
 msgstr "Дайте терминалу название."
@@ -8637,8 +8683,8 @@ msgstr "Деньги на каждом счёте (кассы, банк, кар�
 msgid ""
 "Open debts (nasiya): who owes us, whom we owe, due dates and overdue days"
 msgstr ""
-"Открытые долги (насия): кто должен нам, кому должны мы, сроки погашения и дни"
-" просрочки"
+"Открытые долги (насия): кто должен нам, кому должны мы, сроки погашения и "
+"дни просрочки"
 
 #: backend/apps/finance/ai_tools.py
 msgid ""
@@ -9056,8 +9102,8 @@ msgstr "Бюджет: %(budget)s."
 msgid ""
 "%(category)s: %(percent)s%% of the %(month)s budget used, %(days)s days left"
 msgstr ""
-"%(category)s: использовано %(percent)s%% бюджета на %(month)s, осталось дней:"
-" %(days)s"
+"%(category)s: использовано %(percent)s%% бюджета на %(month)s, осталось "
+"дней: %(days)s"
 
 #: backend/apps/finance/budgets.py
 #, python-format
@@ -9989,8 +10035,8 @@ msgstr "Верхний множитель годового дохода. Пус�
 msgid ""
 "Days before a loan payment that owners are reminded. 0: on the day only."
 msgstr ""
-"За сколько дней до платежа по кредиту напоминать владельцам. 0 — только в сам"
-" день."
+"За сколько дней до платежа по кредиту напоминать владельцам. 0 — только в "
+"сам день."
 
 #: backend/apps/finance/models.py
 msgid ""
@@ -10179,8 +10225,8 @@ msgid ""
 "is settled, so a payment at another rate books the exchange difference."
 msgstr ""
 "UZS за 1 USD на день открытия долга (1 — для долга в базовой валюте). По "
-"этому курсу оценивается погашенная сумма, поэтому при оплате по другому курсу"
-" проводится курсовая разница."
+"этому курсу оценивается погашенная сумма, поэтому при оплате по другому "
+"курсу проводится курсовая разница."
 
 #: backend/apps/finance/models.py
 msgid "Who chases it."
@@ -10549,7 +10595,8 @@ msgid "Pick a person of the company."
 msgstr "Выберите сотрудника компании."
 
 #: backend/apps/finance/owner_api.py backend/apps/finance/statements_api.py
-#: backend/apps/goals/owner_api.py backend/apps/sales/owner_api.py
+#: backend/apps/goals/owner_api.py backend/apps/learning/owner_api_lists.py
+#: backend/apps/sales/owner_api.py
 msgid "Pick one of your branches."
 msgstr "Выберите один из ваших филиалов."
 
@@ -10595,8 +10642,8 @@ msgstr "Загрузите чек ещё раз."
 msgid ""
 "Only finance managers change entries, or whoever made one within 24 hours."
 msgstr ""
-"Изменять проводки могут только ответственные за финансы, а автор проводки — в"
-" течение 24 часов."
+"Изменять проводки могут только ответственные за финансы, а автор проводки — "
+"в течение 24 часов."
 
 #: backend/apps/finance/owner_api.py backend/apps/finance/services.py
 msgid "This entry isn't waiting for approval."
@@ -10928,8 +10975,8 @@ msgstr "%(account)s: %(balance)s"
 #, python-format
 msgid "%(person)s holds %(amount)s. Choose where to move it, or move it first."
 msgstr ""
-"%(person)s: на руках %(amount)s. Выберите, куда перевести деньги, или сначала"
-" переведите их."
+"%(person)s: на руках %(amount)s. Выберите, куда перевести деньги, или "
+"сначала переведите их."
 
 #: backend/apps/finance/providers.py
 #, python-format
@@ -11966,8 +12013,8 @@ msgid ""
 "Amounts are in %(currency)s; money in another currency is valued at the "
 "company's rate on the day the statement is made up to."
 msgstr ""
-"Суммы в валюте %(currency)s; деньги в другой валюте оценены по курсу компании"
-" на дату отчёта."
+"Суммы в валюте %(currency)s; деньги в другой валюте оценены по курсу "
+"компании на дату отчёта."
 
 #: backend/apps/finance/statement_pack.py
 msgid ""
@@ -12045,8 +12092,8 @@ msgid ""
 "Fixed assets aren't kept in Daybook: equipment bought for %(amount)s was "
 "booked as a cost and is not among the assets."
 msgstr ""
-"Основные средства в Daybook не ведутся: оборудование на %(amount)s учтено как"
-" расход и не входит в активы."
+"Основные средства в Daybook не ведутся: оборудование на %(amount)s учтено "
+"как расход и не входит в активы."
 
 #: backend/apps/finance/statement_pack.py
 msgid "Fixed assets aren't kept in Daybook: equipment is not among the assets."
@@ -12269,12 +12316,12 @@ msgstr "Оплата"
 #: backend/apps/finance/taxes.py
 msgid ""
 "Since 1 April 2025 a business that sells medicines can't pay turnover tax "
-"(Tax Code art. 461, part 2, item 14): VAT and profit tax, or the simplified 6"
-" % VAT."
+"(Tax Code art. 461, part 2, item 14): VAT and profit tax, or the simplified "
+"6 % VAT."
 msgstr ""
 "С 1 апреля 2025 года бизнес, торгующий лекарствами, не может платить налог с "
-"оборота (НК, ст. 461, ч. 2, п. 14): НДС и налог на прибыль или упрощённый НДС"
-" 6 %."
+"оборота (НК, ст. 461, ч. 2, п. 14): НДС и налог на прибыль или упрощённый "
+"НДС 6 %."
 
 #: backend/apps/finance/taxes.py
 msgid ""
@@ -12493,8 +12540,8 @@ msgstr "Проценты за период"
 
 #: backend/apps/finance/templates/finance/statements/loans.html
 msgid ""
-"Interest is what the books link to each loan. The split of what is due within"
-" a year and later follows each loan's payment plan."
+"Interest is what the books link to each loan. The split of what is due "
+"within a year and later follows each loan's payment plan."
 msgstr ""
 "Проценты: суммы, привязанные в учёте к каждому кредиту. Деление на платежи в "
 "течение года и позже следует графику каждого кредита."
@@ -12590,9 +12637,9 @@ msgid ""
 "before they started, so retained earnings are more than the profit recorded "
 "here. Each line above says why."
 msgstr ""
-"В учёте лекарства относятся на расходы при поступлении, а о времени до начала"
-" учёта ничего не известно, поэтому нераспределённая прибыль больше учтённой "
-"здесь. Каждая строка выше объясняет почему."
+"В учёте лекарства относятся на расходы при поступлении, а о времени до "
+"начала учёта ничего не известно, поэтому нераспределённая прибыль больше "
+"учтённой здесь. Каждая строка выше объясняет почему."
 
 #: backend/apps/finance/templates/finance/statements/notes.html
 msgid "What the books leave out"
@@ -12603,8 +12650,8 @@ msgid ""
 "Nothing found: every account has a rate, nothing waits for approval and the "
 "books explain every figure."
 msgstr ""
-"Ничего не найдено: у каждого счёта есть курс, ничего не ждёт подтверждения, и"
-" учёт объясняет каждую цифру."
+"Ничего не найдено: у каждого счёта есть курс, ничего не ждёт подтверждения, "
+"и учёт объясняет каждую цифру."
 
 #: backend/apps/finance/templates/finance/statements/notes.html
 msgid "Owner or director: name and signature"
@@ -12701,8 +12748,8 @@ msgstr "Изменение"
 
 #: backend/apps/finance/templates/finance/statements/pnl.html
 msgid ""
-"Medicines and goods count as a cost when they arrive, not when they are sold."
-" Owner money put in or taken out is never income or a cost."
+"Medicines and goods count as a cost when they arrive, not when they are "
+"sold. Owner money put in or taken out is never income or a cost."
 msgstr ""
 "Лекарства и товары относятся на расходы при поступлении, а не при продаже. "
 "Деньги, внесённые или изъятые владельцем, никогда не считаются доходом или "
@@ -12806,8 +12853,8 @@ msgstr "Как читать"
 #: backend/apps/finance/templates/finance/statements/valuation.html
 #, python-format
 msgid ""
-"A buyer pays for the income a business brings: here %(low)s to %(high)s years"
-" of it."
+"A buyer pays for the income a business brings: here %(low)s to %(high)s "
+"years of it."
 msgstr ""
 "Покупатель платит за доход, который приносит бизнес: здесь за %(low)s – "
 "%(high)s года дохода."
@@ -12830,8 +12877,8 @@ msgstr "Этот диапазон выбрала компания."
 
 #: backend/apps/finance/templates/finance/statements/valuation.html
 msgid ""
-"The owner's draws are not costs in these books: a buyer who pays a manager to"
-" run the business would earn less."
+"The owner's draws are not costs in these books: a buyer who pays a manager "
+"to run the business would earn less."
 msgstr ""
 "Изъятия владельца в этом учёте не расходы: покупатель, который наймёт "
 "управляющего, заработает меньше."
@@ -12841,8 +12888,8 @@ msgid ""
 "The books are younger than a year, so the earnings are scaled up from the "
 "days there are and may miss the seasons."
 msgstr ""
-"Учёт ведётся меньше года, поэтому доход пересчитан на год по имеющимся дням и"
-" может не учитывать сезонность."
+"Учёт ведётся меньше года, поэтому доход пересчитан на год по имеющимся дням "
+"и может не учитывать сезонность."
 
 #: backend/apps/finance/templates/finance/statements/valuation.html
 msgid ""
@@ -13200,8 +13247,7 @@ msgstr "Группа подключена к компании <b>%(company)s</b>
 msgid "Whose news: %(who)s"
 msgstr "Чьи новости: %(who)s"
 
-#. Translators: closes the group's settings ("Tayyor" / "Готово"), not a task's
-#. status.
+#. Translators: closes the group's settings ("Tayyor" / "Готово"), not a task's status.
 #: backend/apps/groups/bot_messages.py
 msgctxt "group settings"
 msgid "Done"
@@ -13243,18 +13289,20 @@ msgstr "все"
 
 #: backend/apps/groups/bot_messages.py
 msgid ""
-"Hi! I post this team's task news here: finished work, late tasks and daily summaries.\n"
+"Hi! I post this team's task news here: finished work, late tasks and daily "
+"summaries.\n"
 "A manager can link me to the company by sending /connect."
 msgstr ""
-"Здравствуйте! Я присылаю сюда новости команды по задачам: выполненные дела, просрочки и итоги дня.\n"
+"Здравствуйте! Я присылаю сюда новости команды по задачам: выполненные дела, "
+"просрочки и итоги дня.\n"
 "Руководитель может подключить меня к компании командой /connect."
 
 #: backend/apps/groups/bot_messages.py
 msgid ""
 "This group isn't connected to a company yet. A manager can send /connect."
 msgstr ""
-"Эта группа ещё не подключена к компании. Руководитель может отправить "
-"/connect."
+"Эта группа ещё не подключена к компании. Руководитель может отправить /"
+"connect."
 
 #: backend/apps/groups/bot_messages.py
 msgid ""
@@ -13266,8 +13314,8 @@ msgstr ""
 
 #: backend/apps/groups/bot_messages.py
 msgid ""
-"Disconnected. I won't post here any more. A manager can send /connect to link"
-" this group again."
+"Disconnected. I won't post here any more. A manager can send /connect to "
+"link this group again."
 msgstr ""
 "Отключено. Больше не буду сюда писать. Руководитель может снова подключить "
 "группу командой /connect."
@@ -13364,8 +13412,8 @@ msgstr "Выключается, когда бота удаляют или гру
 msgid ""
 "Only a company manager can connect this group. Ask one to send /connect here."
 msgstr ""
-"Подключить группу может только руководитель компании. Попросите его отправить"
-" сюда /connect."
+"Подключить группу может только руководитель компании. Попросите его "
+"отправить сюда /connect."
 
 #: backend/apps/groups/services.py
 msgid "This group is already connected to another company."
@@ -13408,8 +13456,8 @@ msgid ""
 "expired, contracts and probation that end, missing required documents, "
 "birthdays and work anniversaries of the coming week"
 msgstr ""
-"Кадры кратко: численность и её динамика, документы, срок которых истекает или"
-" истёк, заканчивающиеся договоры и испытательные сроки, недостающие "
+"Кадры кратко: численность и её динамика, документы, срок которых истекает "
+"или истёк, заканчивающиеся договоры и испытательные сроки, недостающие "
 "обязательные документы, дни рождения и трудовые юбилеи на ближайшую неделю"
 
 #: backend/apps/hr/ai_tools.py
@@ -13423,8 +13471,8 @@ msgstr ""
 "Фармацевт на смене: есть ли в графике квалифицированный фармацевт на каждый "
 "час работы каждой аптеки в ближайшие дни (окна и их время), аптеки, где "
 "сейчас не отметился ни один квалифицированный фармацевт, кассы, открытые "
-"сотрудником без квалификации, и фармацевты, которые сегодня не учитываются, с"
-" причиной"
+"сотрудником без квалификации, и фармацевты, которые сегодня не учитываются, "
+"с причиной"
 
 #: backend/apps/hr/api.py backend/apps/hr/owner_api.py
 #: backend/apps/lifecycle/api.py backend/apps/lifecycle/owner_api.py
@@ -13542,8 +13590,8 @@ msgstr "Ваш трудовой договор"
 #: backend/apps/hr/bot_messages.py
 #, python-format
 msgid ""
-"Contract %(number)s is in force. Read it in the app and confirm you have read"
-" it."
+"Contract %(number)s is in force. Read it in the app and confirm you have "
+"read it."
 msgstr ""
 "Договор № %(number)s вступил в силу. Прочитайте его в приложении и "
 "подтвердите, что ознакомились."
@@ -13717,8 +13765,7 @@ msgstr ""
 msgid "Till opened by someone not qualified: %(branch)s"
 msgstr "Кассу открыл сотрудник без квалификации: %(branch)s"
 
-#. Translators: %(name)s is a person, %(time)s a clock time, %(reason)s a few
-#. words of why.
+#. Translators: %(name)s is a person, %(time)s a clock time, %(reason)s a few words of why.
 #: backend/apps/hr/bot_messages.py
 #, python-format
 msgid "Opened at %(time)s. Cashier: %(name)s (%(reason)s)."
@@ -13729,15 +13776,13 @@ msgstr "Открыта в %(time)s. Кассир: %(name)s (%(reason)s)."
 msgid "No qualified pharmacist in the roster: %(branch)s"
 msgstr "В графике смен нет квалифицированного фармацевта: %(branch)s"
 
-#. Translators: a day (dd.mm.yyyy) and two clock times, e.g. "14.11.2026, 20:00
-#. to 08:00".
+#. Translators: a day (dd.mm.yyyy) and two clock times, e.g. "14.11.2026, 20:00 to 08:00".
 #: backend/apps/hr/bot_messages.py
 #, python-format
 msgid "%(day)s, %(start)s to %(end)s"
 msgstr "%(day)s, с %(start)s до %(end)s"
 
-#. Translators: qualified pharmacists planned out of those needed, e.g. "1 of
-#. 2".
+#. Translators: qualified pharmacists planned out of those needed, e.g. "1 of 2".
 #: backend/apps/hr/bot_messages.py
 #, python-format
 msgid "%(have)d of %(need)d"
@@ -14330,8 +14375,9 @@ msgstr "Выберите, кто считается фармацевтом"
 
 #: backend/apps/hr/hooks.py
 msgid ""
-"Choose who counts as a pharmacist and upload their diplomas and certificates,"
-" so every hour a pharmacy is open has a qualified pharmacist on the roster."
+"Choose who counts as a pharmacist and upload their diplomas and "
+"certificates, so every hour a pharmacy is open has a qualified pharmacist on "
+"the roster."
 msgstr ""
 "Выберите, кто считается фармацевтом, и загрузите их дипломы и сертификаты, "
 "чтобы в каждый час работы аптеки в графике смен был квалифицированный "
@@ -15468,8 +15514,8 @@ msgstr ""
 #: backend/apps/insights/texts.py
 #, python-format
 msgid ""
-"This month so far: profit %(profit)s, margin %(margin)s%%. The same days last"
-" month: profit %(profit_previous)s, margin %(previous)s%%. Revenue: "
+"This month so far: profit %(profit)s, margin %(margin)s%%. The same days "
+"last month: profit %(profit_previous)s, margin %(previous)s%%. Revenue: "
 "%(revenue)s, was %(revenue_previous)s."
 msgstr ""
 "В этом месяце пока: прибыль %(profit)s, рентабельность %(margin)s%%. Те же "
@@ -15540,14 +15586,14 @@ msgid_plural ""
 "Overdue debts to you: %(count)s, the oldest %(days)s days late. Biggest: "
 "%(parties)s."
 msgstr[0] ""
-"Просроченных долгов перед вами: %(count)s, самый старый просрочен на %(days)s"
-" день. Крупнейшие: %(parties)s."
+"Просроченных долгов перед вами: %(count)s, самый старый просрочен на "
+"%(days)s день. Крупнейшие: %(parties)s."
 msgstr[1] ""
-"Просроченных долгов перед вами: %(count)s, самый старый просрочен на %(days)s"
-" дня. Крупнейшие: %(parties)s."
+"Просроченных долгов перед вами: %(count)s, самый старый просрочен на "
+"%(days)s дня. Крупнейшие: %(parties)s."
 msgstr[2] ""
-"Просроченных долгов перед вами: %(count)s, самый старый просрочен на %(days)s"
-" дней. Крупнейшие: %(parties)s."
+"Просроченных долгов перед вами: %(count)s, самый старый просрочен на "
+"%(days)s дней. Крупнейшие: %(parties)s."
 
 #: backend/apps/insights/texts.py
 msgid "Call the customers who are late and agree on a date to pay."
@@ -15667,9 +15713,10 @@ msgid ""
 "part, whether it is prescription-only or controlled, and the nearest expiry "
 "date on hand"
 msgstr ""
-"Поиск препарата или другого товара в каталоге по названию, МНН или штрихкоду:"
-" остаток в частях по каждой аптеке, цена за упаковку и за часть, отпускается "
-"ли он по рецепту и подконтрольный ли он, ближайший срок годности в наличии"
+"Поиск препарата или другого товара в каталоге по названию, МНН или "
+"штрихкоду: остаток в частях по каждой аптеке, цена за упаковку и за часть, "
+"отпускается ли он по рецепту и подконтрольный ли он, ближайший срок годности "
+"в наличии"
 
 #: backend/apps/inventory/ai_tools.py
 msgid ""
@@ -16239,8 +16286,8 @@ msgstr "Ценники"
 msgid ""
 "Days before expiry to warn, e.g. 90, 60, 30. The expiry day always warns."
 msgstr ""
-"За сколько дней до истечения срока предупреждать, например 90, 60, 30. В день"
-" истечения срока предупреждение будет всегда."
+"За сколько дней до истечения срока предупреждать, например 90, 60, 30. В "
+"день истечения срока предупреждение будет всегда."
 
 #: backend/apps/inventory/models.py
 msgid "A delivery expiring sooner than this many days gets a warning."
@@ -16316,8 +16363,8 @@ msgstr "Вести журнал регистрации рецептов по о�
 #: backend/apps/inventory/models.py
 msgid "A stock count shortage above this, at cost, notifies the owners."
 msgstr ""
-"О недостаче по инвентаризации больше этой суммы (по себестоимости) сообщается"
-" владельцам."
+"О недостаче по инвентаризации больше этой суммы (по себестоимости) "
+"сообщается владельцам."
 
 #: backend/apps/inventory/models.py
 msgid "Unfit goods are destroyed within this many days of approval."
@@ -16943,8 +16990,8 @@ msgid ""
 "The missing goods stay on the way until a manager decides: lost, found or "
 "back at %(branch)s."
 msgstr ""
-"Недостающий товар числится в пути, пока руководитель не решит: утерян, найден"
-" или вернулся в аптеку %(branch)s."
+"Недостающий товар числится в пути, пока руководитель не решит: утерян, "
+"найден или вернулся в аптеку %(branch)s."
 
 #: backend/apps/inventory/notify.py
 #, python-format
@@ -16967,11 +17014,11 @@ msgstr "Акт %(number)s: уничтожьте товар до %(day)s"
 #: backend/apps/inventory/notify.py
 #, python-format
 msgid ""
-"Unfit goods are destroyed within the legal term, by a commission, with photos"
-" and an act: %(branch)s."
+"Unfit goods are destroyed within the legal term, by a commission, with "
+"photos and an act: %(branch)s."
 msgstr ""
-"Непригодный товар уничтожается в установленный законом срок комиссией, с фото"
-" и актом: %(branch)s."
+"Непригодный товар уничтожается в установленный законом срок комиссией, с "
+"фото и актом: %(branch)s."
 
 #: backend/apps/inventory/notify.py
 #, python-format
@@ -17057,9 +17104,9 @@ msgstr "Расхождение в журнале ПКУ: %(product)s, аптек
 #: backend/apps/inventory/notify.py
 #, python-format
 msgid ""
-"Counted %(counted)s, the register says %(closing)s. Report it to the internal"
-" affairs bodies and the Ministry of Health within %(days)s days, then mark it"
-" reported."
+"Counted %(counted)s, the register says %(closing)s. Report it to the "
+"internal affairs bodies and the Ministry of Health within %(days)s days, "
+"then mark it reported."
 msgstr ""
 "Подсчитано %(counted)s, по журналу %(closing)s. Сообщите в органы внутренних "
 "дел и Минздрав в течение %(days)s дн., затем отметьте, что сообщено."
@@ -17522,8 +17569,8 @@ msgstr "Приход %(number)s, накладная %(invoice)s"
 
 #: backend/apps/inventory/services.py
 msgid ""
-"Some of these goods were already sold, moved or counted: the receipt can't be"
-" voided. Return the goods to the distributor instead."
+"Some of these goods were already sold, moved or counted: the receipt can't "
+"be voided. Return the goods to the distributor instead."
 msgstr ""
 "Часть этого товара уже продана, перемещена или посчитана: приход нельзя "
 "аннулировать. Вместо этого верните товар дистрибьютору."
@@ -17984,8 +18031,7 @@ msgstr "Новая статья в базе знаний: %(title)s"
 msgid "Please read and confirm: %(title)s"
 msgstr "Пожалуйста, прочитайте и подтвердите: %(title)s"
 
-#. Translators: a button that sends the page into the chat ("Read it"), not the
-#. status.
+#. Translators: a button that sends the page into the chat ("Read it"), not the status.
 #: backend/apps/knowledge/bot_messages.py
 msgctxt "knowledge read button"
 msgid "Read"
@@ -18088,8 +18134,8 @@ msgstr "Когда читателей попросили прочитать `ack
 #: backend/apps/knowledge/models.py
 msgid "The ack version the unread reminder was last sent for."
 msgstr ""
-"Версия для подтверждения, по которой в последний раз отправляли напоминание о"
-" непрочитанной странице."
+"Версия для подтверждения, по которой в последний раз отправляли напоминание "
+"о непрочитанной странице."
 
 #: backend/apps/knowledge/models.py
 msgid "What changed."
@@ -18361,13 +18407,13 @@ msgstr ""
 
 #: backend/apps/learning/ai_tools_courses.py
 msgid ""
-"Who watched a video lesson: everyone it is for, whether they never opened it,"
-" are watching (how much of it they really played) or watched it, the time "
+"Who watched a video lesson: everyone it is for, whether they never opened "
+"it, are watching (how much of it they really played) or watched it, the time "
 "spent and when"
 msgstr ""
-"Кто смотрел видеоурок: все, для кого он предназначен, — не открывали, смотрят"
-" (сколько действительно просмотрено) или посмотрели, затраченное время и "
-"когда"
+"Кто смотрел видеоурок: все, для кого он предназначен, — не открывали, "
+"смотрят (сколько действительно просмотрено) или посмотрели, затраченное "
+"время и когда"
 
 #: backend/apps/learning/ai_tools_courses.py
 msgid ""
@@ -18380,8 +18426,8 @@ msgstr ""
 #: backend/apps/learning/ai_tools_quizzes.py
 msgid ""
 "The skill matrix: each topic's average mastery (0–100 from the questions "
-"answered lately), how many people are weak or strong in it, and each person's"
-" weak and strong topics, the weakest people first"
+"answered lately), how many people are weak or strong in it, and each "
+"person's weak and strong topics, the weakest people first"
 msgstr ""
 "Матрица навыков: средний уровень освоения каждой темы (0–100 по последним "
 "ответам), сколько сотрудников знают её слабо или сильно, слабые и сильные "
@@ -18392,17 +18438,17 @@ msgid ""
 "Quiz results: for each published quiz the attempts, people, pass rate and "
 "average score in the last N days, and its hardest questions"
 msgstr ""
-"Результаты тестов: по каждому опубликованному тесту попытки, сотрудники, доля"
-" сдавших и средний балл за последние N дней и самые трудные вопросы"
+"Результаты тестов: по каждому опубликованному тесту попытки, сотрудники, "
+"доля сдавших и средний балл за последние N дней и самые трудные вопросы"
 
 #: backend/apps/learning/ai_tools_quizzes.py
 msgid ""
 "The tutor's open suggestions: who to assign which course, topics a lesson is "
-"missing for, who is late with mandatory training, who could coach others, who"
-" to thank"
+"missing for, who is late with mandatory training, who could coach others, "
+"who to thank"
 msgstr ""
-"Открытые предложения наставника: кому какой курс назначить, по каким темам не"
-" хватает урока, кто опаздывает с обязательным обучением, кто может помочь "
+"Открытые предложения наставника: кому какой курс назначить, по каким темам "
+"не хватает урока, кто опаздывает с обязательным обучением, кто может помочь "
 "другим, кого поблагодарить"
 
 #: backend/apps/learning/ai_tools_quizzes.py
@@ -18420,8 +18466,9 @@ msgid ""
 "Regular checks: each active check's schedule and its latest round (people, "
 "answered, passed, who hasn't answered), and how the last rounds went"
 msgstr ""
-"Регулярные проверки: расписание каждой активной проверки и её последний раунд"
-" (сотрудники, ответившие, сдавшие, кто не ответил), итоги прошлых раундов"
+"Регулярные проверки: расписание каждой активной проверки и её последний "
+"раунд (сотрудники, ответившие, сдавшие, кто не ответил), итоги прошлых "
+"раундов"
 
 #: backend/apps/learning/attempts.py
 msgid "This quiz isn't open at the moment."
@@ -18627,6 +18674,30 @@ msgstr "Поручил наставнику составить черновик�
 msgid "Had the tutor draft a quiz in a chat"
 msgstr "Поручил наставнику составить черновик теста в чате"
 
+#: backend/apps/learning/audit_actions.py
+msgid "Started an unchangeable list"
+msgstr "Создал неизменяемый список"
+
+#: backend/apps/learning/audit_actions.py
+msgid "Changed an unchangeable list"
+msgstr "Изменил неизменяемый список"
+
+#: backend/apps/learning/audit_actions.py
+msgid "Deleted an empty unchangeable list"
+msgstr "Удалил пустой неизменяемый список"
+
+#: backend/apps/learning/audit_actions.py
+msgid "Sealed an unchangeable list"
+msgstr "Опечатал неизменяемый список"
+
+#: backend/apps/learning/audit_actions.py
+msgid "Wrote a line in an unchangeable list"
+msgstr "Внёс запись в неизменяемый список"
+
+#: backend/apps/learning/audit_actions.py
+msgid "Corrected a line in an unchangeable list"
+msgstr "Исправил запись в неизменяемом списке"
+
 #: backend/apps/learning/bot_messages.py backend/apps/learning/models.py
 #: backend/apps/recognition/models.py
 msgid "Question of the day"
@@ -18801,7 +18872,8 @@ msgstr "В этой компании обучение не включено."
 msgid "Publish the course before assigning it."
 msgstr "Опубликуйте курс, прежде чем назначать его."
 
-#: backend/apps/learning/courses.py backend/apps/members/department_api.py
+#: backend/apps/learning/courses.py backend/apps/learning/study_lists.py
+#: backend/apps/members/department_api.py
 msgid "Pick people of this company."
 msgstr "Выберите людей этой компании."
 
@@ -19125,8 +19197,8 @@ msgstr "На этом сервере пока нельзя обрабатыва�
 
 #: backend/apps/learning/media.py
 msgid ""
-"This video carries subtitles or attached files. Export it again with just the"
-" picture and the sound."
+"This video carries subtitles or attached files. Export it again with just "
+"the picture and the sound."
 msgstr ""
 "В этом видео есть субтитры или вложенные файлы. Экспортируйте его заново "
 "только с изображением и звуком."
@@ -19485,6 +19557,18 @@ msgstr "Пишется"
 msgid "Questions asked for."
 msgstr "Сколько вопросов запрошено."
 
+#: backend/apps/learning/models.py
+msgid "Sealed"
+msgstr "Опечатан"
+
+#: backend/apps/learning/models.py
+msgid "Studied"
+msgstr "Изучил"
+
+#: backend/apps/learning/models.py backend/apps/recognition/models.py
+msgid "Correction"
+msgstr "Корректировка"
+
 #: backend/apps/learning/notify_courses.py
 #, python-format
 msgid "%(course)s, due %(date)s"
@@ -19818,6 +19902,115 @@ msgstr ""
 msgid "Only people who manage training can do this."
 msgstr "Это могут делать только те, кто ведёт обучение."
 
+#: backend/apps/learning/study_lists.py
+#, python-format
+msgid "Keep it under %(n)d characters."
+msgstr "Не длиннее %(n)d символов."
+
+#: backend/apps/learning/study_lists.py
+msgid "This list is sealed: nothing can be added or changed."
+msgstr "Этот список опечатан: в нём ничего нельзя добавить или изменить."
+
+#: backend/apps/learning/study_lists.py
+msgid "A grade is from 1 to 5, in half steps."
+msgstr "Оценка — от 1 до 5, с шагом 0,5."
+
+#: backend/apps/learning/study_lists.py
+msgid "Give the list a title."
+msgstr "Дайте списку название."
+
+#: backend/apps/learning/study_lists.py
+msgid "A list with lines can't be deleted; it can only be sealed."
+msgstr "Список с записями нельзя удалить, его можно только опечатать."
+
+#: backend/apps/learning/study_lists.py
+msgid "A topic needs a title."
+msgstr "Напишите название темы."
+
+#: backend/apps/learning/study_lists.py
+msgid "Write at least one topic."
+msgstr "Напишите хотя бы одну тему."
+
+#: backend/apps/learning/study_lists.py
+#, python-format
+msgid "A list holds at most %(n)d topics."
+msgstr "В списке может быть не больше %(n)d тем."
+
+#: backend/apps/learning/study_lists.py
+msgid "There's no such topic in this list."
+msgstr "В этом списке нет такой темы."
+
+#: backend/apps/learning/study_lists.py
+msgid "This topic already has lines, so it can't be changed."
+msgstr "По этой теме уже есть записи, поэтому её нельзя изменить."
+
+#: backend/apps/learning/study_lists.py
+msgid "Pick people or type a name."
+msgstr "Выберите сотрудников или впишите имя."
+
+#: backend/apps/learning/study_lists.py
+msgid "Type the student's name."
+msgstr "Впишите имя ученика."
+
+#: backend/apps/learning/study_lists.py
+#, python-format
+msgid "A list holds at most %(n)d students."
+msgstr "В списке может быть не больше %(n)d учеников."
+
+#: backend/apps/learning/study_lists.py
+msgid "There's no such student in this list."
+msgstr "В этом списке нет такого ученика."
+
+#: backend/apps/learning/study_lists.py
+msgid "This student already has lines, so they can't be changed."
+msgstr "У этого ученика уже есть записи, поэтому его нельзя изменить."
+
+#: backend/apps/learning/study_lists.py
+#: backend/apps/lifecycle/equipment/services.py
+msgid "The day can't be in the future."
+msgstr "День не может быть в будущем."
+
+#: backend/apps/learning/study_lists.py
+#, python-format
+msgid ""
+"%(name)s already has a line for this topic. Correct it first if it's wrong."
+msgstr ""
+"У %(name)s уже есть запись по этой теме. Если она ошибочна, сначала "
+"исправьте её."
+
+#: backend/apps/learning/study_lists.py
+msgid "Pick a topic and a student of this list."
+msgstr "Выберите тему и ученика из этого списка."
+
+#: backend/apps/learning/study_lists.py
+msgid "Pick at least one student."
+msgstr "Выберите хотя бы одного ученика."
+
+#: backend/apps/learning/study_lists.py
+#, python-format
+msgid "Write at most %(n)d lines at once."
+msgstr "За раз можно внести не больше %(n)d записей."
+
+#: backend/apps/learning/study_lists.py
+msgid "Each student can appear only once."
+msgstr "Каждый ученик может быть указан только один раз."
+
+#: backend/apps/learning/study_lists.py
+msgid "Write why this line is wrong."
+msgstr "Напишите, почему эта запись ошибочна."
+
+#: backend/apps/learning/study_lists.py
+msgid "There's no such line in this list."
+msgstr "В этом списке нет такой записи."
+
+#: backend/apps/learning/study_lists.py
+msgid "Only a line that still stands can be corrected."
+msgstr "Исправить можно только действующую запись."
+
+#: backend/apps/learning/study_lists.py
+msgid "Pick the new grade."
+msgstr "Выберите новую оценку."
+
 #: backend/apps/learning/suggestions.py
 #, python-format
 msgid ""
@@ -19999,8 +20192,8 @@ msgstr "Тест: %(page)s"
 #, python-format
 msgid "They make up a draft test: pass mark %(pass)s %%, %(minutes)s minutes."
 msgstr ""
-"Из них я собрал черновик теста: проходной балл %(pass)s %%, время %(minutes)s"
-" мин."
+"Из них я собрал черновик теста: проходной балл %(pass)s %%, время "
+"%(minutes)s мин."
 
 #: backend/apps/learning/tutor_tools.py
 msgid "Nothing is in use yet: approve, edit or discard each card below."
@@ -20010,9 +20203,9 @@ msgstr ""
 
 #: backend/apps/lifecycle/ai_tools.py
 msgid ""
-"Discipline at a glance: warnings and reprimands given in a period by kind and"
-" category, those still counting, unacknowledged ones, and who is suspended "
-"until when"
+"Discipline at a glance: warnings and reprimands given in a period by kind "
+"and category, those still counting, unacknowledged ones, and who is "
+"suspended until when"
 msgstr ""
 "Дисциплина кратко: предупреждения и выговоры за период по видам и причинам, "
 "ещё действующие, неподтверждённые, и кто отстранён и до какого числа"
@@ -20164,8 +20357,7 @@ msgstr "Сотрудник ознакомился с оценкой"
 msgid "Marked a review goal"
 msgstr "Отмечена цель из оценки"
 
-#. Translators: %(category)s is what it is about, e.g. "Storage conditions
-#. breached".
+#. Translators: %(category)s is what it is about, e.g. "Storage conditions breached".
 #: backend/apps/lifecycle/bot_messages.py
 #, python-format
 msgid ""
@@ -20428,10 +20620,6 @@ msgstr "Планшеты"
 #: backend/apps/lifecycle/equipment/services.py
 msgid "Barcode scanners"
 msgstr "Сканеры штрихкодов"
-
-#: backend/apps/lifecycle/equipment/services.py
-msgid "The day can't be in the future."
-msgstr "День не может быть в будущем."
 
 #: backend/apps/lifecycle/equipment/services.py
 msgid "Pick what to give."
@@ -21089,8 +21277,8 @@ msgstr "Не согласовано"
 
 #: backend/apps/lifecycle/reviews.py
 msgid ""
-"Dispensing and storage rules: prescriptions, expiry dates, the fridge and its"
-" log"
+"Dispensing and storage rules: prescriptions, expiry dates, the fridge and "
+"its log"
 msgstr ""
 "Правила отпуска и хранения: рецепты, сроки годности, холодильник и его журнал"
 
@@ -21748,8 +21936,8 @@ msgstr "Ссылка для команды: %(link)s"
 #: backend/apps/members/bot_messages.py
 msgid "Hi! To join your company, open the invite link your manager sent you."
 msgstr ""
-"Здравствуйте! Чтобы присоединиться к компании, откройте ссылку-приглашение от"
-" руководителя."
+"Здравствуйте! Чтобы присоединиться к компании, откройте ссылку-приглашение "
+"от руководителя."
 
 #: backend/apps/members/bot_messages.py
 #, python-format
@@ -21763,8 +21951,8 @@ msgstr "Как только создадите аккаунт, сразу поп
 #: backend/apps/members/bot_messages.py
 #, python-format
 msgid ""
-"Your request to join <b>%(company)s</b> is waiting for approval. I'll message"
-" you as soon as it's decided."
+"Your request to join <b>%(company)s</b> is waiting for approval. I'll "
+"message you as soon as it's decided."
 msgstr ""
 "Ваша заявка в компанию <b>%(company)s</b> ждёт одобрения. Я напишу, как "
 "только будет решение."
@@ -21835,8 +22023,8 @@ msgstr "Спасибо, номер телефона сохранён."
 #, python-format
 msgid "Welcome to the team, %(name)s! You've joined <b>%(company)s</b>."
 msgstr ""
-"Добро пожаловать в команду, %(name)s! Теперь вы в компании "
-"<b>%(company)s</b>."
+"Добро пожаловать в команду, %(name)s! Теперь вы в компании <b>%(company)s</"
+"b>."
 
 #: backend/apps/members/bot_messages.py
 #, python-format
@@ -21940,8 +22128,7 @@ msgstr "должность"
 msgid "default"
 msgstr "по умолчанию"
 
-#. Translators: %(company)s is a company's name, as typed: no case endings on
-#. it.
+#. Translators: %(company)s is a company's name, as typed: no case endings on it.
 #: backend/apps/members/bot_messages.py employee_bot/bot/handlers/company.py
 #: employee_bot/bot/middlewares/access.py
 #, python-format
@@ -22307,8 +22494,8 @@ msgid ""
 "Run their own till: open and close shifts, record sales, payouts and "
 "handovers"
 msgstr ""
-"Работа со своей кассой: открытие и закрытие смен, учёт продаж, выдач из кассы"
-" и передач наличных"
+"Работа со своей кассой: открытие и закрытие смен, учёт продаж, выдач из "
+"кассы и передач наличных"
 
 #: backend/apps/members/permissions.py
 msgid ""
@@ -22385,8 +22572,8 @@ msgstr ""
 msgid ""
 "See passport, PINFL and card numbers and ID scans (every view is audited)"
 msgstr ""
-"Просмотр номеров паспорта, ПИНФЛ и банковских карт, а также сканов документов"
-" (каждый просмотр записывается в журнал)"
+"Просмотр номеров паспорта, ПИНФЛ и банковских карт, а также сканов "
+"документов (каждый просмотр записывается в журнал)"
 
 #: backend/apps/members/permissions.py
 msgid "Manage vacancies and applicants"
@@ -23012,8 +23199,8 @@ msgstr "Зарплата (%(month)s): %(name)s"
 #: backend/apps/payroll/finance_bridge.py
 #, python-format
 msgid ""
-"An expense of %(name)s was paid back another way meanwhile: calculate the run"
-" again."
+"An expense of %(name)s was paid back another way meanwhile: calculate the "
+"run again."
 msgstr ""
 "Тем временем расход сотрудника возмещён иначе: %(name)s. Пересчитайте "
 "зарплату."
@@ -23036,8 +23223,8 @@ msgid ""
 "Part of this pay was already paid or written off in Finance. Void that "
 "payment first, then reopen the payroll."
 msgstr ""
-"Часть этой зарплаты уже выплачена или списана в Финансах. Сначала аннулируйте"
-" тот платёж, затем откройте зарплату заново."
+"Часть этой зарплаты уже выплачена или списана в Финансах. Сначала "
+"аннулируйте тот платёж, затем откройте зарплату заново."
 
 #: backend/apps/payroll/finance_bridge.py
 #, python-format
@@ -23365,8 +23552,8 @@ msgid ""
 "%(name)s has no pay history or monthly pay to work out a leave day: add the "
 "unused leave as a line by hand."
 msgstr ""
-"Для расчёта дня отпуска нет ни истории выплат, ни оклада (%(name)s): добавьте"
-" компенсацию отпуска строкой вручную."
+"Для расчёта дня отпуска нет ни истории выплат, ни оклада (%(name)s): "
+"добавьте компенсацию отпуска строкой вручную."
 
 #: backend/apps/payroll/labels.py
 #, python-format
@@ -23389,13 +23576,13 @@ msgstr ""
 #: backend/apps/payroll/labels.py
 #, python-format
 msgid ""
-"The %(month)s payroll paid %(name)s %(amount)s for days after their last day."
-" To take it back, add a line by hand for at most what this payslip pays, and "
-"record the rest in Finance as money they owe."
+"The %(month)s payroll paid %(name)s %(amount)s for days after their last "
+"day. To take it back, add a line by hand for at most what this payslip pays, "
+"and record the rest in Finance as money they owe."
 msgstr ""
-"Ведомость (%(month)s) оплатила и дни после последнего рабочего дня: %(name)s,"
-" %(amount)s. Чтобы вернуть сумму, добавьте вручную строку не больше того, что"
-" платит этот расчётный лист, а остаток запишите в Финансах как долг "
+"Ведомость (%(month)s) оплатила и дни после последнего рабочего дня: "
+"%(name)s, %(amount)s. Чтобы вернуть сумму, добавьте вручную строку не больше "
+"того, что платит этот расчётный лист, а остаток запишите в Финансах как долг "
 "сотрудника."
 
 #: backend/apps/payroll/models.py
@@ -23476,8 +23663,8 @@ msgid ""
 "Hours in a normal working day: turns monthly and daily pay into an hourly "
 "rate."
 msgstr ""
-"Часов в обычном рабочем дне: по ним месячная и дневная оплата пересчитывается"
-" в часовую."
+"Часов в обычном рабочем дне: по ним месячная и дневная оплата "
+"пересчитывается в часовую."
 
 #: backend/apps/payroll/models.py
 msgid "Prepare last month's draft run on the 1st of each month."
@@ -24154,9 +24341,9 @@ msgstr "В этом расчёте некому платить."
 #: backend/apps/payroll/runs.py
 #, python-format
 msgid ""
-"The deductions on the final payslip of %(names)s are more than the pay: lower"
-" a line added by hand to at most the pay, and record the rest in Finance as "
-"money they owe."
+"The deductions on the final payslip of %(names)s are more than the pay: "
+"lower a line added by hand to at most the pay, and record the rest in "
+"Finance as money they owe."
 msgstr ""
 "Удержания в окончательном расчёте больше заработка: %(names)s. Уменьшите "
 "строку, добавленную вручную, до суммы заработка, а остаток запишите в "
@@ -24581,16 +24768,16 @@ msgstr "Бухгалтер"
 
 #: backend/apps/projects/ai_tools.py
 msgid ""
-"Projects: every project the asker sees, with progress, health, due date, lead"
-" and budget burn."
+"Projects: every project the asker sees, with progress, health, due date, "
+"lead and budget burn."
 msgstr ""
 "Проекты: все проекты, которые видит пользователь, с прогрессом, состоянием, "
 "сроком, руководителем и расходом бюджета."
 
 #: backend/apps/projects/ai_tools.py
 msgid ""
-"One project in detail: milestones with progress, overdue cards, the people on"
-" it, the latest update, and its money when the asker may see it."
+"One project in detail: milestones with progress, overdue cards, the people "
+"on it, the latest update, and its money when the asker may see it."
 msgstr ""
 "Один проект подробно: этапы с прогрессом, просроченные карточки, участники, "
 "последний статус и финансы проекта, если пользователю можно их видеть."
@@ -24960,8 +25147,8 @@ msgstr ""
 msgid ""
 "Below this share of done cards a project close to its due date is at risk."
 msgstr ""
-"Если у проекта с близким сроком доля готовых карточек ниже этой, он считается"
-" под угрозой."
+"Если у проекта с близким сроком доля готовых карточек ниже этой, он "
+"считается под угрозой."
 
 #: backend/apps/projects/owner_api.py
 msgid "Attach a file."
@@ -25273,8 +25460,8 @@ msgid ""
 "The leaderboard: who has the most points this week, this month or all time "
 "(all points or learning only), with their level"
 msgstr ""
-"Рейтинг: у кого больше всего баллов за неделю, месяц или всё время (все баллы"
-" или только обучение), с уровнем"
+"Рейтинг: у кого больше всего баллов за неделю, месяц или всё время (все "
+"баллы или только обучение), с уровнем"
 
 #: backend/apps/recognition/ai_tools.py
 msgid ""
@@ -25483,10 +25670,6 @@ msgstr "Получена благодарность"
 #: backend/apps/recognition/models.py backend/apps/recognition/rules.py
 msgid "Task done on time"
 msgstr "Задача выполнена в срок"
-
-#: backend/apps/recognition/models.py
-msgid "Correction"
-msgstr "Корректировка"
 
 #: backend/apps/recognition/models.py
 msgid "When the person saw the celebration in the app."
@@ -25726,8 +25909,8 @@ msgstr "Передать другому"
 #: backend/apps/reminders/bot_messages.py
 #, python-format
 msgid ""
-"<b>%(name)s</b> blocked the bot, so reminders can't reach them. "
-"<b>%(task)s</b> is still open."
+"<b>%(name)s</b> blocked the bot, so reminders can't reach them. <b>%(task)s</"
+"b> is still open."
 msgstr ""
 "<b>%(name)s</b>: бот заблокирован, напоминания не доходят. Задача "
 "<b>%(task)s</b> всё ещё открыта."
@@ -25875,8 +26058,8 @@ msgid ""
 "Who did their tasks on time over a period, by person, position, routine, "
 "branch or day."
 msgstr ""
-"Кто выполнял задачи вовремя за период: по сотрудникам, должностям, регулярным"
-" задачам, филиалам или дням."
+"Кто выполнял задачи вовремя за период: по сотрудникам, должностям, "
+"регулярным задачам, филиалам или дням."
 
 #: backend/apps/reports/ai_tools.py
 msgid ""
@@ -25983,9 +26166,9 @@ msgstr "Прошлый месяц"
 
 #: backend/apps/sales/ai_tools.py
 msgid ""
-"Sales for a range of days: net sales, receipts, average check and cash share,"
-" with a series over time or a breakdown by branch, cashier, payment method or"
-" hour."
+"Sales for a range of days: net sales, receipts, average check and cash "
+"share, with a series over time or a breakdown by branch, cashier, payment "
+"method or hour."
 msgstr ""
 "Продажи за период: выручка, чеки, средний чек и доля наличных — в динамике "
 "или с разбивкой по филиалам, кассирам, способам оплаты или часам."
@@ -26022,8 +26205,8 @@ msgid ""
 "Invoices issued in a range of days: number, customer, total, paid, left to "
 "pay, due day and whether it is overdue."
 msgstr ""
-"Счета, выставленные за период: номер, клиент, сумма, оплачено, осталось, срок"
-" оплаты и просрочен ли он."
+"Счета, выставленные за период: номер, клиент, сумма, оплачено, осталось, "
+"срок оплаты и просрочен ли он."
 
 #: backend/apps/sales/alerts.py backend/apps/sales/queries.py
 #: backend/apps/sales/services.py
@@ -26333,8 +26516,8 @@ msgstr "Филиал %(branch)s ещё не открылся"
 #, python-format
 msgid "It opens at %(time)s; no till was open %(minutes)s minutes later."
 msgstr ""
-"Филиал открывается в %(time)s, но и через %(minutes)s мин ни одна касса так и"
-" не открылась."
+"Филиал открывается в %(time)s, но и через %(minutes)s мин ни одна касса так "
+"и не открылась."
 
 #: backend/apps/sales/bot_messages.py
 #, python-format
@@ -26716,8 +26899,8 @@ msgid ""
 "Import them from your cash-register program for true stock, margins and the "
 "legal price check, or work without them."
 msgstr ""
-"Импортируйте их из кассовой программы для точных остатков, наценки и проверки"
-" предельных цен или работайте без них."
+"Импортируйте их из кассовой программы для точных остатков, наценки и "
+"проверки предельных цен или работайте без них."
 
 #: backend/apps/sales/hooks.py
 msgid "Prescription medicines sold above the legal price"
@@ -26995,8 +27178,8 @@ msgstr "Последний торговый день, итоги которог�
 
 #: backend/apps/sales/models.py
 msgid ""
-"Where sale lines come from. Without them stock moves only through receipts of"
-" goods, transfers, write-offs and counts."
+"Where sale lines come from. Without them stock moves only through receipts "
+"of goods, transfers, write-offs and counts."
 msgstr ""
 "Откуда берутся строки продаж. Без них остатки меняются только приходами, "
 "перемещениями, списаниями и инвентаризациями."
@@ -27024,8 +27207,8 @@ msgstr "Печатается внизу счетов."
 
 #: backend/apps/sales/models.py
 msgid ""
-"A prescription medicine sold by invoice above its batch cost plus this markup"
-" (or above its reference price) warns at issue."
+"A prescription medicine sold by invoice above its batch cost plus this "
+"markup (or above its reference price) warns at issue."
 msgstr ""
 "Если рецептурный препарат продаётся по счёту дороже закупочной цены партии с "
 "этой наценкой (или дороже референтной цены), при выставлении будет "
@@ -27944,8 +28127,8 @@ msgstr "Завершить выбранные сеансы"
 #, python-brace-format
 msgid "Signup code <b>{code}</b>. Copy it now: it is shown only once."
 msgstr ""
-"Код регистрации: <b>{code}</b>. Скопируйте его сейчас: он показывается только"
-" один раз."
+"Код регистрации: <b>{code}</b>. Скопируйте его сейчас: он показывается "
+"только один раз."
 
 #: backend/apps/signin/auth.py
 msgid "Sign in to the dashboard again."
@@ -28136,8 +28319,8 @@ msgstr ""
 
 #: backend/apps/tasks/ai_tools.py
 msgid ""
-"Storage readings (fridge and room temperature, humidity): values out of range"
-" and missed readings per routine and branch."
+"Storage readings (fridge and room temperature, humidity): values out of "
+"range and missed readings per routine and branch."
 msgstr ""
 "Показания условий хранения (температура холодильников и помещения, "
 "влажность): значения вне нормы и пропущенные замеры по регулярным задачам и "
@@ -28440,8 +28623,7 @@ msgstr "Ни к какой"
 msgid "Which task is this photo for?"
 msgstr "К какой задаче это фото?"
 
-#. Translators: %(title)s is the task's title: let a carrier word take any case
-#. ending.
+#. Translators: %(title)s is the task's title: let a carrier word take any case ending.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "Write your comment on <b>%(title)s</b>:"
@@ -28509,29 +28691,25 @@ msgstr "Следующие"
 msgid "Who is it for?"
 msgstr "Кому?"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>Today's routine task</b> · %(name)s"
 msgstr "<b>Регулярная задача на сегодня</b> · %(name)s"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>New task</b> · %(name)s"
 msgstr "<b>Новая задача</b> · %(name)s"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "%(name)s finished a task. Please check it."
 msgstr "%(name)s: задача выполнена. Пожалуйста, проверьте."
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>Task done</b> · %(name)s"
@@ -28542,8 +28720,7 @@ msgstr "<b>Задача выполнена</b> · %(name)s"
 msgid "late by %(duration)s"
 msgstr "просрочено на %(duration)s"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>Your task was accepted</b> · %(name)s"
@@ -28554,22 +28731,19 @@ msgstr "<b>Ваша задача принята</b> · %(name)s"
 msgid "Your task was sent back: %(reason)s"
 msgstr "Задачу вернули: %(reason)s"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "%(name)s is waiting for this task."
 msgstr "%(name)s ждёт выполнения этой задачи."
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>%(name)s mentioned you</b>"
 msgstr "<b>Вас упомянули</b> · %(name)s"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>New comment</b> · %(name)s"
@@ -28579,8 +28753,7 @@ msgstr "<b>Новый комментарий</b> · %(name)s"
 msgid "Reply"
 msgstr "Ответить"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>New deadline</b> · %(name)s"
@@ -28592,29 +28765,25 @@ msgstr "<b>Новый срок</b> · %(name)s"
 msgid "It was: %(when)s"
 msgstr "Было: %(when)s"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>Task cancelled</b> · %(name)s"
 msgstr "<b>Задача отменена</b> · %(name)s"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>Given to someone else</b> · %(name)s"
 msgstr "<b>Передана другому</b> · %(name)s"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "Now it's for: %(name)s"
 msgstr "Теперь исполнитель: %(name)s"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>%(name)s can't do this task</b>"
@@ -28624,15 +28793,13 @@ msgstr "<b>Не получается выполнить</b> · %(name)s"
 msgid "Cancel task"
 msgstr "Отменить задачу"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>More time given</b> · %(name)s"
 msgstr "<b>Время продлено</b> · %(name)s"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>The deadline stays</b> · %(name)s"
@@ -28646,15 +28813,13 @@ msgstr "<b>Задача отменена</b>"
 msgid "<b>Given to someone else</b>"
 msgstr "<b>Передана другому</b>"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>Accepted</b> · %(name)s"
 msgstr "<b>Принято</b> · %(name)s"
 
-#. Translators: %(time)s is a clock time (14:30); %(late)s a length (25 min, 1
-#. h 5 min).
+#. Translators: %(time)s is a clock time (14:30); %(late)s a length (25 min, 1 h 5 min).
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>Done</b> · %(time)s, %(late)s late"
@@ -28794,8 +28959,7 @@ msgctxt "task list"
 msgid "urgent"
 msgstr "срочно"
 
-#. Translators: %(priority)s is "Urgent" or "High", as the task's priority
-#. reads.
+#. Translators: %(priority)s is "Urgent" or "High", as the task's priority reads.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "Priority: %(priority)s"
@@ -28822,8 +28986,7 @@ msgstr ""
 "В ваших отделах пока никого нет. Добавьте людей в панели управления: "
 "Сотрудники, Отделы, затем ваш отдел."
 
-#. Translators: mid-line after a person's name ("Alisher Valiyev — open: 3"),
-#. lowercase.
+#. Translators: mid-line after a person's name ("Alisher Valiyev — open: 3"), lowercase.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "open: %(count)d"
@@ -29050,8 +29213,8 @@ msgid ""
 "With needs_confirmation: a run finished with a photo or text proof is "
 "accepted automatically; without one, someone checks it."
 msgstr ""
-"Если нужна проверка: выполнение с фото или отчётом принимается автоматически,"
-" без них его проверяют."
+"Если нужна проверка: выполнение с фото или отчётом принимается "
+"автоматически, без них его проверяют."
 
 #: backend/apps/tasks/models.py
 msgid "Made by an employee for themselves; it repeats a personal task."
@@ -29089,8 +29252,8 @@ msgstr "Задачи адаптации: срок — через столько 
 
 #: backend/apps/tasks/models.py
 msgid ""
-"With the readings proof: 1 to 3 numbers each run asks for, with their allowed"
-" range (`[{\"key\": \"t\", \"label\", \"unit\", \"min\", \"max\", "
+"With the readings proof: 1 to 3 numbers each run asks for, with their "
+"allowed range (`[{\"key\": \"t\", \"label\", \"unit\", \"min\", \"max\", "
 "\"critical\"}]`)."
 msgstr ""
 "С подтверждением показаниями: 1–3 числа, которые запрашиваются при каждом "
@@ -29101,8 +29264,8 @@ msgid ""
 "One of us does it: the first person to finish closes everyone else's copy of "
 "that day at the same branch."
 msgstr ""
-"Делает кто-то один: первый выполнивший закрывает копии остальных за этот день"
-" в том же филиале."
+"Делает кто-то один: первый выполнивший закрывает копии остальных за этот "
+"день в том же филиале."
 
 #: backend/apps/tasks/models.py
 msgid "Daily"
@@ -29158,8 +29321,8 @@ msgid ""
 "With needs_confirmation: finished with a photo or text proof, it is accepted "
 "automatically; without one, someone checks it."
 msgstr ""
-"Если нужна проверка: с фото или отчётом задача принимается автоматически, без"
-" них её проверяют."
+"Если нужна проверка: с фото или отчётом задача принимается автоматически, "
+"без них её проверяют."
 
 #: backend/apps/tasks/models.py
 msgid ""
@@ -29372,11 +29535,11 @@ msgstr "Камера отпуска: ведёт запись и хранит 30 
 
 #: backend/apps/tasks/presets.py
 msgid ""
-"Check that the camera over the counter is recording and that the last 30 days"
-" of video are kept."
+"Check that the camera over the counter is recording and that the last 30 "
+"days of video are kept."
 msgstr ""
-"Проверьте, что камера над прилавком ведёт запись и видео за последние 30 дней"
-" сохранено."
+"Проверьте, что камера над прилавком ведёт запись и видео за последние 30 "
+"дней сохранено."
 
 #: backend/apps/tasks/presets.py backend/apps/tasks/services.py
 msgid "You can't change routines."
@@ -29808,8 +29971,8 @@ msgstr "Выберите, к какому времени задачу нужно
 #: backend/apps/tasks/services.py
 msgid "Readings are taken on routines, not on onboarding or personal tasks."
 msgstr ""
-"Показания снимаются в регулярных задачах, а не в задачах адаптации или личных"
-" задачах."
+"Показания снимаются в регулярных задачах, а не в задачах адаптации или "
+"личных задачах."
 
 #: backend/apps/tasks/services.py
 msgid "Add at least one reading: what is measured and its allowed values."
@@ -30366,8 +30529,8 @@ msgstr "Это бот учёта посещаемости. Организаци�
 
 #: davomat_bot/bot_messages.py
 msgid ""
-"To get your arrivals, departures and reports here, ask your administrator for"
-" the Telegram link of your profile and open it."
+"To get your arrivals, departures and reports here, ask your administrator "
+"for the Telegram link of your profile and open it."
 msgstr ""
 "Чтобы получать сюда приходы, уходы и отчёты, попросите у администратора "
 "ссылку Telegram для вашего профиля и откройте её."
@@ -30714,8 +30877,7 @@ msgstr "Эту задачу удалили или передали другом�
 msgid "You can't do that."
 msgstr "Это действие вам недоступно."
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: employee_bot/bot/handlers/member/cards.py
 #, python-format
 msgid "Sent for checking · %(name)s"
@@ -31049,8 +31211,8 @@ msgstr "Ваша работа и команда — в боте для сотр�
 msgid ""
 "You don't have a company with dashboard access yet. Create one with /new."
 msgstr ""
-"У вас пока нет компании с доступом к панели управления. Создайте её командой "
-"/new."
+"У вас пока нет компании с доступом к панели управления. Создайте её "
+"командой /new."
 
 #: owner_bot/ownerbot/bot_messages.py
 msgid "Which company?"
@@ -31415,136 +31577,3 @@ msgstr "В ссылке не осталось мест."
 #, python-format
 msgid "Join %(company)s in Telegram"
 msgstr "Присоединяйтесь к команде %(company)s в Telegram"
-
-#: backend/apps/learning/audit_actions.py
-msgid "Started an unchangeable list"
-msgstr "Создал неизменяемый список"
-
-#: backend/apps/learning/audit_actions.py
-msgid "Changed an unchangeable list"
-msgstr "Изменил неизменяемый список"
-
-#: backend/apps/learning/audit_actions.py
-msgid "Deleted an empty unchangeable list"
-msgstr "Удалил пустой неизменяемый список"
-
-#: backend/apps/learning/audit_actions.py
-msgid "Sealed an unchangeable list"
-msgstr "Опечатал неизменяемый список"
-
-#: backend/apps/learning/audit_actions.py
-msgid "Wrote a line in an unchangeable list"
-msgstr "Внёс запись в неизменяемый список"
-
-#: backend/apps/learning/audit_actions.py
-msgid "Corrected a line in an unchangeable list"
-msgstr "Исправил запись в неизменяемом списке"
-
-#: backend/apps/learning/models.py
-msgid "Sealed"
-msgstr "Опечатан"
-
-#: backend/apps/learning/models.py
-msgid "Studied"
-msgstr "Изучил"
-
-#: backend/apps/learning/study_lists.py
-#, python-format
-msgid "Keep it under %(n)d characters."
-msgstr "Не длиннее %(n)d символов."
-
-#: backend/apps/learning/study_lists.py
-msgid "This list is sealed: nothing can be added or changed."
-msgstr "Этот список опечатан: в нём ничего нельзя добавить или изменить."
-
-#: backend/apps/learning/study_lists.py
-msgid "Give the list a title."
-msgstr "Дайте списку название."
-
-#: backend/apps/learning/study_lists.py
-msgid "A list with lines can't be deleted; it can only be sealed."
-msgstr "Список с записями нельзя удалить, его можно только опечатать."
-
-#: backend/apps/learning/study_lists.py
-msgid "A topic needs a title."
-msgstr "Напишите название темы."
-
-#: backend/apps/learning/study_lists.py
-msgid "Write at least one topic."
-msgstr "Напишите хотя бы одну тему."
-
-#: backend/apps/learning/study_lists.py
-#, python-format
-msgid "A list holds at most %(n)d topics."
-msgstr "В списке может быть не больше %(n)d тем."
-
-#: backend/apps/learning/study_lists.py
-msgid "There's no such topic in this list."
-msgstr "В этом списке нет такой темы."
-
-#: backend/apps/learning/study_lists.py
-msgid "This topic already has lines, so it can't be changed."
-msgstr "По этой теме уже есть записи, поэтому её нельзя изменить."
-
-#: backend/apps/learning/study_lists.py
-msgid "Pick people or type a name."
-msgstr "Выберите сотрудников или впишите имя."
-
-#: backend/apps/learning/study_lists.py
-msgid "Type the student's name."
-msgstr "Впишите имя ученика."
-
-#: backend/apps/learning/study_lists.py
-#, python-format
-msgid "A list holds at most %(n)d students."
-msgstr "В списке может быть не больше %(n)d учеников."
-
-#: backend/apps/learning/study_lists.py
-msgid "There's no such student in this list."
-msgstr "В этом списке нет такого ученика."
-
-#: backend/apps/learning/study_lists.py
-msgid "This student already has lines, so they can't be changed."
-msgstr "У этого ученика уже есть записи, поэтому его нельзя изменить."
-
-#: backend/apps/learning/study_lists.py
-msgid "Pick a topic and a student of this list."
-msgstr "Выберите тему и ученика из этого списка."
-
-#: backend/apps/learning/study_lists.py
-msgid "Write why this line is wrong."
-msgstr "Напишите, почему эта запись ошибочна."
-
-#: backend/apps/learning/study_lists.py
-msgid "There's no such line in this list."
-msgstr "В этом списке нет такой записи."
-
-#: backend/apps/learning/study_lists.py
-msgid "Only a line that still stands can be corrected."
-msgstr "Исправить можно только действующую запись."
-
-#: backend/apps/learning/study_lists.py
-msgid "A grade is from 1 to 5, in half steps."
-msgstr "Оценка — от 1 до 5, с шагом 0,5."
-
-#: backend/apps/learning/study_lists.py
-#, python-format
-msgid "%(name)s already has a line for this topic. Correct it first if it's wrong."
-msgstr "У %(name)s уже есть запись по этой теме. Если она ошибочна, сначала исправьте её."
-
-#: backend/apps/learning/study_lists.py
-msgid "Pick at least one student."
-msgstr "Выберите хотя бы одного ученика."
-
-#: backend/apps/learning/study_lists.py
-#, python-format
-msgid "Write at most %(n)d lines at once."
-msgstr "За раз можно внести не больше %(n)d записей."
-
-#: backend/apps/learning/study_lists.py
-msgid "Each student can appear only once."
-msgstr "Каждый ученик может быть указан только один раз."
-
-#: backend/apps/learning/study_lists.py
-msgid "Pick the new grade."
-msgstr "Выберите новую оценку."

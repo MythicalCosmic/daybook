@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: 911 Trello\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-12 02:56+0500\n"
+"POT-Creation-Date: 2026-12-10 03:32+0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: \n"
 "Language-Team: uz\n"
@@ -208,8 +208,7 @@ msgstr "%(minutes)d daqiqadan keyin: %(title)s"
 msgid "I'll come"
 msgstr "Boraman"
 
-#. Translators: the attendee's own answer on a button ("I can't come"), not
-#. their status.
+#. Translators: the attendee's own answer on a button ("I can't come"), not their status.
 #: backend/apps/agenda/bot_messages.py
 msgctxt "event answer button"
 msgid "Can't come"
@@ -422,8 +421,9 @@ msgid "A reminder can come at most a week before."
 msgstr "Eslatma ko‘pi bilan bir hafta oldin yuborilishi mumkin."
 
 #: backend/apps/agenda/services.py backend/apps/hr/hiring/services.py
-#: backend/apps/lifecycle/job_changes.py backend/apps/members/join_links.py
-#: backend/apps/members/owner_api.py backend/apps/members/services.py
+#: backend/apps/learning/study_lists.py backend/apps/lifecycle/job_changes.py
+#: backend/apps/members/join_links.py backend/apps/members/owner_api.py
+#: backend/apps/members/services.py
 msgid "Pick a branch of this company."
 msgstr "Shu kompaniyaning filialini tanlang."
 
@@ -485,8 +485,8 @@ msgstr "AI sarfi: %(usd)s USD"
 msgid ""
 "Writes the weekly and monthly business reviews; answers questions any time"
 msgstr ""
-"Haftalik va oylik biznes sharhlarini yozadi; savollarga istalgan vaqtda javob"
-" beradi"
+"Haftalik va oylik biznes sharhlarini yozadi; savollarga istalgan vaqtda "
+"javob beradi"
 
 #: backend/apps/ai/agents/advisor.py
 msgid "Weekly business review"
@@ -530,8 +530,8 @@ msgid ""
 "Even then the money lasts the next %(days)s day: it fits, as long as the new "
 "pharmacy starts selling soon."
 msgid_plural ""
-"Even then the money lasts the next %(days)s days: it fits, as long as the new"
-" pharmacy starts selling soon."
+"Even then the money lasts the next %(days)s days: it fits, as long as the "
+"new pharmacy starts selling soon."
 msgstr[0] ""
 "Shunda ham pul keyingi %(days)s kunga yetadi: yangi dorixona tez orada "
 "sotuvni boshlasa, imkon bor."
@@ -542,16 +542,16 @@ msgstr "Maslahatchi"
 
 #: backend/apps/ai/agents/advisor.py
 msgid ""
-"Your business advisor: every Monday morning the weekly review of the business"
-" (what went well, what went wrong and three concrete suggestions, each tied "
-"to a number), the monthly one on the first, and answers about the business "
-"any time: can I afford a second pharmacy, where is my money going."
+"Your business advisor: every Monday morning the weekly review of the "
+"business (what went well, what went wrong and three concrete suggestions, "
+"each tied to a number), the monthly one on the first, and answers about the "
+"business any time: can I afford a second pharmacy, where is my money going."
 msgstr ""
-"Biznes maslahatchingiz: har dushanba ertalab biznesning haftalik sharhi (nima"
-" yaxshi, nima yomon bo‘ldi va har biri aniq raqamga tayangan uchta amaliy "
-"taklif), har oyning birinchi kunida oylik sharh, hamda istalgan vaqtda biznes"
-" haqidagi savollarga javob: ikkinchi dorixonaga pulim yetadimi, pulim qayerga"
-" ketyapti."
+"Biznes maslahatchingiz: har dushanba ertalab biznesning haftalik sharhi "
+"(nima yaxshi, nima yomon bo‘ldi va har biri aniq raqamga tayangan uchta "
+"amaliy taklif), har oyning birinchi kunida oylik sharh, hamda istalgan "
+"vaqtda biznes haqidagi savollarga javob: ikkinchi dorixonaga pulim yetadimi, "
+"pulim qayerga ketyapti."
 
 #: backend/apps/ai/agents/advisor.py
 msgid "The business review"
@@ -859,13 +859,14 @@ msgstr "Kechki hisobot"
 msgid ""
 "Every workday evening, sum up the day in a few lines: how many tasks were "
 "done and how many are late (name the late ones and whose they are), who came "
-"to work late today, and today's sales at each pharmacy compared with the same"
-" weekday last week. Put anything unusual first."
+"to work late today, and today's sales at each pharmacy compared with the "
+"same weekday last week. Put anything unusual first."
 msgstr ""
 "Har ish kuni kechqurun kunni bir necha qatorda xulosa qil: nechta vazifa "
 "bajarildi va nechtasi kechikdi (kechikkanlarini va kimniki ekanini yoz), "
-"bugun kim ishga kechikib keldi va har bir dorixonaning bugungi savdosi o‘tgan"
-" haftaning shu kuniga nisbatan qanday. G‘ayrioddiy narsalarni birinchi yoz."
+"bugun kim ishga kechikib keldi va har bir dorixonaning bugungi savdosi "
+"o‘tgan haftaning shu kuniga nisbatan qanday. G‘ayrioddiy narsalarni birinchi "
+"yoz."
 
 #: backend/apps/ai/agents/custom_templates.py
 msgid "Monday: the best of last week"
@@ -889,11 +890,11 @@ msgstr "Ishda kim bor (soat 10:00)"
 #: backend/apps/ai/agents/custom_templates.py
 msgid ""
 "Every workday at 10:00: who has not come to work yet, who came late today, "
-"and which pharmacy is short of people right now. If everyone is in, say so in"
-" one line."
+"and which pharmacy is short of people right now. If everyone is in, say so "
+"in one line."
 msgstr ""
-"Har ish kuni, soat 10:00: kim hali ishga kelmadi, bugun kim kechikib keldi va"
-" hozir qaysi dorixonada odam yetishmayapti. Hamma joyida bo‘lsa, shuni bir "
+"Har ish kuni, soat 10:00: kim hali ishga kelmadi, bugun kim kechikib keldi "
+"va hozir qaysi dorixonada odam yetishmayapti. Hamma joyida bo‘lsa, shuni bir "
 "qatorda yoz."
 
 #: backend/apps/ai/agents/custom_templates.py
@@ -906,10 +907,10 @@ msgid ""
 "payments, compared with a usual week (the average of the four weeks before). "
 "Say which expense grew the most, and by how much."
 msgstr ""
-"Har dushanba: o‘tgan haftaning toifalar bo‘yicha eng katta xarajatlari va eng"
-" katta beshta to‘lov, odatdagi hafta bilan solishtirib (undan oldingi to‘rt "
-"haftaning o‘rtachasi). Qaysi xarajat eng ko‘p o‘sganini va qanchaga o‘sganini"
-" yoz."
+"Har dushanba: o‘tgan haftaning toifalar bo‘yicha eng katta xarajatlari va "
+"eng katta beshta to‘lov, odatdagi hafta bilan solishtirib (undan oldingi "
+"to‘rt haftaning o‘rtachasi). Qaysi xarajat eng ko‘p o‘sganini va qanchaga "
+"o‘sganini yoz."
 
 #: backend/apps/ai/agents/custom_templates.py
 msgid "The month in short"
@@ -918,12 +919,12 @@ msgstr "Oy qisqacha"
 #: backend/apps/ai/agents/custom_templates.py
 msgid ""
 "On the 1st of each month: last month in short. Sales and profit, the biggest "
-"expenses, how many tasks the team did on time, and what changed most from the"
-" month before. Five to eight lines."
+"expenses, how many tasks the team did on time, and what changed most from "
+"the month before. Five to eight lines."
 msgstr ""
 "Har oyning 1-sanasida: o‘tgan oy qisqacha. Savdo va foyda, eng katta "
-"xarajatlar, jamoa nechta vazifani o‘z vaqtida bajargani va undan oldingi oyga"
-" nisbatan eng ko‘p nima o‘zgargani. Beshdan sakkiz qatorgacha."
+"xarajatlar, jamoa nechta vazifani o‘z vaqtida bajargani va undan oldingi "
+"oyga nisbatan eng ko‘p nima o‘zgargani. Beshdan sakkiz qatorgacha."
 
 #: backend/apps/ai/agents/custom_templates.py
 msgid "Documents expiring in 30 days"
@@ -946,15 +947,15 @@ msgstr "Odatdagidan kam sotgan dorixona"
 
 #: backend/apps/ai/agents/custom_templates.py
 msgid ""
-"Every evening, compare today's sales at each pharmacy with its usual for this"
-" weekday (the average of the last four same weekdays). Name every pharmacy "
-"that sold more than 15 percent below its usual, with both numbers. If all are"
-" as usual, say so in one line."
+"Every evening, compare today's sales at each pharmacy with its usual for "
+"this weekday (the average of the last four same weekdays). Name every "
+"pharmacy that sold more than 15 percent below its usual, with both numbers. "
+"If all are as usual, say so in one line."
 msgstr ""
 "Har kuni kechqurun har bir dorixonaning bugungi savdosini shu hafta kunidagi "
-"odatdagi savdosi bilan solishtir (oxirgi to‘rtta shunday kunning o‘rtachasi)."
-" Odatdagidan 15 foizdan ko‘proq kam sotgan har bir dorixonani ikkala raqam "
-"bilan yoz. Hammasi odatdagidek bo‘lsa, shuni bir qatorda yoz."
+"odatdagi savdosi bilan solishtir (oxirgi to‘rtta shunday kunning "
+"o‘rtachasi). Odatdagidan 15 foizdan ko‘proq kam sotgan har bir dorixonani "
+"ikkala raqam bilan yoz. Hammasi odatdagidek bo‘lsa, shuni bir qatorda yoz."
 
 #: backend/apps/ai/agents/custom_templates.py
 msgid "Late work every morning"
@@ -966,8 +967,9 @@ msgid ""
 "oldest first, and who has the most. Say how many there are in all in the "
 "first line."
 msgstr ""
-"Har ish kuni, soat 9:00: kechikkan vazifalar, kishilar bo‘yicha va eng eskisi"
-" birinchi, hamda kimda eng ko‘p. Birinchi qatorda jami nechta ekanini yoz."
+"Har ish kuni, soat 9:00: kechikkan vazifalar, kishilar bo‘yicha va eng "
+"eskisi birinchi, hamda kimda eng ko‘p. Birinchi qatorda jami nechta ekanini "
+"yoz."
 
 #: backend/apps/ai/agents/deadline_watcher.py
 #, python-format
@@ -1047,9 +1049,9 @@ msgstr ""
 "Har ish kuni ertalab kadrlar bo‘limiga bugun nima kutayotganini aytadi: "
 "muddati tugayotgan hujjat va shartnomalar, sinov muddatlari, kutilayotgan "
 "tushuntirish xatlari va tug‘ilgan kunlar. Ish haqi kunidan oldin oylik "
-"qoralamasini hisoblab, unga nima to‘sqinlik qilayotganini aytadi; vazifalarni"
-" o‘z vaqtida eng yaxshi bajarganlarga bonus ham taklif qila oladi, uni mas’ul"
-" xodim tasdiqlaydi."
+"qoralamasini hisoblab, unga nima to‘sqinlik qilayotganini aytadi; "
+"vazifalarni o‘z vaqtida eng yaxshi bajarganlarga bonus ham taklif qila "
+"oladi, uni mas’ul xodim tasdiqlaydi."
 
 #: backend/apps/ai/agents/hr_assistant.py
 msgid "The morning HR note"
@@ -1141,8 +1143,8 @@ msgid ""
 msgid_plural ""
 "Payroll %(month)s is calculated: %(count)s things to settle before pay day"
 msgstr[0] ""
-"Ish haqi hisoblandi (%(month)s): ish haqi kunigacha hal qilinadigan masalalar"
-" — %(count)s ta"
+"Ish haqi hisoblandi (%(month)s): ish haqi kunigacha hal qilinadigan "
+"masalalar — %(count)s ta"
 
 #: backend/apps/ai/agents/hr_assistant.py
 #, python-format
@@ -1167,8 +1169,8 @@ msgid ""
 "Each workday morning, every head and manager gets their team's day: what is "
 "due, what is late, what waits for their check and who is off."
 msgstr ""
-"Har ish kuni ertalab har bir rahbar va menejer jamoasining kunini oladi: nima"
-" muddatli, nima kechikkan, nima tekshiruvini kutmoqda va kim dam olishda."
+"Har ish kuni ertalab har bir rahbar va menejer jamoasining kunini oladi: "
+"nima muddatli, nima kechikkan, nima tekshiruvini kutmoqda va kim dam olishda."
 
 #: backend/apps/ai/agents/morning_plan.py
 msgid "The morning summary for a manager"
@@ -1197,11 +1199,11 @@ msgstr "Ertalabki rejalarni yuboradi"
 #: backend/apps/ai/agents/morning_plan.py
 #, python-format
 msgid ""
-"Morning plan for %(to)s: %(due_today)s due today, %(late)s late, %(to_check)s"
-" to check"
+"Morning plan for %(to)s: %(due_today)s due today, %(late)s late, "
+"%(to_check)s to check"
 msgstr ""
-"Ertalabki reja (%(to)s): bugun muddati — %(due_today)s, kechikkan — %(late)s,"
-" tekshirish — %(to_check)s"
+"Ertalabki reja (%(to)s): bugun muddati — %(due_today)s, kechikkan — "
+"%(late)s, tekshirish — %(to_check)s"
 
 #: backend/apps/ai/agents/photo_checker.py
 msgid "When a routine is finished with a photo"
@@ -1233,9 +1235,9 @@ msgid ""
 "dates) and leaves a note for whoever checks the work. Sends task photos to "
 "Claude."
 msgstr ""
-"Vazifa bajarilganda tasdiq rasmini o‘qiydi (muzlatgich termometri, yaroqlilik"
-" muddatlari) va ishni tekshiradigan odamga izoh qoldiradi. Vazifa rasmlari "
-"Claude xizmatiga yuboriladi."
+"Vazifa bajarilganda tasdiq rasmini o‘qiydi (muzlatgich termometri, "
+"yaroqlilik muddatlari) va ishni tekshiradigan odamga izoh qoldiradi. Vazifa "
+"rasmlari Claude xizmatiga yuboriladi."
 
 #: backend/apps/ai/agents/photo_checker.py
 msgid "Checking a proof photo"
@@ -1320,18 +1322,18 @@ msgstr "Ustoz"
 
 #: backend/apps/ai/agents/tutor.py
 msgid ""
-"Coaches the pharmacy's training: each week managers hear who is ahead and who"
-" needs help and why, with suggestions to act on in one tap (assign a course, "
-"a lesson that is missing, someone who could coach, a thank-you); after a hard"
-" test the person hears which lesson helps. It also writes questions from a "
-"page or a lesson and answers questions about the training."
+"Coaches the pharmacy's training: each week managers hear who is ahead and "
+"who needs help and why, with suggestions to act on in one tap (assign a "
+"course, a lesson that is missing, someone who could coach, a thank-you); "
+"after a hard test the person hears which lesson helps. It also writes "
+"questions from a page or a lesson and answers questions about the training."
 msgstr ""
 "Dorixona xodimlarini o‘qitishga yo‘l-yo‘riq beradi: har hafta rahbarlar kim "
 "oldinda, kimga yordam kerak va nima uchun ekanini bilib oladi, bir bosishda "
 "bajariladigan takliflar bilan (kurs biriktirish, yetishmayotgan dars, "
-"boshqalarga yordam bera oladigan xodim, minnatdorchilik); qiyin testdan keyin"
-" xodim qaysi dars yordam berishini bilib oladi. Sahifa yoki darsdan savollar "
-"yozadi va o‘qitish haqidagi savollarga javob beradi."
+"boshqalarga yordam bera oladigan xodim, minnatdorchilik); qiyin testdan "
+"keyin xodim qaysi dars yordam berishini bilib oladi. Sahifa yoki darsdan "
+"savollar yozadi va o‘qitish haqidagi savollarga javob beradi."
 
 #: backend/apps/ai/agents/tutor.py
 msgid "The weekly training report"
@@ -1675,8 +1677,7 @@ msgstr "Ilovada tahrirlash"
 msgid "Late task"
 msgstr "Kechikkan vazifa"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/ai/bot_messages.py backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "For: %(name)s"
@@ -1856,8 +1857,8 @@ msgid ""
 msgid_plural ""
 "%(month)s: %(percent)s%% of %(count)s tasks done on time, no lateness fine."
 msgstr[0] ""
-"%(month)s: %(count)s ta vazifaning %(percent)s%% qismi o‘z vaqtida bajarildi,"
-" kechikish uchun jarima yo‘q."
+"%(month)s: %(count)s ta vazifaning %(percent)s%% qismi o‘z vaqtida "
+"bajarildi, kechikish uchun jarima yo‘q."
 
 #: backend/apps/ai/chat.py
 msgid "Ask AI isn't available here."
@@ -1908,12 +1909,12 @@ msgstr[0] "**Hozir %(count)s ta vazifa kechikmoqda.** Eng eskisi birinchi:"
 
 #: backend/apps/ai/chat.py
 msgid ""
-"**Nobody has answered enough questions yet** to rate a topic. Start a quiz or"
-" switch the question of the day on, and ask me again in a week."
+"**Nobody has answered enough questions yet** to rate a topic. Start a quiz "
+"or switch the question of the day on, and ask me again in a week."
 msgstr ""
-"**Hali hech kim yetarlicha savolga javob bermagan**, shuning uchun mavzularni"
-" baholab bo‘lmaydi. Test boshlang yoki kun savolini yoqing va bir haftadan "
-"keyin yana so‘rang."
+"**Hali hech kim yetarlicha savolga javob bermagan**, shuning uchun "
+"mavzularni baholab bo‘lmaydi. Test boshlang yoki kun savolini yoqing va bir "
+"haftadan keyin yana so‘rang."
 
 #: backend/apps/ai/chat.py
 msgid "**The weakest topics right now:**"
@@ -2807,8 +2808,8 @@ msgstr "Har yili yangisi necha foizga qimmatlashadi (rejalashtirish uchun)."
 
 #: backend/apps/assets/models.py
 msgid ""
-"Show the tax depreciation too (straight line at the Tax Code's annual rates),"
-" for companies that pay profit tax."
+"Show the tax depreciation too (straight line at the Tax Code's annual "
+"rates), for companies that pay profit tax."
 msgstr ""
 "Soliq amortizatsiyasini ham ko‘rsatish (Soliq kodeksi yillik normalari "
 "bo‘yicha teng ulushli), foyda solig‘i to‘lovchilar uchun."
@@ -3713,8 +3714,8 @@ msgstr "O‘sha kungi kursni kiriting."
 
 #: backend/apps/assets/services.py
 msgid ""
-"Its depreciation is already in the books: use Change estimate, Add to cost or"
-" Write down instead."
+"Its depreciation is already in the books: use Change estimate, Add to cost "
+"or Write down instead."
 msgstr ""
 "Amortizatsiyasi allaqachon hisobda: «Muddatni o‘zgartirish», «Qiymatiga "
 "qo‘shish» yoki «Qiymatini pasaytirish»dan foydalaning."
@@ -3728,16 +3729,16 @@ msgstr ""
 
 #: backend/apps/assets/services.py
 msgid ""
-"Its purchase left the P&L and comes back as depreciation: booking it can't be"
-" switched off."
+"Its purchase left the P&L and comes back as depreciation: booking it can't "
+"be switched off."
 msgstr ""
 "Xaridi foyda va zarar hisobotidan chiqarilgan va amortizatsiya bo‘lib "
 "qaytadi: uni hisobga yozishni o‘chirib bo‘lmaydi."
 
 #: backend/apps/assets/services.py
 msgid ""
-"Its purchase is already a cost in the P&L: booking its depreciation too would"
-" count it twice."
+"Its purchase is already a cost in the P&L: booking its depreciation too "
+"would count it twice."
 msgstr ""
 "Xaridi foyda va zarar hisobotida allaqachon xarajat sifatida bor: "
 "amortizatsiyani ham yozish uni ikki marta hisoblaydi."
@@ -3977,9 +3978,9 @@ msgstr "So‘rov yuborildi! Rahbar tasdiqlaydi."
 
 #: backend/apps/attendance/ai_tools.py
 msgid ""
-"Attendance between two days: totals (present, late, absent, on-time %, worked"
-" hours) and per person scheduled, attended, absent and late days with worked "
-"hours"
+"Attendance between two days: totals (present, late, absent, on-time %, "
+"worked hours) and per person scheduled, attended, absent and late days with "
+"worked hours"
 msgstr ""
 "Ikki sana orasidagi davomat: jami ko‘rsatkichlar (kelganlar, kechikkanlar, "
 "kelmaganlar, o‘z vaqtida kelish %, ishlangan soatlar) va har bir xodim "
@@ -4185,7 +4186,8 @@ msgid ""
 "No shift is planned for you today; it will be marked as an extra day."
 msgstr ""
 "<b>Ishga kelish</b>\n"
-"Bugun sizga smena rejalashtirilmagan, shuning uchun bu kun qo‘shimcha ish kuni deb belgilanadi."
+"Bugun sizga smena rejalashtirilmagan, shuning uchun bu kun qo‘shimcha ish "
+"kuni deb belgilanadi."
 
 #: backend/apps/attendance/bot_messages.py
 msgid "Send your location with the button below."
@@ -4198,7 +4200,8 @@ msgid ""
 "You're in since %(time)s. Send your location to check out."
 msgstr ""
 "<b>Ishdan ketish</b>\n"
-"Ishga kelgan vaqtingiz: %(time)s. Ketganingizni belgilash uchun joylashuvingizni yuboring."
+"Ishga kelgan vaqtingiz: %(time)s. Ketganingizni belgilash uchun "
+"joylashuvingizni yuboring."
 
 #: backend/apps/attendance/bot_messages.py
 msgid "Now a quick selfie to finish checking in."
@@ -4218,8 +4221,8 @@ msgstr "%(late)s kechikdingiz. Keyingi safar biroz ertaroq keling!"
 #, python-format
 msgid "You were %(distance)s from the branch, so this check-in is marked."
 msgstr ""
-"Siz filialdan %(distance)s uzoqlikda edingiz, shuning uchun bu kelishga belgi"
-" qo‘yildi."
+"Siz filialdan %(distance)s uzoqlikda edingiz, shuning uchun bu kelishga "
+"belgi qo‘yildi."
 
 #: backend/apps/attendance/bot_messages.py
 msgid "No shift was planned, so it's recorded as an extra day."
@@ -5790,19 +5793,19 @@ msgstr ""
 "Maslahatchining so‘nggi biznes sharhi: uning raqamlari (har bir dorixonaning "
 "tushumi, marjasi va foydasi avvalgi davr va odatdagi daraja bilan, pul "
 "qoldig‘i va prognozdagi eng past nuqta, keskin oshgan xarajatlar, muddati "
-"o‘tgan qarzlar, sekin sotilayotgan zaxira, kechikishlar), nima yaxshi va nima"
-" yomon bo‘lgani hamda takliflari"
+"o‘tgan qarzlar, sekin sotilayotgan zaxira, kechikishlar), nima yaxshi va "
+"nima yomon bo‘lgani hamda takliflari"
 
 #: backend/apps/briefings/ai_tools.py
 msgid ""
 "What if: the cash forecast with a monthly cost or income added from a date "
-"(and a one-time outlay): the lowest balance, the first day below zero and how"
-" many days the money lasts, before and after"
+"(and a one-time outlay): the lowest balance, the first day below zero and "
+"how many days the money lasts, before and after"
 msgstr ""
 "Agar shunday bo‘lsa: belgilangan kundan oylik xarajat yoki daromad (va bir "
 "martalik to‘lov) qo‘shilgan pul prognozi: eng past qoldiq, qoldiq noldan "
-"pastga tushadigan birinchi kun va pul necha kunga yetishi, o‘zgarishdan oldin"
-" va keyin"
+"pastga tushadigan birinchi kun va pul necha kunga yetishi, o‘zgarishdan "
+"oldin va keyin"
 
 #: backend/apps/briefings/audit_actions.py
 msgid "Changed when the business reviews go out"
@@ -5970,8 +5973,8 @@ msgstr "Pul yetishmaydi: prognozga ko‘ra qoldiq %(amount)s bo‘ladi (%(date)s
 #: backend/apps/briefings/writing.py
 #, python-format
 msgid ""
-"At the current pace the money lasts %(days)s day: the balance goes below zero"
-" on %(date)s."
+"At the current pace the money lasts %(days)s day: the balance goes below "
+"zero on %(date)s."
 msgid_plural ""
 "At the current pace the money lasts %(days)s days: the balance goes below "
 "zero on %(date)s."
@@ -6102,8 +6105,8 @@ msgid ""
 "Plan the cash for %(date)s: move a payment to a distributor or collect what "
 "customers owe before then."
 msgstr ""
-"Pulni oldindan rejalang (%(date)s): distribyutorga to‘lovni keyinroqqa suring"
-" yoki mijozlar qarzini undan oldin undiring."
+"Pulni oldindan rejalang (%(date)s): distribyutorga to‘lovni keyinroqqa "
+"suring yoki mijozlar qarzini undan oldin undiring."
 
 #: backend/apps/briefings/writing.py
 #, python-format
@@ -6111,8 +6114,8 @@ msgid ""
 "Cut spending or bring money in sooner: on %(date)s the balance goes below "
 "zero."
 msgstr ""
-"Xarajatni qisqartiring yoki pul tushumini tezlashtiring: qoldiq noldan pastga"
-" tushadigan kun %(date)s."
+"Xarajatni qisqartiring yoki pul tushumini tezlashtiring: qoldiq noldan "
+"pastga tushadigan kun %(date)s."
 
 #: backend/apps/briefings/writing.py
 #, python-format
@@ -6944,8 +6947,8 @@ msgstr "Ijara va shartnomalaringizni qo‘shing"
 
 #: backend/apps/contracts/hooks.py
 msgid ""
-"The pharmacy leases and the main supplier and service contracts: the scans in"
-" one place, the rent in the cash forecast, and a reminder before each one "
+"The pharmacy leases and the main supplier and service contracts: the scans "
+"in one place, the rent in the cash forecast, and a reminder before each one "
 "ends."
 msgstr ""
 "Dorixonalar ijarasi, asosiy yetkazib beruvchi va xizmat shartnomalari: "
@@ -7100,11 +7103,11 @@ msgid ""
 "%(count)d day left. Agree the renewal with the landlord in time, or plan the "
 "move."
 msgid_plural ""
-"%(count)d days left. Agree the renewal with the landlord in time, or plan the"
-" move."
+"%(count)d days left. Agree the renewal with the landlord in time, or plan "
+"the move."
 msgstr[0] ""
-"%(count)d kun qoldi. Bino egasi bilan uzaytirishni o‘z vaqtida kelishing yoki"
-" ko‘chishni rejalashtiring."
+"%(count)d kun qoldi. Bino egasi bilan uzaytirishni o‘z vaqtida kelishing "
+"yoki ko‘chishni rejalashtiring."
 
 #: backend/apps/contracts/notify.py
 #, python-format
@@ -8356,8 +8359,8 @@ msgstr "Guruhdagi xabarlarga surat qo‘shiladi."
 msgid ""
 "A linked person gets a bot message when the terminal checks them in or out."
 msgstr ""
-"Terminal kelish yoki ketishni belgilaganda biriktirilgan xodimga botdan xabar"
-" keladi."
+"Terminal kelish yoki ketishni belgilaganda biriktirilgan xodimga botdan "
+"xabar keladi."
 
 #: backend/apps/faceid/models.py
 msgid "An unknown face alerts the branch's managers, at most every 10 minutes."
@@ -8374,6 +8377,18 @@ msgstr ""
 #: backend/apps/faceid/models.py
 msgid "Snapshots are deleted after this many days. 0: none are kept."
 msgstr "Suratlar shuncha kundan keyin o‘chiriladi. 0 — suratlar saqlanmaydi."
+
+#: backend/apps/faceid/models.py
+msgid "Check the terminal's name before linking a scan."
+msgstr "Skanerlashni biriktirishdan oldin terminaldagi ismni tekshirish."
+
+#: backend/apps/faceid/models.py
+msgid ""
+"When a number is linked, turn its scans from the last N days into attendance "
+"(0: never)."
+msgstr ""
+"Raqam biriktirilganda uning oxirgi N kundagi skanerlashlarini davomatga "
+"aylantirish (0 — hech qachon)."
 
 #: backend/apps/faceid/models.py
 msgid "Face ID settings"
@@ -8521,10 +8536,23 @@ msgid "Test scan"
 msgstr "Sinov skanerlash"
 
 #: backend/apps/faceid/models.py
+msgid "Another name on this terminal"
+msgstr "Bu terminalda boshqa ism"
+
+#: backend/apps/faceid/models.py
+msgid "Counted when the number was linked"
+msgstr "Raqam biriktirilganda hisobga olindi"
+
+#: backend/apps/faceid/models.py
 msgid ""
 "The terminal's time, or when it arrived if the terminal's clock is wrong."
 msgstr ""
 "Terminal vaqti yoki terminal soati noto‘g‘ri bo‘lsa, yetib kelgan vaqti."
+
+#: backend/apps/faceid/models.py
+msgid "The terminal the link holds on; empty: every terminal."
+msgstr ""
+"Biriktirish amal qiladigan terminal; bo‘sh bo‘lsa — barcha terminallar."
 
 #: backend/apps/faceid/models.py
 msgid "Linked automatically by name."
@@ -8573,6 +8601,26 @@ msgstr "O‘chirilgan"
 #: backend/apps/faceid/serializers.py
 msgid "How close the names are, 0 to 100."
 msgstr "Ismlar qanchalik yaqin, 0–100."
+
+#: backend/apps/faceid/serializers.py
+msgid "The terminal the link holds on; null: every terminal."
+msgstr "Biriktirish amal qiladigan terminal; null bo‘lsa — barcha terminallar."
+
+#: backend/apps/faceid/serializers.py
+msgid ""
+"Whom the number is linked to on every terminal, when the name this terminal "
+"sends is clearly someone else's: the number needs a link on this terminal."
+msgstr ""
+"Raqam barcha terminallarda kimga biriktirilgani — bu terminal yuborgan ism "
+"aniq boshqa odamniki bo‘lsa: raqamni shu terminalda biriktirish kerak."
+
+#: backend/apps/faceid/serializers.py
+msgid "Link on this terminal only; empty: on every terminal."
+msgstr "Faqat shu terminalda biriktirish; bo‘sh bo‘lsa — barcha terminallarda."
+
+#: backend/apps/faceid/serializers.py
+msgid "How many of the number's earlier scans became attendance."
+msgstr "Raqamning avvalgi skanerlashlaridan nechtasi davomatga aylandi."
 
 #: backend/apps/faceid/services.py
 msgid "Give the terminal a name."
@@ -8997,8 +9045,8 @@ msgstr "Qayd etildi. Bu summa uchun tasdiq kerak emas edi."
 #: backend/apps/finance/bot_messages.py
 msgid "This expense was already sent or cancelled. Start again with /expense."
 msgstr ""
-"Bu xarajat allaqachon yuborilgan yoki bekor qilingan. /expense bilan qaytadan"
-" boshlang."
+"Bu xarajat allaqachon yuborilgan yoki bekor qilingan. /expense bilan "
+"qaytadan boshlang."
 
 #: backend/apps/finance/bot_messages.py backend/apps/finance/hooks.py
 msgid "Balances were corrected from the ledger"
@@ -9954,8 +10002,8 @@ msgid ""
 "Money that always stays in the business, in the base currency. Empty: one "
 "month of fixed costs."
 msgstr ""
-"Biznesda doim qoladigan pul, asosiy valyutada. Bo‘sh bo‘lsa, bir oylik doimiy"
-" xarajatlar."
+"Biznesda doim qoladigan pul, asosiy valyutada. Bo‘sh bo‘lsa, bir oylik "
+"doimiy xarajatlar."
 
 #: backend/apps/finance/models.py
 msgid "How many days of payments due the safe amount to take keeps back."
@@ -10544,7 +10592,8 @@ msgid "Pick a person of the company."
 msgstr "Kompaniya xodimini tanlang."
 
 #: backend/apps/finance/owner_api.py backend/apps/finance/statements_api.py
-#: backend/apps/goals/owner_api.py backend/apps/sales/owner_api.py
+#: backend/apps/goals/owner_api.py backend/apps/learning/owner_api_lists.py
+#: backend/apps/sales/owner_api.py
 msgid "Pick one of your branches."
 msgstr "Filiallaringizdan birini tanlang."
 
@@ -10592,8 +10641,8 @@ msgstr "Chekni qayta yuklang."
 msgid ""
 "Only finance managers change entries, or whoever made one within 24 hours."
 msgstr ""
-"Yozuvlarni faqat moliya bo‘yicha mas’ullar o‘zgartira oladi, yozuvni kiritgan"
-" odam esa 24 soat ichida o‘zgartirishi mumkin."
+"Yozuvlarni faqat moliya bo‘yicha mas’ullar o‘zgartira oladi, yozuvni "
+"kiritgan odam esa 24 soat ichida o‘zgartirishi mumkin."
 
 #: backend/apps/finance/owner_api.py backend/apps/finance/services.py
 msgid "This entry isn't waiting for approval."
@@ -11285,8 +11334,8 @@ msgstr ""
 #: backend/apps/finance/services.py
 msgid "System categories can be renamed, but not archived or deleted."
 msgstr ""
-"Tizim toifalarini qayta nomlash mumkin, lekin arxivlash yoki o‘chirish mumkin"
-" emas."
+"Tizim toifalarini qayta nomlash mumkin, lekin arxivlash yoki o‘chirish "
+"mumkin emas."
 
 #: backend/apps/finance/services.py
 msgid "A system category sits under this one: move it out first."
@@ -12043,8 +12092,8 @@ msgid ""
 "Fixed assets aren't kept in Daybook: equipment bought for %(amount)s was "
 "booked as a cost and is not among the assets."
 msgstr ""
-"Asosiy vositalar Daybookda yuritilmaydi: sotib olingan uskunalar (%(amount)s)"
-" xarajat sifatida yozilgan va aktivlarga kirmagan."
+"Asosiy vositalar Daybookda yuritilmaydi: sotib olingan uskunalar "
+"(%(amount)s) xarajat sifatida yozilgan va aktivlarga kirmagan."
 
 #: backend/apps/finance/statement_pack.py
 msgid "Fixed assets aren't kept in Daybook: equipment is not among the assets."
@@ -12269,8 +12318,8 @@ msgstr "Ish haqi turi"
 #: backend/apps/finance/taxes.py
 msgid ""
 "Since 1 April 2025 a business that sells medicines can't pay turnover tax "
-"(Tax Code art. 461, part 2, item 14): VAT and profit tax, or the simplified 6"
-" % VAT."
+"(Tax Code art. 461, part 2, item 14): VAT and profit tax, or the simplified "
+"6 % VAT."
 msgstr ""
 "2025-yil 1-apreldan dori vositalari sotadigan korxona aylanma soliq to‘lay "
 "olmaydi (Soliq kodeksi, 461-modda, 2-qism, 14-band): QQS va foyda solig‘i "
@@ -12280,8 +12329,8 @@ msgstr ""
 msgid ""
 "Not for a business that sells medicines (Tax Code art. 461, part 2, item 14)."
 msgstr ""
-"Dori vositalari sotadigan korxona uchun emas (Soliq kodeksi, 461-modda, "
-"2-qism, 14-band)."
+"Dori vositalari sotadigan korxona uchun emas (Soliq kodeksi, 461-modda, 2-"
+"qism, 14-band)."
 
 #: backend/apps/finance/taxes.py
 msgid "Income is over the threshold: VAT is due from the day it is reached."
@@ -12381,8 +12430,8 @@ msgid ""
 "Only these branches: %(branches)s. The company's own accounts, its loans and "
 "the owner's money are not included."
 msgstr ""
-"Faqat shu filiallar: %(branches)s. Kompaniyaning umumiy hisoblari, kreditlari"
-" va egasining puli kirmagan."
+"Faqat shu filiallar: %(branches)s. Kompaniyaning umumiy hisoblari, "
+"kreditlari va egasining puli kirmagan."
 
 #: backend/apps/finance/templates/finance/statements/cash_flow.html
 #, python-format
@@ -12403,8 +12452,8 @@ msgid ""
 "valued at the rate of each day it moved; the revaluation line brings it to "
 "the rate of the last day."
 msgstr ""
-"Biznesning o‘z hisoblari orasidagi o‘tkazmalar bir-birini yopadi. Valyuta har"
-" bir harakat kunidagi kurs bo‘yicha baholanadi; qayta baholash qatori uni "
+"Biznesning o‘z hisoblari orasidagi o‘tkazmalar bir-birini yopadi. Valyuta "
+"har bir harakat kunidagi kurs bo‘yicha baholanadi; qayta baholash qatori uni "
 "oxirgi kun kursiga keltiradi."
 
 #: backend/apps/finance/templates/finance/statements/cash_flow.html
@@ -12497,8 +12546,8 @@ msgstr "Davrdagi foizlar"
 
 #: backend/apps/finance/templates/finance/statements/loans.html
 msgid ""
-"Interest is what the books link to each loan. The split of what is due within"
-" a year and later follows each loan's payment plan."
+"Interest is what the books link to each loan. The split of what is due "
+"within a year and later follows each loan's payment plan."
 msgstr ""
 "Foizlar: hisobda har bir kreditga bog‘langan summalar. Bir yil ichida va "
 "keyinroq to‘lanadigan qismlar har bir kreditning to‘lov rejasiga ko‘ra "
@@ -12710,8 +12759,8 @@ msgstr "O‘zgarish"
 
 #: backend/apps/finance/templates/finance/statements/pnl.html
 msgid ""
-"Medicines and goods count as a cost when they arrive, not when they are sold."
-" Owner money put in or taken out is never income or a cost."
+"Medicines and goods count as a cost when they arrive, not when they are "
+"sold. Owner money put in or taken out is never income or a cost."
 msgstr ""
 "Dori va tovarlar sotilganda emas, kelgan kuni xarajat hisoblanadi. Egasi "
 "kiritgan yoki olgan pul hech qachon daromad yoki xarajat emas."
@@ -12814,8 +12863,8 @@ msgstr "Qanday tushunish kerak"
 #: backend/apps/finance/templates/finance/statements/valuation.html
 #, python-format
 msgid ""
-"A buyer pays for the income a business brings: here %(low)s to %(high)s years"
-" of it."
+"A buyer pays for the income a business brings: here %(low)s to %(high)s "
+"years of it."
 msgstr ""
 "Xaridor biznes keltiradigan daromad uchun to‘laydi: bu yerda %(low)s – "
 "%(high)s yillik daromad."
@@ -12827,10 +12876,10 @@ msgid ""
 "independent pharmacies abroad for two and a half to five. Borrowing is "
 "expensive in Uzbekistan, so buyers want their money back quickly."
 msgstr ""
-"Bu Daybookning ehtiyotkor boshlang‘ich oralig‘i: mintaqadagi kichik do‘konlar"
-" odatda bir yarim–ikki yarim yillik foydaga, xorijdagi mustaqil dorixonalar "
-"esa ikki yarim–besh yillik foydaga sotiladi. O‘zbekistonda kredit qimmat, "
-"shuning uchun xaridorlar pulini tez qaytarishni xohlaydi."
+"Bu Daybookning ehtiyotkor boshlang‘ich oralig‘i: mintaqadagi kichik "
+"do‘konlar odatda bir yarim–ikki yarim yillik foydaga, xorijdagi mustaqil "
+"dorixonalar esa ikki yarim–besh yillik foydaga sotiladi. O‘zbekistonda "
+"kredit qimmat, shuning uchun xaridorlar pulini tez qaytarishni xohlaydi."
 
 #: backend/apps/finance/templates/finance/statements/valuation.html
 msgid "The company chose this range."
@@ -12838,8 +12887,8 @@ msgstr "Bu oraliqni kompaniya tanlagan."
 
 #: backend/apps/finance/templates/finance/statements/valuation.html
 msgid ""
-"The owner's draws are not costs in these books: a buyer who pays a manager to"
-" run the business would earn less."
+"The owner's draws are not costs in these books: a buyer who pays a manager "
+"to run the business would earn less."
 msgstr ""
 "Bu hisobda egasi olgan pul xarajat emas: biznesni boshqarish uchun menejer "
 "yollagan xaridor kamroq daromad oladi."
@@ -13205,8 +13254,7 @@ msgstr "Bu guruh endi <b>%(company)s</b> kompaniyasiga ulandi."
 msgid "Whose news: %(who)s"
 msgstr "Kimning yangiliklari: %(who)s"
 
-#. Translators: closes the group's settings ("Tayyor" / "Готово"), not a task's
-#. status.
+#. Translators: closes the group's settings ("Tayyor" / "Готово"), not a task's status.
 #: backend/apps/groups/bot_messages.py
 msgctxt "group settings"
 msgid "Done"
@@ -13248,10 +13296,12 @@ msgstr "hamma"
 
 #: backend/apps/groups/bot_messages.py
 msgid ""
-"Hi! I post this team's task news here: finished work, late tasks and daily summaries.\n"
+"Hi! I post this team's task news here: finished work, late tasks and daily "
+"summaries.\n"
 "A manager can link me to the company by sending /connect."
 msgstr ""
-"Assalomu alaykum! Men bu yerga jamoaning vazifalar bo‘yicha yangiliklarini yozaman: bajarilgan ishlar, kechikkan vazifalar va kunlik hisobotlar.\n"
+"Assalomu alaykum! Men bu yerga jamoaning vazifalar bo‘yicha yangiliklarini "
+"yozaman: bajarilgan ishlar, kechikkan vazifalar va kunlik hisobotlar.\n"
 "Rahbar /connect yuborib, meni kompaniyaga ulashi mumkin."
 
 #: backend/apps/groups/bot_messages.py
@@ -13269,8 +13319,8 @@ msgstr ""
 
 #: backend/apps/groups/bot_messages.py
 msgid ""
-"Disconnected. I won't post here any more. A manager can send /connect to link"
-" this group again."
+"Disconnected. I won't post here any more. A manager can send /connect to "
+"link this group again."
 msgstr ""
 "Uzildi. Endi bu yerga yozmayman. Rahbar guruhni qayta ulash uchun /connect "
 "yuborishi mumkin."
@@ -13425,8 +13475,8 @@ msgid ""
 "today and why"
 msgstr ""
 "Smenada farmatsevt: keyingi kunlarda har bir dorixona ochiq bo‘lgan har "
-"soatda smenalar jadvalida malakali farmatsevt bormi (farmatsevtsiz vaqtlar va"
-" ularning soatlari), hozir malakali farmatsevt kelmagan dorixonalar, "
+"soatda smenalar jadvalida malakali farmatsevt bormi (farmatsevtsiz vaqtlar "
+"va ularning soatlari), hozir malakali farmatsevt kelmagan dorixonalar, "
 "malakasiz xodim ochgan kassalar, hamda bugun hisobga olinmaydigan "
 "farmatsevtlar va sababi"
 
@@ -13546,8 +13596,8 @@ msgstr "Mehnat shartnomangiz"
 #: backend/apps/hr/bot_messages.py
 #, python-format
 msgid ""
-"Contract %(number)s is in force. Read it in the app and confirm you have read"
-" it."
+"Contract %(number)s is in force. Read it in the app and confirm you have "
+"read it."
 msgstr ""
 "%(number)s raqamli shartnoma kuchga kirdi. Uni ilovada o‘qib chiqing va "
 "tanishganingizni tasdiqlang."
@@ -13715,8 +13765,7 @@ msgstr ""
 msgid "Till opened by someone not qualified: %(branch)s"
 msgstr "Kassani malakasiz xodim ochdi: %(branch)s"
 
-#. Translators: %(name)s is a person, %(time)s a clock time, %(reason)s a few
-#. words of why.
+#. Translators: %(name)s is a person, %(time)s a clock time, %(reason)s a few words of why.
 #: backend/apps/hr/bot_messages.py
 #, python-format
 msgid "Opened at %(time)s. Cashier: %(name)s (%(reason)s)."
@@ -13727,15 +13776,13 @@ msgstr "Ochilgan vaqt: %(time)s. Kassir: %(name)s (%(reason)s)."
 msgid "No qualified pharmacist in the roster: %(branch)s"
 msgstr "Smenalar jadvalida malakali farmatsevt yo‘q: %(branch)s"
 
-#. Translators: a day (dd.mm.yyyy) and two clock times, e.g. "14.11.2026, 20:00
-#. to 08:00".
+#. Translators: a day (dd.mm.yyyy) and two clock times, e.g. "14.11.2026, 20:00 to 08:00".
 #: backend/apps/hr/bot_messages.py
 #, python-format
 msgid "%(day)s, %(start)s to %(end)s"
 msgstr "%(day)s, %(start)s – %(end)s"
 
-#. Translators: qualified pharmacists planned out of those needed, e.g. "1 of
-#. 2".
+#. Translators: qualified pharmacists planned out of those needed, e.g. "1 of 2".
 #: backend/apps/hr/bot_messages.py
 #, python-format
 msgid "%(have)d of %(need)d"
@@ -14332,8 +14379,9 @@ msgstr "Farmatsevt kim hisoblanishini tanlang"
 
 #: backend/apps/hr/hooks.py
 msgid ""
-"Choose who counts as a pharmacist and upload their diplomas and certificates,"
-" so every hour a pharmacy is open has a qualified pharmacist on the roster."
+"Choose who counts as a pharmacist and upload their diplomas and "
+"certificates, so every hour a pharmacy is open has a qualified pharmacist on "
+"the roster."
 msgstr ""
 "Qaysi lavozimlar farmatsevt hisoblanishini tanlang va ularning diplomlari "
 "hamda sertifikatlarini yuklang: dorixona ochiq har bir soatda smenalar "
@@ -15471,8 +15519,8 @@ msgstr ""
 #: backend/apps/insights/texts.py
 #, python-format
 msgid ""
-"This month so far: profit %(profit)s, margin %(margin)s%%. The same days last"
-" month: profit %(profit_previous)s, margin %(previous)s%%. Revenue: "
+"This month so far: profit %(profit)s, margin %(margin)s%%. The same days "
+"last month: profit %(profit_previous)s, margin %(previous)s%%. Revenue: "
 "%(revenue)s, was %(revenue_previous)s."
 msgstr ""
 "Shu oyda hozircha: foyda %(profit)s, rentabellik %(margin)s%%. O‘tgan oyning "
@@ -15542,8 +15590,8 @@ msgid_plural ""
 "Overdue debts to you: %(count)s, the oldest %(days)s days late. Biggest: "
 "%(parties)s."
 msgstr[0] ""
-"Sizga muddati o‘tgan qarzlar soni: %(count)s; eng eskisining kechikishi, kun:"
-" %(days)s. Eng kattalari: %(parties)s."
+"Sizga muddati o‘tgan qarzlar soni: %(count)s; eng eskisining kechikishi, "
+"kun: %(days)s. Eng kattalari: %(parties)s."
 
 #: backend/apps/insights/texts.py
 msgid "Call the customers who are late and agree on a date to pay."
@@ -15570,8 +15618,8 @@ msgstr[0] ""
 msgid ""
 "Pay them or agree on new dates with the suppliers before deliveries stop."
 msgstr ""
-"Yetkazib berish to‘xtamasidan oldin ularni to‘lang yoki distribyutorlar bilan"
-" yangi sanalarni kelishib oling."
+"Yetkazib berish to‘xtamasidan oldin ularni to‘lang yoki distribyutorlar "
+"bilan yangi sanalarni kelishib oling."
 
 #: backend/apps/insights/texts.py
 #, python-format
@@ -15611,8 +15659,9 @@ msgid ""
 "Stock at cost: %(now)s, four weeks ago %(before)s. Sales of the last four "
 "weeks: %(sales_now)s, the four weeks before: %(sales_before)s."
 msgstr ""
-"Tannarx bo‘yicha zaxira: %(now)s, to‘rt hafta oldin: %(before)s. Oxirgi to‘rt"
-" haftadagi savdo: %(sales_now)s, undan oldingi to‘rt hafta: %(sales_before)s."
+"Tannarx bo‘yicha zaxira: %(now)s, to‘rt hafta oldin: %(before)s. Oxirgi "
+"to‘rt haftadagi savdo: %(sales_now)s, undan oldingi to‘rt hafta: "
+"%(sales_before)s."
 
 #: backend/apps/insights/texts.py
 msgid ""
@@ -15660,9 +15709,9 @@ msgid ""
 "item, with the parts on hand and the price: a catalogue fact for the "
 "pharmacist to choose from, never a recommendation"
 msgstr ""
-"Tanlangan dori bilan ta’sir etuvchi moddasi, shakli va dozasi bir xil bo‘lgan"
-" katalog dorilari, qoldig‘i (qismlarda) va narxi bilan: farmatsevt o‘zi "
-"tanlashi uchun katalog ma’lumoti, hech qachon tavsiya emas"
+"Tanlangan dori bilan ta’sir etuvchi moddasi, shakli va dozasi bir xil "
+"bo‘lgan katalog dorilari, qoldig‘i (qismlarda) va narxi bilan: farmatsevt "
+"o‘zi tanlashi uchun katalog ma’lumoti, hech qachon tavsiya emas"
 
 #: backend/apps/inventory/ai_tools.py
 msgid ""
@@ -15988,9 +16037,9 @@ msgid ""
 "What is on the shelves today, by series, expiry date and cost, so expiry "
 "warnings and the legal price caps work from day one."
 msgstr ""
-"Bugun javonlarda nima borligi seriya, yaroqlilik muddati va tannarx bo‘yicha:"
-" shunda muddat ogohlantirishlari va qonuniy narx chegaralari birinchi kundan "
-"ishlaydi."
+"Bugun javonlarda nima borligi seriya, yaroqlilik muddati va tannarx "
+"bo‘yicha: shunda muddat ogohlantirishlari va qonuniy narx chegaralari "
+"birinchi kundan ishlaydi."
 
 #: backend/apps/inventory/hooks.py
 msgid "Add distributors and their payment terms"
@@ -16314,8 +16363,8 @@ msgstr "Retsept turiga qarab necha oy saqlanadi."
 #: backend/apps/inventory/models.py
 msgid "Members needed to destroy narcotic and psychotropic prescriptions."
 msgstr ""
-"Giyohvand va psixotrop dori retseptlarini yo‘q qilish uchun kerakli komissiya"
-" a’zolari soni."
+"Giyohvand va psixotrop dori retseptlarini yo‘q qilish uchun kerakli "
+"komissiya a’zolari soni."
 
 #: backend/apps/inventory/models.py
 msgid "Days a narcotic prescription is valid."
@@ -16631,8 +16680,8 @@ msgstr "Ularning sayti"
 #: backend/apps/inventory/models.py
 msgid "Days to pay for a delivery: its due date. Empty: paid on delivery."
 msgstr ""
-"Kirim uchun to‘lov kunlari: to‘lov muddati shundan hisoblanadi. Bo‘sh bo‘lsa:"
-" yetkazilganda to‘lanadi."
+"Kirim uchun to‘lov kunlari: to‘lov muddati shundan hisoblanadi. Bo‘sh "
+"bo‘lsa: yetkazilganda to‘lanadi."
 
 #: backend/apps/inventory/models.py
 msgid "The importer or an official dealer of the imported medicines it brings."
@@ -16948,11 +16997,11 @@ msgstr "Dalolatnoma %(number)s: tovarni yo‘q qilish muddati %(day)s"
 #: backend/apps/inventory/notify.py
 #, python-format
 msgid ""
-"Unfit goods are destroyed within the legal term, by a commission, with photos"
-" and an act: %(branch)s."
+"Unfit goods are destroyed within the legal term, by a commission, with "
+"photos and an act: %(branch)s."
 msgstr ""
-"Yaroqsiz tovar qonuniy muddatda komissiya tomonidan rasm va dalolatnoma bilan"
-" yo‘q qilinadi: %(branch)s."
+"Yaroqsiz tovar qonuniy muddatda komissiya tomonidan rasm va dalolatnoma "
+"bilan yo‘q qilinadi: %(branch)s."
 
 #: backend/apps/inventory/notify.py
 #, python-format
@@ -17023,8 +17072,8 @@ msgstr "%(branch)s: nazoratdagi dorilarni sanang va oyni yoping (%(month)s)"
 #, python-format
 msgid "The monthly inventory of the controlled register is due by the %(day)s."
 msgstr ""
-"Nazoratdagi moddalar jurnali bo‘yicha oylik inventarizatsiya oyning dastlabki"
-" %(day)s kuni ichida o‘tkaziladi."
+"Nazoratdagi moddalar jurnali bo‘yicha oylik inventarizatsiya oyning "
+"dastlabki %(day)s kuni ichida o‘tkaziladi."
 
 #: backend/apps/inventory/notify.py
 #, python-format
@@ -17034,9 +17083,9 @@ msgstr "Nazoratdagi moddalar jurnalida farq: %(product)s, %(branch)s"
 #: backend/apps/inventory/notify.py
 #, python-format
 msgid ""
-"Counted %(counted)s, the register says %(closing)s. Report it to the internal"
-" affairs bodies and the Ministry of Health within %(days)s days, then mark it"
-" reported."
+"Counted %(counted)s, the register says %(closing)s. Report it to the "
+"internal affairs bodies and the Ministry of Health within %(days)s days, "
+"then mark it reported."
 msgstr ""
 "Sanalgan: %(counted)s, jurnal bo‘yicha: %(closing)s. Bu haqda %(days)s kun "
 "ichida ichki ishlar organlari va Sog‘liqni saqlash vazirligiga xabar bering, "
@@ -17501,8 +17550,8 @@ msgstr "Kirim %(number)s, nakladnoy %(invoice)s"
 
 #: backend/apps/inventory/services.py
 msgid ""
-"Some of these goods were already sold, moved or counted: the receipt can't be"
-" voided. Return the goods to the distributor instead."
+"Some of these goods were already sold, moved or counted: the receipt can't "
+"be voided. Return the goods to the distributor instead."
 msgstr ""
 "Bu tovarning bir qismi allaqachon sotilgan, ko‘chirilgan yoki sanalgan: "
 "kirimni bekor qilib bo‘lmaydi. Uning o‘rniga tovarni distribyutorga "
@@ -17513,8 +17562,8 @@ msgid ""
 "The distributor was already paid for it: return the goods instead of voiding "
 "the receipt."
 msgstr ""
-"Distribyutorga uning uchun allaqachon to‘langan: kirimni bekor qilish o‘rniga"
-" tovarni qaytaring."
+"Distribyutorga uning uchun allaqachon to‘langan: kirimni bekor qilish "
+"o‘rniga tovarni qaytaring."
 
 #: backend/apps/inventory/services.py
 #, python-format
@@ -17752,9 +17801,9 @@ msgid ""
 "Printed from the stock records to copy into or attach to the numbered, laced "
 "and sealed book, which stays the legal record."
 msgstr ""
-"Ombor yozuvlaridan chop etilgan: raqamlangan, tikilgan va muhrlangan daftarga"
-" ko‘chirish yoki unga ilova qilish uchun. Qonuniy hujjat daftar bo‘lib "
-"qoladi."
+"Ombor yozuvlaridan chop etilgan: raqamlangan, tikilgan va muhrlangan "
+"daftarga ko‘chirish yoki unga ilova qilish uchun. Qonuniy hujjat daftar "
+"bo‘lib qoladi."
 
 #: backend/apps/inventory/templates/inventory/controlled_register.html
 #: backend/apps/inventory/templates/inventory/rx_journal.html
@@ -17854,8 +17903,8 @@ msgid ""
 "The goods were destroyed in the presence of the commission; photos or videos "
 "of the destruction are kept with this act."
 msgstr ""
-"Tovar komissiya ishtirokida yo‘q qilindi; yo‘q qilish rasmlari yoki videolari"
-" ushbu dalolatnoma bilan birga saqlanadi."
+"Tovar komissiya ishtirokida yo‘q qilindi; yo‘q qilish rasmlari yoki "
+"videolari ushbu dalolatnoma bilan birga saqlanadi."
 
 #: backend/apps/knowledge/ai_tools.py
 msgid ""
@@ -17964,8 +18013,7 @@ msgstr "Bilimlar bazasida yangi sahifa: %(title)s"
 msgid "Please read and confirm: %(title)s"
 msgstr "Iltimos, o‘qing va tasdiqlang: %(title)s"
 
-#. Translators: a button that sends the page into the chat ("Read it"), not the
-#. status.
+#. Translators: a button that sends the page into the chat ("Read it"), not the status.
 #: backend/apps/knowledge/bot_messages.py
 msgctxt "knowledge read button"
 msgid "Read"
@@ -18344,8 +18392,8 @@ msgstr ""
 
 #: backend/apps/learning/ai_tools_courses.py
 msgid ""
-"Who watched a video lesson: everyone it is for, whether they never opened it,"
-" are watching (how much of it they really played) or watched it, the time "
+"Who watched a video lesson: everyone it is for, whether they never opened "
+"it, are watching (how much of it they really played) or watched it, the time "
 "spent and when"
 msgstr ""
 "Video darsni kim ko‘rgani: u kimlar uchun bo‘lsa, hammasi — ochmaganmi, "
@@ -18363,8 +18411,8 @@ msgstr ""
 #: backend/apps/learning/ai_tools_quizzes.py
 msgid ""
 "The skill matrix: each topic's average mastery (0–100 from the questions "
-"answered lately), how many people are weak or strong in it, and each person's"
-" weak and strong topics, the weakest people first"
+"answered lately), how many people are weak or strong in it, and each "
+"person's weak and strong topics, the weakest people first"
 msgstr ""
 "Ko‘nikmalar xaritasi: har bir mavzuning o‘rtacha o‘zlashtirilishi (oxirgi "
 "javoblar bo‘yicha 0–100), unda nechta xodim sust yoki kuchli, har bir "
@@ -18381,8 +18429,8 @@ msgstr ""
 #: backend/apps/learning/ai_tools_quizzes.py
 msgid ""
 "The tutor's open suggestions: who to assign which course, topics a lesson is "
-"missing for, who is late with mandatory training, who could coach others, who"
-" to thank"
+"missing for, who is late with mandatory training, who could coach others, "
+"who to thank"
 msgstr ""
 "Ustozning ochiq takliflari: kimga qaysi kursni biriktirish, qaysi mavzularga "
 "dars yetishmaydi, kim majburiy o‘qitishni kechiktirmoqda, kim boshqalarga "
@@ -18395,8 +18443,8 @@ msgid ""
 "newest first"
 msgstr ""
 "Savollar banki: foydalanishdagi savollar va qoralamalar, ularning turi, "
-"mavzusi, qiyinligi va qanchalik to‘g‘ri javob berilgani (to‘g‘ri javoblarning"
-" o‘zisiz), eng yangilari birinchi"
+"mavzusi, qiyinligi va qanchalik to‘g‘ri javob berilgani (to‘g‘ri "
+"javoblarning o‘zisiz), eng yangilari birinchi"
 
 #: backend/apps/learning/ai_tools_quizzes.py
 msgid ""
@@ -18404,8 +18452,8 @@ msgid ""
 "answered, passed, who hasn't answered), and how the last rounds went"
 msgstr ""
 "Muntazam tekshiruvlar: har bir faol tekshiruvning jadvali va oxirgi bosqichi "
-"(xodimlar, javob berganlar, o‘tganlar, javob bermaganlar), oldingi bosqichlar"
-" natijalari"
+"(xodimlar, javob berganlar, o‘tganlar, javob bermaganlar), oldingi "
+"bosqichlar natijalari"
 
 #: backend/apps/learning/attempts.py
 msgid "This quiz isn't open at the moment."
@@ -18611,6 +18659,30 @@ msgstr "Ustozga chatda savol qoralamalarini yozdirdi"
 msgid "Had the tutor draft a quiz in a chat"
 msgstr "Ustozga chatda test qoralamasini tuzdirdi"
 
+#: backend/apps/learning/audit_actions.py
+msgid "Started an unchangeable list"
+msgstr "O‘zgarmas ro‘yxat ochdi"
+
+#: backend/apps/learning/audit_actions.py
+msgid "Changed an unchangeable list"
+msgstr "O‘zgarmas ro‘yxatni o‘zgartirdi"
+
+#: backend/apps/learning/audit_actions.py
+msgid "Deleted an empty unchangeable list"
+msgstr "Bo‘sh o‘zgarmas ro‘yxatni o‘chirdi"
+
+#: backend/apps/learning/audit_actions.py
+msgid "Sealed an unchangeable list"
+msgstr "O‘zgarmas ro‘yxatni muhrladi"
+
+#: backend/apps/learning/audit_actions.py
+msgid "Wrote a line in an unchangeable list"
+msgstr "O‘zgarmas ro‘yxatga yozuv kiritdi"
+
+#: backend/apps/learning/audit_actions.py
+msgid "Corrected a line in an unchangeable list"
+msgstr "O‘zgarmas ro‘yxatdagi yozuvni tuzatdi"
+
 #: backend/apps/learning/bot_messages.py backend/apps/learning/models.py
 #: backend/apps/recognition/models.py
 msgid "Question of the day"
@@ -18785,7 +18857,8 @@ msgstr "Bu kompaniyada o‘qitish yoqilmagan."
 msgid "Publish the course before assigning it."
 msgstr "Kursni biriktirishdan oldin uni e’lon qiling."
 
-#: backend/apps/learning/courses.py backend/apps/members/department_api.py
+#: backend/apps/learning/courses.py backend/apps/learning/study_lists.py
+#: backend/apps/members/department_api.py
 msgid "Pick people of this company."
 msgstr "Shu kompaniyadagi xodimlarni tanlang."
 
@@ -19111,8 +19184,8 @@ msgstr "Bu serverda hozircha videolarni qayta ishlab bo‘lmaydi."
 
 #: backend/apps/learning/media.py
 msgid ""
-"This video carries subtitles or attached files. Export it again with just the"
-" picture and the sound."
+"This video carries subtitles or attached files. Export it again with just "
+"the picture and the sound."
 msgstr ""
 "Bu videoda subtitrlar yoki biriktirilgan fayllar bor. Uni faqat tasvir va "
 "ovoz bilan qaytadan eksport qiling."
@@ -19473,6 +19546,18 @@ msgstr "Yozilmoqda"
 msgid "Questions asked for."
 msgstr "So‘ralgan savollar soni."
 
+#: backend/apps/learning/models.py
+msgid "Sealed"
+msgstr "Muhrlangan"
+
+#: backend/apps/learning/models.py
+msgid "Studied"
+msgstr "O‘rgandi"
+
+#: backend/apps/learning/models.py backend/apps/recognition/models.py
+msgid "Correction"
+msgstr "Tuzatish"
+
 #: backend/apps/learning/notify_courses.py
 #, python-format
 msgid "%(course)s, due %(date)s"
@@ -19784,6 +19869,118 @@ msgstr "Bu test topshirilgan yoki kurs yo tekshiruvda bor: uni arxivlang."
 msgid "Only people who manage training can do this."
 msgstr "Buni faqat o‘qitishni boshqaradiganlar qila oladi."
 
+#: backend/apps/learning/study_lists.py
+#, python-format
+msgid "Keep it under %(n)d characters."
+msgstr "%(n)d belgidan oshmasin."
+
+#: backend/apps/learning/study_lists.py
+msgid "This list is sealed: nothing can be added or changed."
+msgstr ""
+"Bu ro‘yxat muhrlangan: unga hech narsa qo‘shib yoki o‘zgartirib bo‘lmaydi."
+
+#: backend/apps/learning/study_lists.py
+msgid "A grade is from 1 to 5, in half steps."
+msgstr "Baho 1–5 oralig‘ida, yarim ball qadam bilan qo‘yiladi."
+
+#: backend/apps/learning/study_lists.py
+msgid "Give the list a title."
+msgstr "Ro‘yxatga nom bering."
+
+#: backend/apps/learning/study_lists.py
+msgid "A list with lines can't be deleted; it can only be sealed."
+msgstr "Yozuvlari bor ro‘yxatni o‘chirib bo‘lmaydi, uni faqat muhrlash mumkin."
+
+#: backend/apps/learning/study_lists.py
+msgid "A topic needs a title."
+msgstr "Mavzuga nom yozing."
+
+#: backend/apps/learning/study_lists.py
+msgid "Write at least one topic."
+msgstr "Kamida bitta mavzu yozing."
+
+#: backend/apps/learning/study_lists.py
+#, python-format
+msgid "A list holds at most %(n)d topics."
+msgstr "Ro‘yxatda ko‘pi bilan %(n)d ta mavzu bo‘lishi mumkin."
+
+#: backend/apps/learning/study_lists.py
+msgid "There's no such topic in this list."
+msgstr "Bu ro‘yxatda bunday mavzu yo‘q."
+
+#: backend/apps/learning/study_lists.py
+msgid "This topic already has lines, so it can't be changed."
+msgstr ""
+"Bu mavzu bo‘yicha yozuvlar bor, shuning uchun uni o‘zgartirib bo‘lmaydi."
+
+#: backend/apps/learning/study_lists.py
+msgid "Pick people or type a name."
+msgstr "Xodimlarni tanlang yoki ism yozing."
+
+#: backend/apps/learning/study_lists.py
+msgid "Type the student's name."
+msgstr "O‘quvchining ismini yozing."
+
+#: backend/apps/learning/study_lists.py
+#, python-format
+msgid "A list holds at most %(n)d students."
+msgstr "Ro‘yxatda ko‘pi bilan %(n)d ta o‘quvchi bo‘lishi mumkin."
+
+#: backend/apps/learning/study_lists.py
+msgid "There's no such student in this list."
+msgstr "Bu ro‘yxatda bunday o‘quvchi yo‘q."
+
+#: backend/apps/learning/study_lists.py
+msgid "This student already has lines, so they can't be changed."
+msgstr ""
+"Bu o‘quvchi bo‘yicha yozuvlar bor, shuning uchun uni o‘zgartirib bo‘lmaydi."
+
+#: backend/apps/learning/study_lists.py
+#: backend/apps/lifecycle/equipment/services.py
+msgid "The day can't be in the future."
+msgstr "Kun kelajakda bo‘lishi mumkin emas."
+
+#: backend/apps/learning/study_lists.py
+#, python-format
+msgid ""
+"%(name)s already has a line for this topic. Correct it first if it's wrong."
+msgstr ""
+"%(name)s uchun shu mavzu bo‘yicha yozuv bor. Agar u xato bo‘lsa, avval uni "
+"tuzating."
+
+#: backend/apps/learning/study_lists.py
+msgid "Pick a topic and a student of this list."
+msgstr "Shu ro‘yxatdagi mavzu va o‘quvchini tanlang."
+
+#: backend/apps/learning/study_lists.py
+msgid "Pick at least one student."
+msgstr "Kamida bitta o‘quvchini tanlang."
+
+#: backend/apps/learning/study_lists.py
+#, python-format
+msgid "Write at most %(n)d lines at once."
+msgstr "Bir martada ko‘pi bilan %(n)d ta yozuv kiritish mumkin."
+
+#: backend/apps/learning/study_lists.py
+msgid "Each student can appear only once."
+msgstr "Har bir o‘quvchi faqat bir marta bo‘lishi mumkin."
+
+#: backend/apps/learning/study_lists.py
+msgid "Write why this line is wrong."
+msgstr "Bu yozuv nima uchun xato ekanini yozing."
+
+#: backend/apps/learning/study_lists.py
+msgid "There's no such line in this list."
+msgstr "Bu ro‘yxatda bunday yozuv yo‘q."
+
+#: backend/apps/learning/study_lists.py
+msgid "Only a line that still stands can be corrected."
+msgstr "Faqat amaldagi yozuvni tuzatish mumkin."
+
+#: backend/apps/learning/study_lists.py
+msgid "Pick the new grade."
+msgstr "Yangi bahoni tanlang."
+
 #: backend/apps/learning/suggestions.py
 #, python-format
 msgid ""
@@ -19959,9 +20156,9 @@ msgstr ""
 
 #: backend/apps/lifecycle/ai_tools.py
 msgid ""
-"Discipline at a glance: warnings and reprimands given in a period by kind and"
-" category, those still counting, unacknowledged ones, and who is suspended "
-"until when"
+"Discipline at a glance: warnings and reprimands given in a period by kind "
+"and category, those still counting, unacknowledged ones, and who is "
+"suspended until when"
 msgstr ""
 "Intizom qisqacha: muddat ichida berilgan ogohlantirish va hayfsanlar turi va "
 "sababi bo‘yicha, hali amal qilayotganlari, xodim tanishmaganlari, kim "
@@ -20114,8 +20311,7 @@ msgstr "Baholash bilan tanishdi"
 msgid "Marked a review goal"
 msgstr "Baholash maqsadini belgiladi"
 
-#. Translators: %(category)s is what it is about, e.g. "Storage conditions
-#. breached".
+#. Translators: %(category)s is what it is about, e.g. "Storage conditions breached".
 #: backend/apps/lifecycle/bot_messages.py
 #, python-format
 msgid ""
@@ -20375,10 +20571,6 @@ msgstr "Planshetlar"
 #: backend/apps/lifecycle/equipment/services.py
 msgid "Barcode scanners"
 msgstr "Shtrix-kod skanerlari"
-
-#: backend/apps/lifecycle/equipment/services.py
-msgid "The day can't be in the future."
-msgstr "Kun kelajakda bo‘lishi mumkin emas."
 
 #: backend/apps/lifecycle/equipment/services.py
 msgid "Pick what to give."
@@ -20971,8 +21163,8 @@ msgid ""
 "Please answer a few questions about your work. It takes about five minutes, "
 "and you can stop and go on later. Deadline: %(date)s."
 msgstr ""
-"Ishingiz haqida bir nechta savolga javob bering. Taxminan besh daqiqa ketadi,"
-" to‘xtab, keyin davom ettirishingiz mumkin. Muddat: %(date)s."
+"Ishingiz haqida bir nechta savolga javob bering. Taxminan besh daqiqa "
+"ketadi, to‘xtab, keyin davom ettirishingiz mumkin. Muddat: %(date)s."
 
 #: backend/apps/lifecycle/review_notify.py
 msgid "Reminder: your self review is waiting"
@@ -21037,8 +21229,8 @@ msgstr "Tasdiqlanmadi"
 
 #: backend/apps/lifecycle/reviews.py
 msgid ""
-"Dispensing and storage rules: prescriptions, expiry dates, the fridge and its"
-" log"
+"Dispensing and storage rules: prescriptions, expiry dates, the fridge and "
+"its log"
 msgstr ""
 "Dori berish va saqlash qoidalari: retseptlar, yaroqlilik muddati, muzlatgich "
 "va uning jurnali"
@@ -21717,8 +21909,8 @@ msgstr "Hisobingiz yaratilishi bilan jamoaga qo‘shilasiz, kutish shart emas."
 #: backend/apps/members/bot_messages.py
 #, python-format
 msgid ""
-"Your request to join <b>%(company)s</b> is waiting for approval. I'll message"
-" you as soon as it's decided."
+"Your request to join <b>%(company)s</b> is waiting for approval. I'll "
+"message you as soon as it's decided."
 msgstr ""
 "<b>%(company)s</b> kompaniyasiga qo‘shilish so‘rovingiz tasdiqlanishini "
 "kutmoqda. Qaror chiqishi bilan sizga yozaman."
@@ -21903,8 +22095,7 @@ msgstr "lavozim"
 msgid "default"
 msgstr "standart"
 
-#. Translators: %(company)s is a company's name, as typed: no case endings on
-#. it.
+#. Translators: %(company)s is a company's name, as typed: no case endings on it.
 #: backend/apps/members/bot_messages.py employee_bot/bot/handlers/company.py
 #: employee_bot/bot/middlewares/access.py
 #, python-format
@@ -22304,8 +22495,8 @@ msgid ""
 "Look up stock, count, receive goods for checking, record expiry checks and "
 "defektura"
 msgstr ""
-"Qoldiqlarni ko‘rish, inventarizatsiya, tovarni tekshirish uchun qabul qilish,"
-" yaroqlilik muddatini tekshirish va defektura"
+"Qoldiqlarni ko‘rish, inventarizatsiya, tovarni tekshirish uchun qabul "
+"qilish, yaroqlilik muddatini tekshirish va defektura"
 
 #: backend/apps/members/permissions.py
 msgid "Keep the controlled-substance register and the prescription log"
@@ -22683,8 +22874,8 @@ msgstr "Lavozim Ega rolini bera olmaydi."
 msgid ""
 "You can only change the access of a job title whose role you could give."
 msgstr ""
-"Faqat o‘zingiz bera oladigan rolni beradigan lavozimning ruxsatini o‘zgartira"
-" olasiz."
+"Faqat o‘zingiz bera oladigan rolni beradigan lavozimning ruxsatini "
+"o‘zgartira olasiz."
 
 #: backend/apps/members/services.py
 msgid "People hold this position: hide it instead of deleting it."
@@ -22976,8 +23167,8 @@ msgstr "Ish haqi (%(month)s): %(name)s"
 #: backend/apps/payroll/finance_bridge.py
 #, python-format
 msgid ""
-"An expense of %(name)s was paid back another way meanwhile: calculate the run"
-" again."
+"An expense of %(name)s was paid back another way meanwhile: calculate the "
+"run again."
 msgstr ""
 "Bu orada xodimning xarajati boshqa yo‘l bilan qoplandi: %(name)s. Ish haqini "
 "qayta hisoblang."
@@ -23000,9 +23191,9 @@ msgid ""
 "Part of this pay was already paid or written off in Finance. Void that "
 "payment first, then reopen the payroll."
 msgstr ""
-"Bu ish haqining bir qismi Moliya bo‘limida allaqachon to‘langan yoki hisobdan"
-" chiqarilgan. Avval o‘sha to‘lovni bekor qiling, keyin ish haqini qayta "
-"oching."
+"Bu ish haqining bir qismi Moliya bo‘limida allaqachon to‘langan yoki "
+"hisobdan chiqarilgan. Avval o‘sha to‘lovni bekor qiling, keyin ish haqini "
+"qayta oching."
 
 #: backend/apps/payroll/finance_bridge.py
 #, python-format
@@ -23336,9 +23527,9 @@ msgstr ""
 #: backend/apps/payroll/labels.py
 #, python-format
 msgid ""
-"The %(month)s payroll paid %(name)s %(amount)s for days after their last day."
-" To take it back, add a line by hand for at most what this payslip pays, and "
-"record the rest in Finance as money they owe."
+"The %(month)s payroll paid %(name)s %(amount)s for days after their last "
+"day. To take it back, add a line by hand for at most what this payslip pays, "
+"and record the rest in Finance as money they owe."
 msgstr ""
 "Ish haqi hisobi (%(month)s) oxirgi ish kunidan keyingi kunlar uchun ham "
 "to‘lagan: %(name)s, %(amount)s. Qaytarib olish uchun bu hisob-varaq "
@@ -24105,9 +24296,9 @@ msgstr "Bu hisob-kitobda ish haqi oladigan hech kim yo‘q."
 #: backend/apps/payroll/runs.py
 #, python-format
 msgid ""
-"The deductions on the final payslip of %(names)s are more than the pay: lower"
-" a line added by hand to at most the pay, and record the rest in Finance as "
-"money they owe."
+"The deductions on the final payslip of %(names)s are more than the pay: "
+"lower a line added by hand to at most the pay, and record the rest in "
+"Finance as money they owe."
 msgstr ""
 "Yakuniy hisob-varaqdagi ushlanmalar ish haqidan ko‘p: %(names)s. Qo‘lda "
 "qo‘shilgan qatorni ish haqidan oshmaydigan qilib kamaytiring, qolganini esa "
@@ -24535,16 +24726,16 @@ msgstr "Buxgalter"
 
 #: backend/apps/projects/ai_tools.py
 msgid ""
-"Projects: every project the asker sees, with progress, health, due date, lead"
-" and budget burn."
+"Projects: every project the asker sees, with progress, health, due date, "
+"lead and budget burn."
 msgstr ""
 "Loyihalar: so‘ragan odam ko‘radigan barcha loyihalar, bajarilishi, ahvoli, "
 "muddati, rahbari va byudjet sarfi bilan."
 
 #: backend/apps/projects/ai_tools.py
 msgid ""
-"One project in detail: milestones with progress, overdue cards, the people on"
-" it, the latest update, and its money when the asker may see it."
+"One project in detail: milestones with progress, overdue cards, the people "
+"on it, the latest update, and its money when the asker may see it."
 msgstr ""
 "Bitta loyiha batafsil: bosqichlar va ularning bajarilishi, muddati o‘tgan "
 "kartalar, loyihadagi odamlar, so‘nggi holat yozuvi, so‘ragan odamga ruxsat "
@@ -25317,8 +25508,8 @@ msgstr "Kompaniyangizda hamkasblar o‘rtasidagi rahmatlar yoqilmagan."
 #: backend/apps/recognition/bot_messages.py
 msgid "Thank a colleague for their help: pick them, a reason and a few words."
 msgstr ""
-"Hamkasbingizga yordami uchun rahmat ayting: uni, sababini tanlang va bir-ikki"
-" so‘z yozing."
+"Hamkasbingizga yordami uchun rahmat ayting: uni, sababini tanlang va bir-"
+"ikki so‘z yozing."
 
 #: backend/apps/recognition/bot_messages.py
 msgid "You've used today's thanks. More tomorrow."
@@ -25436,10 +25627,6 @@ msgstr "Rahmat olindi"
 #: backend/apps/recognition/models.py backend/apps/recognition/rules.py
 msgid "Task done on time"
 msgstr "Vazifa o‘z vaqtida bajarildi"
-
-#: backend/apps/recognition/models.py
-msgid "Correction"
-msgstr "Tuzatish"
 
 #: backend/apps/recognition/models.py
 msgid "When the person saw the celebration in the app."
@@ -25664,8 +25851,8 @@ msgid ""
 "<b>%(name)s</b> is %(late)s late with <b>%(task)s</b>. Reminders sent: "
 "%(count)d."
 msgstr ""
-"<b>%(task)s</b>: <b>%(name)s</b> %(late)s kechikmoqda. Yuborilgan eslatmalar:"
-" %(count)d."
+"<b>%(task)s</b>: <b>%(name)s</b> %(late)s kechikmoqda. Yuborilgan "
+"eslatmalar: %(count)d."
 
 #: backend/apps/reminders/bot_messages.py backend/apps/tasks/bot_messages.py
 msgid "Remind now"
@@ -25678,8 +25865,8 @@ msgstr "Boshqa xodimga"
 #: backend/apps/reminders/bot_messages.py
 #, python-format
 msgid ""
-"<b>%(name)s</b> blocked the bot, so reminders can't reach them. "
-"<b>%(task)s</b> is still open."
+"<b>%(name)s</b> blocked the bot, so reminders can't reach them. <b>%(task)s</"
+"b> is still open."
 msgstr ""
 "<b>%(name)s</b> botni bloklagan, shuning uchun eslatmalar unga yetib "
 "bormaydi. <b>%(task)s</b> hali ochiq."
@@ -25776,8 +25963,8 @@ msgstr "Qoidaga nom bering."
 #, python-format
 msgid "%(value)d is out of range: use %(low)d to %(high)d."
 msgstr ""
-"%(value)d ruxsat etilgan oraliqda emas. Ruxsat etilgan oraliq: "
-"%(low)d–%(high)d."
+"%(value)d ruxsat etilgan oraliqda emas. Ruxsat etilgan oraliq: %(low)d–"
+"%(high)d."
 
 #: backend/apps/reminders/services.py
 msgid "Quiet days are 0 (Monday) to 6 (Sunday)."
@@ -25794,8 +25981,8 @@ msgstr "Vaqtni tanlang."
 #: backend/apps/reminders/services.py
 msgid "Give both ends of the quiet hours, or neither."
 msgstr ""
-"Sokin soatlarning boshlanishi va tugashini birga kiriting yoki ikkalasini ham"
-" bo‘sh qoldiring."
+"Sokin soatlarning boshlanishi va tugashini birga kiriting yoki ikkalasini "
+"ham bo‘sh qoldiring."
 
 #: backend/apps/reminders/services.py
 msgid "Steps start at 1."
@@ -25940,9 +26127,9 @@ msgstr "O‘tgan oy"
 
 #: backend/apps/sales/ai_tools.py
 msgid ""
-"Sales for a range of days: net sales, receipts, average check and cash share,"
-" with a series over time or a breakdown by branch, cashier, payment method or"
-" hour."
+"Sales for a range of days: net sales, receipts, average check and cash "
+"share, with a series over time or a breakdown by branch, cashier, payment "
+"method or hour."
 msgstr ""
 "Tanlangan kunlar uchun savdo: sof savdo, cheklar, o‘rtacha chek va naqd pul "
 "ulushi — vaqt bo‘yicha o‘zgarishi yoki filial, kassir, to‘lov usuli yoxud "
@@ -26233,8 +26420,8 @@ msgid ""
 "%(cashier)s counted %(counted)s when opening %(till)s; the last shift left "
 "%(expected)s."
 msgstr ""
-"%(cashier)s kassani (%(till)s) ochishda %(counted)s sanadi, oldingi smena esa"
-" %(expected)s qoldirgan."
+"%(cashier)s kassani (%(till)s) ochishda %(counted)s sanadi, oldingi smena "
+"esa %(expected)s qoldirgan."
 
 #: backend/apps/sales/bot_messages.py
 #, python-format
@@ -26731,8 +26918,8 @@ msgstr "Faylda ustun nomlari bilan qator yo‘q (qator: %(row)s)."
 #, python-format
 msgid "The file has more than %(count)s rows: split it into smaller files."
 msgstr ""
-"Qatorlar juda ko‘p (eng ko‘pi bilan %(count)s ta): faylni kichikroq fayllarga"
-" bo‘ling."
+"Qatorlar juda ko‘p (eng ko‘pi bilan %(count)s ta): faylni kichikroq "
+"fayllarga bo‘ling."
 
 #: backend/apps/sales/importer.py
 msgid "The file isn't readable as CSV."
@@ -26957,8 +27144,8 @@ msgstr "Savdo natijalari guruhlarga yuborilgan oxirgi savdo kuni."
 
 #: backend/apps/sales/models.py
 msgid ""
-"Where sale lines come from. Without them stock moves only through receipts of"
-" goods, transfers, write-offs and counts."
+"Where sale lines come from. Without them stock moves only through receipts "
+"of goods, transfers, write-offs and counts."
 msgstr ""
 "Savdo qatorlari qayerdan keladi. Ularsiz qoldiq faqat kirim (nakladnoy), "
 "ko‘chirish, hisobdan chiqarish va inventarizatsiya orqali o‘zgaradi."
@@ -26985,11 +27172,11 @@ msgstr "Hisob-fakturalar pastida chop etiladi."
 
 #: backend/apps/sales/models.py
 msgid ""
-"A prescription medicine sold by invoice above its batch cost plus this markup"
-" (or above its reference price) warns at issue."
+"A prescription medicine sold by invoice above its batch cost plus this "
+"markup (or above its reference price) warns at issue."
 msgstr ""
-"Retseptli dori hisob-faktura bilan partiya xarid narxi va shu ustamadan (yoki"
-" referent narxdan) qimmat sotilsa, chiqarishda ogohlantiriladi."
+"Retseptli dori hisob-faktura bilan partiya xarid narxi va shu ustamadan "
+"(yoki referent narxdan) qimmat sotilsa, chiqarishda ogohlantiriladi."
 
 #: backend/apps/sales/models.py
 msgid "QR or wallet"
@@ -27093,8 +27280,8 @@ msgstr "Faylda birlik ustuni bo‘lmasa, miqdor nimani sanaydi."
 #: backend/apps/sales/models.py
 msgid "The file's branch names and the branches they mean (else code or name)."
 msgstr ""
-"Fayldagi filial nomlari va ular qaysi filialni bildirishi (aks holda kod yoki"
-" nom)."
+"Fayldagi filial nomlari va ular qaysi filialni bildirishi (aks holda kod "
+"yoki nom)."
 
 #: backend/apps/sales/models.py
 msgid "Reading"
@@ -27297,8 +27484,8 @@ msgid ""
 "%(count)s cash handovers (%(amount)s) are waiting for them to confirm or "
 "decline."
 msgstr ""
-"Unga %(count)s marta pul topshirilgan (%(amount)s): u hali tasdiqlamagan yoki"
-" rad etmagan."
+"Unga %(count)s marta pul topshirilgan (%(amount)s): u hali tasdiqlamagan "
+"yoki rad etmagan."
 
 #: backend/apps/sales/queries.py
 #, python-format
@@ -27415,8 +27602,8 @@ msgstr "Ustama foizda: 0–100."
 #, python-format
 msgid "Sales are in %(currency)s: pick an account in %(currency)s."
 msgstr ""
-"Savdo %(currency)s valyutasida yuritiladi: %(currency)s valyutasidagi hisobni"
-" tanlang."
+"Savdo %(currency)s valyutasida yuritiladi: %(currency)s valyutasidagi "
+"hisobni tanlang."
 
 #: backend/apps/sales/services.py
 msgid "The fee is a percentage from 0 to 100."
@@ -27539,8 +27726,8 @@ msgstr "Kassaning o‘zini emas, boshqa hisobni tanlang."
 #, python-format
 msgid "The till holds %(currency)s: pick an account in %(currency)s."
 msgstr ""
-"Kassa %(currency)s valyutasida yuritiladi: %(currency)s valyutasidagi hisobni"
-" tanlang."
+"Kassa %(currency)s valyutasida yuritiladi: %(currency)s valyutasidagi "
+"hisobni tanlang."
 
 #: backend/apps/sales/services.py
 msgid "Pick what kind of movement this is."
@@ -28106,13 +28293,13 @@ msgstr ""
 msgid ""
 "One task in detail: checklist progress, reminders sent, latest comments."
 msgstr ""
-"Bitta vazifa batafsil: nazorat ro‘yxati qadamlarining bajarilishi, yuborilgan"
-" eslatmalar, so‘nggi izohlar."
+"Bitta vazifa batafsil: nazorat ro‘yxati qadamlarining bajarilishi, "
+"yuborilgan eslatmalar, so‘nggi izohlar."
 
 #: backend/apps/tasks/ai_tools.py
 msgid ""
-"Storage readings (fridge and room temperature, humidity): values out of range"
-" and missed readings per routine and branch."
+"Storage readings (fridge and room temperature, humidity): values out of "
+"range and missed readings per routine and branch."
 msgstr ""
 "Saqlash ko‘rsatkichlari (muzlatgich va xona harorati, namlik): har bir "
 "muntazam vazifa va filial bo‘yicha me’yordan chiqqan qiymatlar va olinmagan "
@@ -28419,8 +28606,7 @@ msgstr "Hech qaysi"
 msgid "Which task is this photo for?"
 msgstr "Bu rasm qaysi vazifa uchun?"
 
-#. Translators: %(title)s is the task's title: let a carrier word take any case
-#. ending.
+#. Translators: %(title)s is the task's title: let a carrier word take any case ending.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "Write your comment on <b>%(title)s</b>:"
@@ -28488,29 +28674,25 @@ msgstr "Keyingi"
 msgid "Who is it for?"
 msgstr "Kimga?"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>Today's routine task</b> · %(name)s"
 msgstr "<b>Bugungi muntazam vazifa</b> · %(name)s"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>New task</b> · %(name)s"
 msgstr "<b>Yangi vazifa</b> · %(name)s"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "%(name)s finished a task. Please check it."
 msgstr "%(name)s vazifani bajardi. Iltimos, tekshiring."
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>Task done</b> · %(name)s"
@@ -28521,8 +28703,7 @@ msgstr "<b>Vazifa bajarildi</b> · %(name)s"
 msgid "late by %(duration)s"
 msgstr "%(duration)s kechikdi"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>Your task was accepted</b> · %(name)s"
@@ -28533,22 +28714,19 @@ msgstr "<b>Vazifangiz qabul qilindi</b> · %(name)s"
 msgid "Your task was sent back: %(reason)s"
 msgstr "Vazifangiz qaytarildi: %(reason)s"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "%(name)s is waiting for this task."
 msgstr "%(name)s bu vazifa bajarilishini kutmoqda."
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>%(name)s mentioned you</b>"
 msgstr "<b>%(name)s sizni eslatib o‘tdi</b>"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>New comment</b> · %(name)s"
@@ -28558,8 +28736,7 @@ msgstr "<b>Yangi izoh</b> · %(name)s"
 msgid "Reply"
 msgstr "Javob berish"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>New deadline</b> · %(name)s"
@@ -28571,29 +28748,25 @@ msgstr "<b>Yangi muddat</b> · %(name)s"
 msgid "It was: %(when)s"
 msgstr "Avval: %(when)s"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>Task cancelled</b> · %(name)s"
 msgstr "<b>Vazifa bekor qilindi</b> · %(name)s"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>Given to someone else</b> · %(name)s"
 msgstr "<b>Boshqa xodimga berildi</b> · %(name)s"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "Now it's for: %(name)s"
 msgstr "Endi ijrochi: %(name)s"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>%(name)s can't do this task</b>"
@@ -28603,15 +28776,13 @@ msgstr "<b>%(name)s bu vazifani bajara olmayapti</b>"
 msgid "Cancel task"
 msgstr "Vazifani bekor qilish"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>More time given</b> · %(name)s"
 msgstr "<b>Qo‘shimcha vaqt berildi</b> · %(name)s"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>The deadline stays</b> · %(name)s"
@@ -28625,15 +28796,13 @@ msgstr "<b>Vazifa bekor qilindi</b>"
 msgid "<b>Given to someone else</b>"
 msgstr "<b>Boshqa xodimga berildi</b>"
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>Accepted</b> · %(name)s"
 msgstr "<b>Qabul qilindi</b> · %(name)s"
 
-#. Translators: %(time)s is a clock time (14:30); %(late)s a length (25 min, 1
-#. h 5 min).
+#. Translators: %(time)s is a clock time (14:30); %(late)s a length (25 min, 1 h 5 min).
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "<b>Done</b> · %(time)s, %(late)s late"
@@ -28774,8 +28943,7 @@ msgctxt "task list"
 msgid "urgent"
 msgstr "shoshilinch"
 
-#. Translators: %(priority)s is "Urgent" or "High", as the task's priority
-#. reads.
+#. Translators: %(priority)s is "Urgent" or "High", as the task's priority reads.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "Priority: %(priority)s"
@@ -28802,8 +28970,7 @@ msgstr ""
 "Bo‘limlaringizda hali hech kim yo‘q. Xodimlarni boshqaruv panelida qo‘shing: "
 "Xodimlar, Bo‘limlar, keyin bo‘limingiz."
 
-#. Translators: mid-line after a person's name ("Alisher Valiyev — open: 3"),
-#. lowercase.
+#. Translators: mid-line after a person's name ("Alisher Valiyev — open: 3"), lowercase.
 #: backend/apps/tasks/bot_messages.py
 #, python-format
 msgid "open: %(count)d"
@@ -29059,8 +29226,8 @@ msgid ""
 "An onboarding task: given once to each new person it names when they are "
 "approved, instead of every day."
 msgstr ""
-"Yangi xodim vazifasi: har kuni emas, balki ko‘rsatilgan har bir yangi xodimga"
-" u tasdiqlanganda bir marta beriladi."
+"Yangi xodim vazifasi: har kuni emas, balki ko‘rsatilgan har bir yangi "
+"xodimga u tasdiqlanganda bir marta beriladi."
 
 #: backend/apps/tasks/models.py
 msgid "Onboarding tasks: due this many days after the approval."
@@ -29070,8 +29237,8 @@ msgstr ""
 
 #: backend/apps/tasks/models.py
 msgid ""
-"With the readings proof: 1 to 3 numbers each run asks for, with their allowed"
-" range (`[{\"key\": \"t\", \"label\", \"unit\", \"min\", \"max\", "
+"With the readings proof: 1 to 3 numbers each run asks for, with their "
+"allowed range (`[{\"key\": \"t\", \"label\", \"unit\", \"min\", \"max\", "
 "\"critical\"}]`)."
 msgstr ""
 "Ko‘rsatkichlar dalili bilan: har safar so‘raladigan 1–3 ta raqam va ularning "
@@ -29353,8 +29520,8 @@ msgstr "Sotuv kamerasi: yozib boradi va 30 kun saqlaydi"
 
 #: backend/apps/tasks/presets.py
 msgid ""
-"Check that the camera over the counter is recording and that the last 30 days"
-" of video are kept."
+"Check that the camera over the counter is recording and that the last 30 "
+"days of video are kept."
 msgstr ""
 "Peshtaxta ustidagi kamera yozib borayotganini va oxirgi 30 kunlik video "
 "saqlanganini tekshiring."
@@ -29481,8 +29648,8 @@ msgstr "Mukofot faqat boshqa odamga beriladigan ish uchun belgilanadi."
 #: backend/apps/tasks/services.py
 msgid "Readings are taken on routines: set one up under Routines."
 msgstr ""
-"Ko‘rsatkichlar muntazam vazifalarda olinadi: uni Muntazam vazifalar bo‘limida"
-" sozlang."
+"Ko‘rsatkichlar muntazam vazifalarda olinadi: uni Muntazam vazifalar "
+"bo‘limida sozlang."
 
 #: backend/apps/tasks/services.py
 msgid "This task can go only to someone working in the company."
@@ -29547,8 +29714,8 @@ msgstr "Eslatmalar allaqachon to‘xtatilgan: vazifa qaror kutmoqda."
 #: backend/apps/tasks/services.py
 msgid "Only your own tasks move to tomorrow. Ask for more time instead."
 msgstr ""
-"Ertaga faqat shaxsiy vazifalarni ko‘chirish mumkin. Buning o‘rniga qo‘shimcha"
-" vaqt so‘rang."
+"Ertaga faqat shaxsiy vazifalarni ko‘chirish mumkin. Buning o‘rniga "
+"qo‘shimcha vaqt so‘rang."
 
 #: backend/apps/tasks/services.py
 msgid "No snoozes left for this task."
@@ -30363,8 +30530,8 @@ msgstr "Bu davomat boti. Tashkilot: %(organization)s."
 
 #: davomat_bot/bot_messages.py
 msgid ""
-"To get your arrivals, departures and reports here, ask your administrator for"
-" the Telegram link of your profile and open it."
+"To get your arrivals, departures and reports here, ask your administrator "
+"for the Telegram link of your profile and open it."
 msgstr ""
 "Kelish-ketish va hisobotlarni shu yerda olish uchun administratordan "
 "profilingizning Telegram havolasini so‘rang va uni oching."
@@ -30706,8 +30873,7 @@ msgstr "Bu vazifa o‘chirilgan yoki boshqa xodimga berilgan."
 msgid "You can't do that."
 msgstr "Buni qila olmaysiz."
 
-#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings
-#. on it.
+#. Translators: %(name)s is a person's name, Latin or Cyrillic: no case endings on it.
 #: employee_bot/bot/handlers/member/cards.py
 #, python-format
 msgid "Sent for checking · %(name)s"
@@ -30990,8 +31156,8 @@ msgstr "Asosiy valyuta: %(currency)s"
 #: owner_bot/ownerbot/bot_messages.py
 msgid "You can change all of this later in the dashboard settings."
 msgstr ""
-"Bularning hammasini keyinroq boshqaruv paneli sozlamalarida o‘zgartirishingiz"
-" mumkin."
+"Bularning hammasini keyinroq boshqaruv paneli sozlamalarida "
+"o‘zgartirishingiz mumkin."
 
 #: owner_bot/ownerbot/bot_messages.py
 msgid "Create"
@@ -31405,136 +31571,3 @@ msgstr "Havolada bo‘sh joy qolmagan."
 #, python-format
 msgid "Join %(company)s in Telegram"
 msgstr "Telegramda %(company)s jamoasiga qo‘shiling"
-
-#: backend/apps/learning/audit_actions.py
-msgid "Started an unchangeable list"
-msgstr "O‘zgarmas ro‘yxat ochdi"
-
-#: backend/apps/learning/audit_actions.py
-msgid "Changed an unchangeable list"
-msgstr "O‘zgarmas ro‘yxatni o‘zgartirdi"
-
-#: backend/apps/learning/audit_actions.py
-msgid "Deleted an empty unchangeable list"
-msgstr "Bo‘sh o‘zgarmas ro‘yxatni o‘chirdi"
-
-#: backend/apps/learning/audit_actions.py
-msgid "Sealed an unchangeable list"
-msgstr "O‘zgarmas ro‘yxatni muhrladi"
-
-#: backend/apps/learning/audit_actions.py
-msgid "Wrote a line in an unchangeable list"
-msgstr "O‘zgarmas ro‘yxatga yozuv kiritdi"
-
-#: backend/apps/learning/audit_actions.py
-msgid "Corrected a line in an unchangeable list"
-msgstr "O‘zgarmas ro‘yxatdagi yozuvni tuzatdi"
-
-#: backend/apps/learning/models.py
-msgid "Sealed"
-msgstr "Muhrlangan"
-
-#: backend/apps/learning/models.py
-msgid "Studied"
-msgstr "O‘rgandi"
-
-#: backend/apps/learning/study_lists.py
-#, python-format
-msgid "Keep it under %(n)d characters."
-msgstr "%(n)d belgidan oshmasin."
-
-#: backend/apps/learning/study_lists.py
-msgid "This list is sealed: nothing can be added or changed."
-msgstr "Bu ro‘yxat muhrlangan: unga hech narsa qo‘shib yoki o‘zgartirib bo‘lmaydi."
-
-#: backend/apps/learning/study_lists.py
-msgid "Give the list a title."
-msgstr "Ro‘yxatga nom bering."
-
-#: backend/apps/learning/study_lists.py
-msgid "A list with lines can't be deleted; it can only be sealed."
-msgstr "Yozuvlari bor ro‘yxatni o‘chirib bo‘lmaydi, uni faqat muhrlash mumkin."
-
-#: backend/apps/learning/study_lists.py
-msgid "A topic needs a title."
-msgstr "Mavzuga nom yozing."
-
-#: backend/apps/learning/study_lists.py
-msgid "Write at least one topic."
-msgstr "Kamida bitta mavzu yozing."
-
-#: backend/apps/learning/study_lists.py
-#, python-format
-msgid "A list holds at most %(n)d topics."
-msgstr "Ro‘yxatda ko‘pi bilan %(n)d ta mavzu bo‘lishi mumkin."
-
-#: backend/apps/learning/study_lists.py
-msgid "There's no such topic in this list."
-msgstr "Bu ro‘yxatda bunday mavzu yo‘q."
-
-#: backend/apps/learning/study_lists.py
-msgid "This topic already has lines, so it can't be changed."
-msgstr "Bu mavzu bo‘yicha yozuvlar bor, shuning uchun uni o‘zgartirib bo‘lmaydi."
-
-#: backend/apps/learning/study_lists.py
-msgid "Pick people or type a name."
-msgstr "Xodimlarni tanlang yoki ism yozing."
-
-#: backend/apps/learning/study_lists.py
-msgid "Type the student's name."
-msgstr "O‘quvchining ismini yozing."
-
-#: backend/apps/learning/study_lists.py
-#, python-format
-msgid "A list holds at most %(n)d students."
-msgstr "Ro‘yxatda ko‘pi bilan %(n)d ta o‘quvchi bo‘lishi mumkin."
-
-#: backend/apps/learning/study_lists.py
-msgid "There's no such student in this list."
-msgstr "Bu ro‘yxatda bunday o‘quvchi yo‘q."
-
-#: backend/apps/learning/study_lists.py
-msgid "This student already has lines, so they can't be changed."
-msgstr "Bu o‘quvchi bo‘yicha yozuvlar bor, shuning uchun uni o‘zgartirib bo‘lmaydi."
-
-#: backend/apps/learning/study_lists.py
-msgid "Pick a topic and a student of this list."
-msgstr "Shu ro‘yxatdagi mavzu va o‘quvchini tanlang."
-
-#: backend/apps/learning/study_lists.py
-msgid "Write why this line is wrong."
-msgstr "Bu yozuv nima uchun xato ekanini yozing."
-
-#: backend/apps/learning/study_lists.py
-msgid "There's no such line in this list."
-msgstr "Bu ro‘yxatda bunday yozuv yo‘q."
-
-#: backend/apps/learning/study_lists.py
-msgid "Only a line that still stands can be corrected."
-msgstr "Faqat amaldagi yozuvni tuzatish mumkin."
-
-#: backend/apps/learning/study_lists.py
-msgid "A grade is from 1 to 5, in half steps."
-msgstr "Baho 1–5 oralig‘ida, yarim ball qadam bilan qo‘yiladi."
-
-#: backend/apps/learning/study_lists.py
-#, python-format
-msgid "%(name)s already has a line for this topic. Correct it first if it's wrong."
-msgstr "%(name)s uchun shu mavzu bo‘yicha yozuv bor. Agar u xato bo‘lsa, avval uni tuzating."
-
-#: backend/apps/learning/study_lists.py
-msgid "Pick at least one student."
-msgstr "Kamida bitta o‘quvchini tanlang."
-
-#: backend/apps/learning/study_lists.py
-#, python-format
-msgid "Write at most %(n)d lines at once."
-msgstr "Bir martada ko‘pi bilan %(n)d ta yozuv kiritish mumkin."
-
-#: backend/apps/learning/study_lists.py
-msgid "Each student can appear only once."
-msgstr "Har bir o‘quvchi faqat bir marta bo‘lishi mumkin."
-
-#: backend/apps/learning/study_lists.py
-msgid "Pick the new grade."
-msgstr "Yangi bahoni tanlang."

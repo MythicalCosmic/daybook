@@ -16,13 +16,14 @@ import { createDevice, createLink, faceKeys, ignoreNumber, listPeople, listScans
 import BotCard from "../components/BotCard.vue";
 import CatchupHint from "../components/CatchupHint.vue";
 import HistoryNote from "../components/HistoryNote.vue";
+import LinkDialog from "../components/LinkDialog.vue";
 import ScanItem from "../components/ScanItem.vue";
 import SetupWizard from "../components/SetupWizard.vue";
 import en from "../i18n/en.json";
 import ru from "../i18n/ru.json";
 import uz from "../i18n/uz.json";
 import module from "../index";
-import { actionChip, catchupCommand, clockOf, freshIds, initials, peak, scanName } from "../lib";
+import { actionChip, catchupCommand, clockOf, freshIds, initials, linkedMessage, peak, scanName } from "../lib";
 import LivePage from "../pages/LivePage.vue";
 import PeoplePage from "../pages/PeoplePage.vue";
 import SettingsPage from "../pages/SettingsPage.vue";
@@ -125,6 +126,7 @@ describe("api", () => {
     await regenerate(1, 3);
     await simulate(1, 3);
     await createLink(1, "00000002", 7);
+    await createLink(1, "00000002", 7, 3);
     await ignoreNumber(1, "00000044");
     await saveSettings(1, { telegram: "every_scan" });
     expect(calls.map((call) => `${call.method} ${call.url.replace("/api/v1/owner/companies/1/", "")}`)).toEqual([
@@ -134,11 +136,14 @@ describe("api", () => {
       "POST faceid/devices/3/regenerate/",
       "POST faceid/devices/3/simulate/",
       "POST faceid/links/",
+      "POST faceid/links/",
       "POST faceid/people/ignore/",
       "PATCH faceid/settings/",
     ]);
     expect(calls[2]!.body).toEqual({ name: "Kirish", branch_id: 1, direction: "toggle" });
-    expect(calls[5]!.body).toEqual({ employee_no: "00000002", member_id: 7 });
+    // Without a terminal the link holds on every terminal; with one, there only.
+    expect(calls[5]!.body).toEqual({ employee_no: "00000002", member_id: 7, device_id: null });
+    expect(calls[6]!.body).toEqual({ employee_no: "00000002", member_id: 7, device_id: 3 });
     expect(faceKeys.scans(1, { date: "x" })[0]).toBe(1);
   });
 });
@@ -202,6 +207,8 @@ describe("SettingsPage", () => {
     alert_strangers: false,
     repeat_minutes: 2,
     photo_days: 30,
+    check_names: true,
+    replay_days: 7,
   };
 
   async function open(values: FaceIdSettings) {
@@ -248,6 +255,21 @@ describe("SettingsPage", () => {
     const radios = wrapper.get('[data-testid="scan-mode"]').findAll("[role=radio]");
     expect(radios.map((radio) => radio.attributes("aria-checked"))).toEqual(["false", "true"]);
     expect(radios.every((radio) => radio.attributes("disabled") !== undefined || radio.attributes("data-disabled") !== undefined)).toBe(true);
+  });
+
+  it("checks the terminal's name and replays a linked number's scans, both settings saved as changed", async () => {
+    const { calls, wrapper } = await open(settings);
+    const numbers = wrapper.get('[data-testid="numbers"]');
+    expect(numbers.text()).toContain("Every terminal numbers its people on its own");
+    expect(numbers.text()).toContain("Check the terminal's name before linking a scan");
+    expect(numbers.text()).toContain("its scans from the last N days become attendance. 0: never.");
+    const toggle = numbers.get("[role=switch]");
+    expect(toggle.attributes("aria-checked")).toBe("true");
+    await toggle.trigger("click");
+    const save = wrapper.findAll("button").find((button) => button.text() === "Save");
+    await save!.trigger("click");
+    await flushPromises();
+    expect(calls.find((call) => call.method === "PATCH")?.body).toEqual({ check_names: false });
   });
 
   it("has the choice in Uzbek and Russian too", () => {
@@ -340,13 +362,14 @@ describe("PeoplePage", () => {
       photo_url: null,
       member: null,
       link: null,
+      mismatch: null,
       suggestions: [
         { member: { id: 5, name: "Gulirano Saidova", photo_url: null, position: null, home_branch: null, status: "approved" }, score: 100, has_number: false },
       ],
     };
     const calls = stubApi({
       "GET faceid/people/": () => json([person]),
-      "POST faceid/links/": () => json({ id: 1, employee_no: "00000008", member: person.suggestions[0]!.member, auto: false, ignored: false, created_at: "" }, 201),
+      "POST faceid/links/": () => json({ id: 1, employee_no: "00000008", member: person.suggestions[0]!.member, auto: false, ignored: false, device: { id: 3, name: "Kirish" }, created_at: "", replayed: 12 }, 201),
     });
     const app = await testApp("/c/1/faceid/people");
     const { wrapper } = mountWithProviders(PeoplePage, { plugins: app.plugins });
@@ -357,8 +380,58 @@ describe("PeoplePage", () => {
     await chip!.trigger("click");
     await flushPromises();
     const post = calls.find((call) => call.method === "POST");
-    expect(post?.body).toEqual({ employee_no: "00000008", member_id: 5 });
+    // One tap links the number on the terminal that saw it: every terminal numbers its people on its own.
+    expect(post?.body).toEqual({ employee_no: "00000008", member_id: 5, device_id: 3 });
     expect(toasts.at(-1)?.title).toContain("Gulirano Saidova");
+    expect(toasts.at(-1)?.description).toBe("12 earlier scans became attendance");
+  });
+
+  it("says when the number is someone else's on other terminals, and where each link holds", async () => {
+    const zulfiya = { id: 9, name: "Zulfiya Xoliqova", photo_url: null, position: null, home_branch: null, status: "approved" as const };
+    const base = { first_at: "2026-11-09T08:01:00+05:00", last_at: "2026-11-09T08:01:00+05:00", scans: 3, photo_url: null, suggestions: [] };
+    const rows: KnownPerson[] = [
+      { ...base, employee_no: "4", name_on_device: "Mashxura", device: { id: 3, name: "Asosiy" }, member: null, link: null, mismatch: zulfiya },
+      { ...base, employee_no: "4", name_on_device: "Zulfiya", device: { id: 1, name: "Kirish" }, member: zulfiya, link: { id: 7, auto: false, ignored: false, device: null }, mismatch: null },
+      { ...base, employee_no: "5", name_on_device: "Ali", device: { id: 1, name: "Kirish" }, member: { ...zulfiya, id: 10, name: "Ali Valiyev" }, link: { id: 8, auto: false, ignored: false, device: { id: 1, name: "Kirish" } }, mismatch: null },
+    ];
+    stubApi({ "GET faceid/people/": () => json(rows) });
+    const app = await testApp("/c/1/faceid/people");
+    const { wrapper } = mountWithProviders(PeoplePage, { plugins: app.plugins });
+    await flushPromises();
+    expect(wrapper.findAll("li.ui-card")).toHaveLength(3);
+    expect(wrapper.get('[data-testid="name-mismatch"]').text()).toBe("On other terminals number 4 is Zulfiya Xoliqova. The name here is different: link it on this terminal.");
+    expect(wrapper.text()).toContain("Every terminal");
+    expect(wrapper.text()).toContain("Only on Kirish");
+  });
+});
+
+describe("LinkDialog", () => {
+  it("links on the terminal that saw the number unless every terminal is chosen, and says how many scans counted", async () => {
+    const created = { id: 1, employee_no: "4", member: null, auto: false, ignored: false, device: null, created_at: "", replayed: 0 };
+    const calls = stubApi({ "POST faceid/links/": () => json(created, 201) });
+    const app = await testApp("/c/1/faceid/people");
+    const suggestion = { member: { id: 5, name: "Mashxura Karimova", photo_url: null, position: null, home_branch: null, status: "approved" as const }, score: 100, has_number: false };
+    mountWithProviders(LinkDialog, { props: { open: true, employeeNo: "4", nameOnDevice: "Mashxura", suggestions: [suggestion], device: { id: 3, name: "Asosiy" } }, plugins: app.plugins });
+    await flushPromises();
+    const scope = document.querySelector('[data-testid="link-scope"]')!;
+    const radios = [...scope.querySelectorAll("[role=radio]")];
+    expect(radios.map((radio) => radio.textContent)).toEqual([
+      "Only on this terminalAsosiy. Every terminal numbers its people on its own.",
+      "On every terminalWherever a terminal has no link of its own for this number.",
+    ]);
+    expect(radios.map((radio) => radio.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+    const link = () => [...document.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Link")!;
+    link().click();
+    await flushPromises();
+    expect(calls.at(-1)!.body).toEqual({ employee_no: "4", member_id: 5, device_id: 3 });
+    expect(toasts.at(-1)?.title).toBe("Linked. Their scans count from now on");
+  });
+
+  it("writes the toast with how many earlier scans became attendance", () => {
+    expect(linkedMessage(12)).toEqual({ key: "faceid.people.replayed", n: 12 });
+    expect(linkedMessage(0)).toEqual({ key: "faceid.people.linked", n: 0 });
+    expect(linkedMessage(undefined)).toEqual({ key: "faceid.people.linked", n: 0 });
+    expect([uz["faceid.people.scopeHere"], ru["faceid.people.scopeHere"]]).toEqual(["Faqat shu terminalda", "Только на этом терминале"]);
   });
 });
 

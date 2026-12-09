@@ -36,7 +36,8 @@ def photo_check(user, company_id, object_id) -> bool:
 
 
 def unlinked_count(member: Membership) -> int:
-    """Numbers the terminals of the caller's branches saw that nobody is linked to."""
+    """Numbers the terminals of the caller's branches saw that nobody is linked to there (a
+    number on two terminals is two people to link)."""
     from apps.faceid import services
     from apps.faceid.models import FaceDevice
 
@@ -46,4 +47,4 @@ def unlinked_count(member: Membership) -> int:
     rows = services.unlinked_numbers(
         member.company, device_ids=list(devices.values_list("pk", flat=True))
     )
-    return rows.values("number_key").distinct().count()
+    return rows.values("device_id", "number_key").distinct().count()

@@ -7500,8 +7500,9 @@ paths:
           description: ''
     post:
       operationId: companies_faceid_links_create
-      description: Which Employee No is whom (a person may have several), and numbers
-        set aside.
+      description: |-
+        Link a number, on one terminal (`device_id`) or on every terminal; its earlier scans
+        of the last `replay_days` days become attendance (`replayed`: how many).
       parameters:
       - in: path
         name: company_id
@@ -7529,7 +7530,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/FaceIdLink'
+                $ref: '#/components/schemas/FaceIdLinkCreated'
           description: ''
   /api/v1/owner/companies/{company_id}/faceid/links/{id}/:
     delete:
@@ -46504,12 +46505,18 @@ components:
           type: boolean
         ignored:
           type: boolean
+        device:
+          allOf:
+          - $ref: '#/components/schemas/AttendanceRef'
+          nullable: true
+          description: 'The terminal the link holds on; null: every terminal.'
         created_at:
           type: string
           format: date-time
       required:
       - auto
       - created_at
+      - device
       - employee_no
       - id
       - ignored
@@ -46523,10 +46530,51 @@ components:
           type: boolean
         ignored:
           type: boolean
+        device:
+          allOf:
+          - $ref: '#/components/schemas/AttendanceRef'
+          nullable: true
+          description: 'The terminal the link holds on; null: every terminal.'
       required:
       - auto
+      - device
       - id
       - ignored
+    FaceIdLinkCreated:
+      type: object
+      properties:
+        id:
+          type: integer
+        employee_no:
+          type: string
+        member:
+          allOf:
+          - $ref: '#/components/schemas/PersonCard'
+          nullable: true
+        auto:
+          type: boolean
+        ignored:
+          type: boolean
+        device:
+          allOf:
+          - $ref: '#/components/schemas/AttendanceRef'
+          nullable: true
+          description: 'The terminal the link holds on; null: every terminal.'
+        created_at:
+          type: string
+          format: date-time
+        replayed:
+          type: integer
+          description: How many of the number's earlier scans became attendance.
+      required:
+      - auto
+      - created_at
+      - device
+      - employee_no
+      - id
+      - ignored
+      - member
+      - replayed
     FaceIdPerson:
       type: object
       properties:
@@ -46555,6 +46603,13 @@ components:
           allOf:
           - $ref: '#/components/schemas/FaceIdLinkBrief'
           nullable: true
+        mismatch:
+          allOf:
+          - $ref: '#/components/schemas/PersonCard'
+          nullable: true
+          description: 'Whom the number is linked to on every terminal, when the name
+            this terminal sends is clearly someone else''s: the number needs a link
+            on this terminal.'
         suggestions:
           type: array
           items:
@@ -46566,6 +46621,7 @@ components:
       - last_at
       - link
       - member
+      - mismatch
       - name_on_device
       - photo_url
       - scans
@@ -46657,6 +46713,15 @@ components:
           maximum: 365
           minimum: 0
           description: 'Snapshots are deleted after this many days. 0: none are kept.'
+        check_names:
+          type: boolean
+          description: Check the terminal's name before linking a scan.
+        replay_days:
+          type: integer
+          maximum: 30
+          minimum: 0
+          description: 'When a number is linked, turn its scans from the last N days
+            into attendance (0: never).'
     FaceIdSetup:
       type: object
       properties:
@@ -46827,6 +46892,8 @@ components:
       - alerted
       - arrival
       - simulated
+      - name_mismatch
+      - replayed
       type: string
       description: |-
         * `clock_off` - Terminal clock is wrong
@@ -46845,6 +46912,8 @@ components:
         * `alerted` - Managers alerted
         * `arrival` - First scan of the day
         * `simulated` - Test scan
+        * `name_mismatch` - Another name on this terminal
+        * `replayed` - Counted when the number was linked
     FaceidEventKindEnum:
       enum:
       - person
@@ -64275,6 +64344,10 @@ components:
           maxLength: 32
         member_id:
           type: integer
+        device_id:
+          type: integer
+          nullable: true
+          description: 'Link on this terminal only; empty: on every terminal.'
       required:
       - employee_no
       - member_id
@@ -68244,6 +68317,15 @@ components:
           maximum: 365
           minimum: 0
           description: 'Snapshots are deleted after this many days. 0: none are kept.'
+        check_names:
+          type: boolean
+          description: Check the terminal's name before linking a scan.
+        replay_days:
+          type: integer
+          maximum: 30
+          minimum: 0
+          description: 'When a number is linked, turn its scans from the last N days
+            into attendance (0: never).'
     PatchedFeaturesRequest:
       type: object
       properties:

@@ -154,11 +154,19 @@ class FaceEventAdmin(admin.ModelAdmin):
 
 @admin.register(FaceLink)
 class FaceLinkAdmin(admin.ModelAdmin):
-    list_display = ("employee_no", "membership", "company", "auto", "ignored", "created_at")
+    list_display = (
+        "employee_no",
+        "membership",
+        "device",
+        "company",
+        "auto",
+        "ignored",
+        "created_at",
+    )
     list_filter = ("auto", "ignored")
-    list_select_related = ("membership", "company")
+    list_select_related = ("membership", "company", "device")
     search_fields = ("employee_no", "membership__first_name", "membership__last_name")
-    raw_id_fields = ("membership", "linked_by")
+    raw_id_fields = ("membership", "linked_by", "device")
     readonly_fields = ("number_key",)
 
 

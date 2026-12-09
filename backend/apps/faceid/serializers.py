@@ -159,6 +159,9 @@ class LinkBriefSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     auto = serializers.BooleanField()
     ignored = serializers.BooleanField()
+    device = RefSerializer(
+        allow_null=True, help_text=_("The terminal the link holds on; null: every terminal.")
+    )
 
     class Meta:
         ref_name = "FaceIdLinkBrief"
@@ -174,6 +177,13 @@ class PersonRowSerializer(serializers.Serializer):
     photo_url = serializers.CharField(allow_null=True)
     member = PersonCardSerializer(allow_null=True)
     link = LinkBriefSerializer(allow_null=True)
+    mismatch = PersonCardSerializer(
+        allow_null=True,
+        help_text=_(
+            "Whom the number is linked to on every terminal, when the name this terminal sends "
+            "is clearly someone else's: the number needs a link on this terminal."
+        ),
+    )
     suggestions = SuggestionSerializer(many=True)
 
     class Meta:
@@ -186,6 +196,11 @@ class NumberSerializer(serializers.Serializer):
 
 class LinkInSerializer(NumberSerializer):
     member_id = serializers.IntegerField()
+    device_id = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        help_text=_("Link on this terminal only; empty: on every terminal."),
+    )
 
 
 class LinkOutSerializer(serializers.Serializer):
@@ -194,10 +209,22 @@ class LinkOutSerializer(serializers.Serializer):
     member = PersonCardSerializer(allow_null=True)
     auto = serializers.BooleanField()
     ignored = serializers.BooleanField()
+    device = RefSerializer(
+        allow_null=True, help_text=_("The terminal the link holds on; null: every terminal.")
+    )
     created_at = serializers.DateTimeField()
 
     class Meta:
         ref_name = "FaceIdLink"
+
+
+class LinkCreatedSerializer(LinkOutSerializer):
+    replayed = serializers.IntegerField(
+        help_text=_("How many of the number's earlier scans became attendance.")
+    )
+
+    class Meta:
+        ref_name = "FaceIdLinkCreated"
 
 
 class StatusDeviceSerializer(serializers.Serializer):

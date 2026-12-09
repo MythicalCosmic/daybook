@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 
+from django.db.models import F, Q
 from django.utils import timezone
 from PIL import Image, ImageDraw
 
@@ -108,8 +109,11 @@ def multipart(data: dict, picture: bytes | None) -> tuple[str, bytes]:
 
 
 def body_for(device, member) -> tuple[str, bytes]:
-    """A test scan of `member` at `device`: their number when they have one."""
-    link = FaceLink.objects.filter(company_id=device.company_id, membership=member).first()
+    """A test scan of `member` at `device`: their number there when they have one."""
+    links = FaceLink.objects.filter(company_id=device.company_id, membership=member).filter(
+        Q(device=device) | Q(device__isnull=True)
+    )
+    link = links.order_by(F("device_id").asc(nulls_last=True), "pk").first()
     number = link.employee_no if link is not None else "TEST"
     name = member.full_name or str(member.user)
     data = event_json(device, number=number, name=name, serial=None)

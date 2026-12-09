@@ -3,7 +3,9 @@
  * Face ID › Settings: whether linked people's scans count in attendance (when Attendance is on) and
  * how people use a one-door terminal (only when they come: later scans are only seen; or both ways),
  * what Telegram says (who came, every scan, or nothing), group posts, the person's own message,
- * unknown-face alerts, repeats and how long snapshots are kept. Saves only what changed; the server
+ * unknown-face alerts, repeats, numbers (every terminal numbers its people on its own: the name
+ * check on links for every terminal, and how many days of a number's earlier scans become
+ * attendance once it is linked) and how long snapshots are kept. Saves only what changed; the server
  * audits it. Faces never leave the terminal; employees should agree in writing.
  */
 import { ArrowLeftRight, LogIn, ShieldCheck } from "@lucide/vue";
@@ -107,6 +109,19 @@ async function save(): Promise<void> {
               <p class="text-sm text-muted">{{ t("faceid.settings.repeatHint") }}</p>
             </div>
             <NumberInput v-model="draft.repeat_minutes" class="w-36" :min="1" :max="60" :suffix="t('faceid.unit.min')" />
+          </div>
+        </div>
+      </PageSection>
+
+      <PageSection variant="card" flush :heading-level="2" :title="t('faceid.settings.linksTitle')" :description="t('faceid.settings.linksHint')" data-testid="numbers">
+        <div class="flex flex-col divide-y divide-line">
+          <ToggleSwitch v-model="draft.check_names" layout="row" class="px-4 py-3 md:px-5" :label="t('faceid.settings.checkNames')" :description="t('faceid.settings.checkNamesHint')" />
+          <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-5">
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-medium text-fg">{{ t("faceid.settings.replayDays") }}</p>
+              <p class="text-sm text-muted">{{ t("faceid.settings.replayDaysHint") }}</p>
+            </div>
+            <NumberInput v-model="draft.replay_days" class="w-36" :min="0" :max="30" :suffix="t('faceid.unit.days')" :disabled="!draft.attendance" />
           </div>
         </div>
       </PageSection>

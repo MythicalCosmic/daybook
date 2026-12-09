@@ -13,7 +13,7 @@ from collections import defaultdict
 from datetime import datetime, time, timedelta
 from difflib import SequenceMatcher
 
-from django.db.models import Count, Max, Min
+from django.db.models import Count, F, Max, Min
 from django.http import HttpResponse
 from django.utils import timezone
 from django.utils.translation import gettext as _
@@ -538,17 +538,23 @@ class PeopleView(FaceIdOn, Scoped, OwnerAPIView):
             kind=FaceEvent.Kind.PERSON, received_at__gte=since, number_key__gt=""
         )
         rows = rows.exclude(flags__contains=[FaceEvent.Flag.SIMULATED])
+        # Every terminal numbers its people on its own: a row is a number on a terminal.
         numbers = list(
-            rows.values("number_key")
+            rows.values("device_id", "number_key")
             .annotate(first_at=Min("event_at"), last_at=Max("event_at"), scans=Count("id"))
             .order_by("-last_at")[:300]
         )
-        links = {
-            link.number_key: link
-            for link in FaceLink.objects.filter(
-                company=self.company, number_key__in=[row["number_key"] for row in numbers]
-            ).select_related("membership__user", "membership__position", "membership__home_branch")
-        }
+        own, shared = {}, {}
+        for link in FaceLink.objects.filter(
+            company=self.company, number_key__in={row["number_key"] for row in numbers}
+        ).select_related(
+            "device", "membership__user", "membership__position", "membership__home_branch"
+        ):
+            if link.device_id:
+                own[link.device_id, link.number_key] = link
+            else:
+                shared[link.number_key] = link
+        settings = conf.get_settings(self.company)
         wanted = request.query_params.get("linked")
         manage = self.membership.has_perm(MANAGE)
         people = (
@@ -567,22 +573,23 @@ class PeopleView(FaceIdOn, Scoped, OwnerAPIView):
         )
         found = []
         for number in numbers:
-            link = links.get(number["number_key"])
+            same = rows.filter(device_id=number["device_id"], number_key=number["number_key"])
+            latest = same.select_related("device").order_by("-event_at").first()
+            link = own.get((number["device_id"], number["number_key"]))
+            mismatch = None
+            if link is None:
+                link = shared.get(number["number_key"])
+                if (
+                    link is not None
+                    and link.membership_id
+                    and settings.check_names
+                    and services.names_differ(latest.name_on_device, link.membership)
+                ):
+                    link, mismatch = None, link.membership
             is_linked = link is not None and link.membership_id is not None
             if (wanted == "1" and not is_linked) or (wanted == "0" and is_linked):
                 continue
-            latest = (
-                rows.filter(number_key=number["number_key"])
-                .select_related("device")
-                .order_by("-event_at")
-                .first()
-            )
-            with_photo = (
-                rows.filter(number_key=number["number_key"])
-                .exclude(photo="")
-                .order_by("-event_at")
-                .first()
-            )
+            with_photo = same.exclude(photo="").order_by("-event_at").first()
             found.append(
                 {
                     "employee_no": latest.employee_no,
@@ -593,9 +600,15 @@ class PeopleView(FaceIdOn, Scoped, OwnerAPIView):
                     "device": {"id": latest.device_id, "name": latest.device.name},
                     "photo_url": photo_url(with_photo, request, self.company),
                     "member": person(link.membership) if is_linked else None,
-                    "link": {"id": link.pk, "auto": link.auto, "ignored": link.ignored}
+                    "link": {
+                        "id": link.pk,
+                        "auto": link.auto,
+                        "ignored": link.ignored,
+                        "device": _device_ref(link.device),
+                    }
                     if link is not None
                     else None,
+                    "mismatch": person(mismatch),
                     "suggestions": suggestions(latest.name_on_device, people, linked)
                     if manage and link is None
                     else [],
@@ -624,6 +637,10 @@ class IgnoreView(FaceIdOn, Scoped, OwnerAPIView):
 # Links ------------------------------------------------------------------------------------
 
 
+def _device_ref(device: FaceDevice | None) -> dict | None:
+    return {"id": device.pk, "name": device.name} if device is not None else None
+
+
 def link_row(link: FaceLink) -> dict:
     return {
         "id": link.pk,
@@ -631,6 +648,7 @@ def link_row(link: FaceLink) -> dict:
         "member": person(link.membership) if link.membership_id else None,
         "auto": link.auto,
         "ignored": link.ignored,
+        "device": _device_ref(link.device),
         "created_at": _iso(link.company, link.created_at),
     }
 
@@ -648,11 +666,16 @@ class LinkViewSet(FaceIdOn, Scoped, mixins.ListModelMixin, mixins.DestroyModelMi
         if getattr(self, "swagger_fake_view", False):
             return FaceLink.objects.none()
         links = FaceLink.objects.for_company(self.company).select_related(
-            "company", "membership__user", "membership__position", "membership__home_branch"
+            "company",
+            "device",
+            "membership__user",
+            "membership__position",
+            "membership__home_branch",
         )
         if self.branch_scope is not None:
             links = links.filter(membership__in=self.people())
-        return links.order_by("number_key")
+        # A number's link for every terminal first, then its terminals' own.
+        return links.order_by("number_key", F("device__name").asc(nulls_first=True), "pk")
 
     @extend_schema(
         parameters=[
@@ -668,18 +691,27 @@ class LinkViewSet(FaceIdOn, Scoped, mixins.ListModelMixin, mixins.DestroyModelMi
         links = links.filter(ignored=request.query_params.get("ignored") == "1")
         return Response([link_row(link) for link in links])
 
-    @extend_schema(request=s.LinkInSerializer, responses={201: s.LinkOutSerializer})
+    @extend_schema(request=s.LinkInSerializer, responses={201: s.LinkCreatedSerializer})
     def create(self, request, company_id):
+        """Link a number, on one terminal (`device_id`) or on every terminal; its earlier scans
+        of the last `replay_days` days become attendance (`replayed`: how many)."""
         serializer = s.LinkInSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        device = None
+        if data.get("device_id") is not None:
+            device = self.devices().filter(pk=data["device_id"]).first()
+            if device is None:
+                raise NotFound
         link = services.link_number(
             self.company,
             by=self.membership,
             employee_no=data["employee_no"],
             membership=self.staff_member(data["member_id"]),
+            device=device,
         )
-        return Response(link_row(self.get_queryset().get(pk=link.pk)), status=201)
+        row = link_row(self.get_queryset().get(pk=link.pk))
+        return Response({**row, "replayed": link.replayed}, status=201)
 
     def perform_destroy(self, instance):
         services.unlink(instance, by=self.membership)
