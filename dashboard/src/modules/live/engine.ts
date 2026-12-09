@@ -8,6 +8,8 @@
  * Times are epoch milliseconds. Wall-clock times (opening hours, the clock labels) use the
  * company's UTC offset carried by the payload's own timestamps (Uzbekistan has no daylight saving).
  */
+import type { Currency } from "@/api/types";
+
 import type { AbsentRow, ExpectedShift, LiveBranch, LivePayload, LivePerson, LiveTask, Reading, ReadingPoint, SalesBucket, Stay } from "./types";
 
 export const MINUTE = 60_000;
@@ -144,7 +146,7 @@ export interface Prepared {
   tasks: boolean;
   readings: boolean;
   sales: boolean;
-  currency: string;
+  currency: Currency;
   stays: TimedStay[];
   stayIns: number[];
   shifts: TimedShift[];
@@ -295,7 +297,7 @@ export function prepare(payload: LivePayload, options: PrepareOptions = {}): Pre
     tasks: payload.tasks !== null,
     readings: payload.readings !== null && pointRows.length > 0,
     sales: payload.sales !== null,
-    currency: payload.sales?.currency ?? "UZS",
+    currency: (payload.sales?.currency ?? "UZS") as Currency,
     stays,
     stayIns: stays.map((s) => s.in),
     shifts,

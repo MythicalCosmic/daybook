@@ -213,6 +213,8 @@ export interface DashboardModule {
   /** Key after "g" that jumps to this module ("t" → g t). */
   hotkey?: string;
   badge?: (pulse: Pulse) => number | undefined;
+  /** A small pulsing red dot on its sidebar row: the page shows what happens now (Jonli). */
+  live?: boolean;
   /** Pulse version keys that refresh this module's queries. */
   invalidates?: string[];
   /** Palette actions. */
