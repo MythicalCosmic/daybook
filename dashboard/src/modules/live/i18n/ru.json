@@ -113,5 +113,9 @@
   "live.empty.tasks": "Задачи",
   "live.quiet.title": "В этот день ничего не происходило",
   "live.quiet.body": "Никто не отмечался, задач и продаж не было. Выберите другой день.",
-  "live.room.next": "Следующая смена: {time} · {n} чел."
+  "live.room.next": "Следующая смена: {time} · {n} чел.",
+  "live.seat.absent": "Нет",
+  "live.seat.excused": "Причина",
+  "live.person.absent": "Сегодня отсутствует",
+  "live.person.excused": "Отсутствует по уважительной причине"
 }

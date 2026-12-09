@@ -113,5 +113,9 @@
   "live.empty.tasks": "Tasks",
   "live.quiet.title": "Nothing happened that day",
   "live.quiet.body": "Nobody checked in, and there were no tasks or sales. Pick another day.",
-  "live.room.next": "Next shift {time} · {n} people"
+  "live.room.next": "Next shift {time} · {n} people",
+  "live.seat.absent": "Absent",
+  "live.seat.excused": "Excused",
+  "live.person.absent": "Absent today",
+  "live.person.excused": "Excused today"
 }

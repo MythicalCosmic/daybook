@@ -152,6 +152,8 @@ export interface Prepared {
   stays: TimedStay[];
   stayIns: number[];
   shifts: TimedShift[];
+  /** Each person's first shift of the day (where an absent person's seat goes). */
+  firstShift: Map<number, TimedShift>;
   absent: Map<number, AbsentRow>;
   taskRows: TimedTask[];
   points: PointSeries[];
@@ -197,6 +199,8 @@ export function prepare(payload: LivePayload, options: PrepareOptions = {}): Pre
     .filter((s) => keep(s.branch))
     .map((row) => ({ row, start: parseIso(row.start), end: parseIso(row.end) }))
     .sort((a, b) => a.start - b.start || a.row.person - b.row.person);
+  const firstShift = new Map<number, TimedShift>();
+  for (const shift of shifts) if (!firstShift.has(shift.row.person)) firstShift.set(shift.row.person, shift);
   const absent = new Map<number, AbsentRow>();
   for (const row of attendance?.absent ?? []) if (only === null || row.branch === only || row.branch === null) absent.set(row.person, row);
 
@@ -303,6 +307,7 @@ export function prepare(payload: LivePayload, options: PrepareOptions = {}): Pre
     stays,
     stayIns: stays.map((s) => s.in),
     shifts,
+    firstShift,
     absent,
     taskRows,
     points,
@@ -316,7 +321,7 @@ export function prepare(payload: LivePayload, options: PrepareOptions = {}): Pre
 
 // ─── A moment ───────────────────────────────────────────────────────────────
 
-export type SeatState = "present" | "missing" | "upcoming";
+export type SeatState = "present" | "missing" | "upcoming" | "absent" | "excused";
 
 export interface Seat {
   person: LivePerson;
@@ -360,6 +365,8 @@ export interface RoomState {
   waiting: Seat[];
   /** Shifts further ahead: how many people and the first start. */
   later: { count: number; first: number } | null;
+  /** Marked absent or excused for the day: faded seats, so "5/6" says who the sixth is. */
+  absent: Seat[];
   left: number;
   late: number;
   expected: number;
@@ -509,6 +516,17 @@ export function snapshot(p: Prepared, t: number): Snapshot {
       }
     }
     waiting.sort((a, b) => (a.state === b.state ? a.since - b.since : a.state === "missing" ? -1 : 1));
+    const absentSeats: Seat[] = [];
+    for (const [id, row] of p.absent) {
+      const shift = p.firstShift.get(id) ?? null;
+      if ((shift ? shift.row.branch : row.branch) !== branch.id || here.has(id) || presentAnywhere.has(id)) continue;
+      const person = p.people.get(id);
+      if (!person) continue;
+      expected.add(id);
+      expectedAll.add(id);
+      absentSeats.push({ person, state: row.status === "excused" ? "excused" : "absent", stay: null, since: shift?.start ?? 0, lateMin: 0, shift: shift?.row ?? null });
+    }
+    absentSeats.sort((a, b) => a.person.name.localeCompare(b.person.name));
     const missing = waiting.filter((seat) => seat.state === "missing").length;
     missingAll += missing;
 
@@ -528,6 +546,7 @@ export function snapshot(p: Prepared, t: number): Snapshot {
       present,
       waiting,
       later,
+      absent: absentSeats,
       left,
       late: lateBy.get(branch.id)?.size ?? 0,
       expected: expected.size,

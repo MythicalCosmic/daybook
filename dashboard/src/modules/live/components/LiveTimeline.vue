@@ -68,6 +68,18 @@ const barWidth = computed(() => (10 * MINUTE * 100) / span.value);
 const marks = computed(() => markers(props.prepared).map((m, i) => ({ key: `${m.kind}${i}`, left: pct(m.at), kind: m.kind })));
 
 const head = computed(() => pct(props.t));
+/** Hour labels the playhead's time bubble would sit on are hidden while it is there. */
+const BUBBLE = 46;
+const LABEL = 34;
+function covered(at: number): boolean {
+  const room = width.value;
+  if (!room) return false;
+  const x = (pct(at) / 100) * room;
+  const h = head.value / 100;
+  const left = h * room - h * BUBBLE - 4;
+  const right = left + BUBBLE + 8;
+  return x + LABEL / 2 > left && x - LABEL / 2 < right;
+}
 const lastPct = computed(() => pct(props.prepared.last));
 const nowPct = computed(() => (props.now !== null && props.prepared.isToday ? pct(props.now) : null));
 
@@ -195,7 +207,7 @@ const speedLabel = (value: Speed) => tr(`live.timeline.speed${value}`);
 
     <div v-if="!compact" class="mt-3">
       <div class="relative h-4" aria-hidden="true">
-        <span v-for="tick in ticks" v-show="tick.label" :key="tick.at" class="hour num" :style="{ left: `${pct(tick.at)}%` }">{{ tick.label }}</span>
+        <span v-for="tick in ticks" v-show="tick.label && !covered(tick.at)" :key="tick.at" class="hour num" :style="{ left: `${pct(tick.at)}%` }">{{ tick.label }}</span>
       </div>
       <div
         ref="track"
@@ -298,7 +310,7 @@ const speedLabel = (value: Speed) => tr(`live.timeline.speed${value}`);
 
 .track {
   position: relative;
-  height: 64px;
+  height: 58px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--c-text) 3.5%, var(--c-surface));
   box-shadow: inset 0 0 0 1px var(--c-border);

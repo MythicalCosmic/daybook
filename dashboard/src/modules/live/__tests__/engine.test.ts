@@ -113,8 +113,12 @@ describe("who is in", () => {
       [19, "upcoming"],
     ]);
     expect(noon.later).toBeNull();
-    // Otabek is absent: no empty seat in the warehouse.
-    expect(room(payload, ms("10:41"), 3).waiting).toEqual([]);
+    // Otabek is absent: no empty seat in the warehouse, a faded one instead.
+    const warehouse = room(payload, ms("10:41"), 3);
+    expect(warehouse.waiting).toEqual([]);
+    expect(warehouse.absent.map((seat) => [seat.person.id, seat.state])).toEqual([[18, "absent"]]);
+    expect(warehouse.expected).toBe(2);
+    expect(room(payload, ms("10:41"), 1).absent).toEqual([]);
   });
 
   it("doesn't seat someone who came and left as missing", () => {
@@ -144,6 +148,21 @@ describe("presence curve", () => {
     expect(at("09:00")).toBe(5);
     expect(at("10:20")).toBe(4);
     expect(curve.at(-1)!.at).toBe(ms("22:30"));
+  });
+});
+
+describe("absences", () => {
+  it("seats the excused too, in the room of their shift, else of their record", () => {
+    const base = livePayload();
+    const payload = livePayload({
+      attendance: { ...base.attendance!, absent: [{ person: 18, branch: 3, status: "absent" }, { person: 19, branch: null, status: "excused" }, { person: 99, branch: 2, status: "absent" }] },
+      people: [...base.people, { id: 99, name: "Aziz Qosimov", short: "Aziz Q.", initials: "AQ", position: "Kassir", pharmacist: false, avatar: null }],
+    });
+    // Zarina's shift is at Asosiy; Aziz has no shift, his record says Chilonzor.
+    expect(room(payload, ms("10:41"), 1).absent.map((seat) => [seat.person.id, seat.state])).toEqual([[19, "excused"]]);
+    expect(room(payload, ms("10:41"), 2).absent.map((seat) => seat.person.id)).toEqual([99]);
+    expect(room(payload, ms("10:41"), 2).expected).toBe(3);
+    expect(room(payload, ms("10:41"), 1).later).toBeNull();
   });
 });
 

@@ -10,7 +10,7 @@
  * move, with a 30 s fallback while the day is today. The engine (engine.ts) answers every moment.
  */
 import { ArrowLeft, ArrowRight, Fingerprint, Maximize2, Minimize2, Radio, RotateCcw, Tv, Users, X } from "@lucide/vue";
-import { computed, markRaw, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
 import BranchPicker from "@/components/BranchPicker.vue";
@@ -19,6 +19,7 @@ import EmptyState from "@/components/EmptyState.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import SkeletonBlock from "@/components/SkeletonBlock.vue";
 import UiButton from "@/components/UiButton.vue";
+import { fadeMask } from "@/components/useScrollFade";
 import { addDays } from "@/lib/dates";
 import { useBreakpoints } from "@/lib/useBreakpoints";
 import { useDelayedPending } from "@/lib/useDelayedPending";
@@ -259,6 +260,35 @@ function selectRoom(id: number): void {
 }
 
 const animate = computed(() => !scrubbing.value);
+
+// The rooms scroll in their own box when the page fits the window: a soft fade on the side that
+// has more to show (none when everything fits).
+const roomsEl = ref<HTMLElement | null>(null);
+const roomsMask = ref<string | null>(null);
+function updateMask(): void {
+  const el = roomsEl.value;
+  roomsMask.value = el ? fadeMask(el.scrollTop, el.clientHeight, el.scrollHeight) : null;
+}
+let roomsObserver: ResizeObserver | null = null;
+function observeRooms(): void {
+  roomsObserver?.disconnect();
+  const el = roomsEl.value;
+  if (!el || typeof ResizeObserver === "undefined") return;
+  roomsObserver = new ResizeObserver(updateMask);
+  roomsObserver.observe(el);
+  for (const child of el.children) roomsObserver.observe(child);
+}
+watch(roomsEl, (el, old) => {
+  old?.removeEventListener("scroll", updateMask);
+  el?.addEventListener("scroll", updateMask, { passive: true });
+  observeRooms();
+  updateMask();
+});
+watch(
+  () => snap.value?.rooms.length,
+  () => void nextTick(observeRooms),
+);
+onBeforeUnmount(() => roomsObserver?.disconnect());
 const clock = computed(() => (prepared.value ? clockAt(moment.value, prepared.value.offset, isLive.value) : ""));
 const clockMain = computed(() => clock.value.slice(0, 5));
 const clockSeconds = computed(() => clock.value.slice(5));
@@ -283,7 +313,7 @@ function shiftDay(delta: number): void {
 <template>
   <Teleport to="body" :disabled="!tv">
     <div :class="['live-page', tv && 'live-tv-root']" :data-theme="tv ? 'dark' : undefined">
-      <div :class="['flex flex-col gap-5', tv && 'mx-auto min-h-dvh max-w-[2200px] px-8 pb-6 pt-6']">
+      <div :class="['live-frame mx-auto flex w-full flex-col gap-5', tv ? 'max-w-[2200px] px-8 pb-6 pt-6' : 'max-w-[1440px] px-4 pb-10 pt-5 md:px-8 md:pt-7']">
         <!-- Header: the clock of the moment shown, live or replay, and the controls. -->
         <header class="flex flex-wrap items-end gap-x-6 gap-y-4">
           <div class="min-w-0 flex-1">
@@ -363,7 +393,7 @@ function shiftDay(delta: number): void {
           <EmptyState v-if="quietDay" :icon="Radio" tone="neutral" size="sm" :title="t('live.quiet.title')" :description="t('live.quiet.body')" />
 
           <div :class="['live-body grid items-start gap-4', switching && 'is-switching']">
-            <section class="rooms" :aria-label="t('live.title')">
+            <section ref="roomsEl" class="rooms" :style="roomsMask ? { maskImage: roomsMask, WebkitMaskImage: roomsMask } : undefined" :aria-label="t('live.title')">
               <BranchRoom
                 v-for="room in snap.rooms"
                 :key="room.branch.id"
@@ -543,6 +573,7 @@ function shiftDay(delta: number): void {
 .timeline-dock {
   position: sticky;
   bottom: 12px;
+  flex-shrink: 0;
   z-index: 20;
   border: 1px solid var(--c-border);
   border-radius: 16px;
@@ -551,6 +582,50 @@ function shiftDay(delta: number): void {
   box-shadow: var(--sh-pop);
   backdrop-filter: blur(14px) saturate(1.2);
   -webkit-backdrop-filter: blur(14px) saturate(1.2);
+}
+
+/* Desktop with room to spare, and TV: the page fits the window. The rooms and the feed scroll in
+   their own boxes and the timeline is docked under them, so nothing ever hides beneath it. */
+@media (min-width: 1024px) and (min-height: 720px) {
+  .live-page {
+    height: 100%;
+  }
+  .live-frame {
+    height: 100%;
+    gap: 16px;
+    padding-bottom: 16px;
+  }
+  .clock {
+    font-size: 48px;
+    line-height: 52px;
+  }
+  .timeline-dock {
+    padding: 10px 16px 12px;
+  }
+  .live-body {
+    flex: 1 1 0;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .rooms {
+    min-height: 0;
+    max-height: 100%;
+    overflow-y: auto;
+    align-content: start;
+    padding: 2px 2px 8px;
+    margin: -2px;
+    scrollbar-gutter: stable;
+  }
+  .feed-card {
+    min-height: 0;
+  }
+  .timeline-dock {
+    position: relative;
+    bottom: auto;
+  }
+}
+.live-tv-root .live-frame {
+  height: 100%;
 }
 
 @media (max-width: 1023.98px) {

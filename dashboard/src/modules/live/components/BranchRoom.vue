@@ -49,6 +49,10 @@ const kindLabel = computed(() => {
 const isOpen = computed(() => props.room.open === true || (props.room.open === null && props.room.present.length > 0));
 const shownWaiting = computed(() => props.room.waiting.slice(0, MAX_WAITING));
 const moreWaiting = computed(() => Math.max(0, props.room.waiting.length - MAX_WAITING));
+/** A room with few people gets bigger faces, so the floor never looks deserted. */
+const seats = computed(() => props.room.present.length + shownWaiting.value.length + props.room.absent.length);
+const face = computed(() => (seats.value <= 4 ? props.size + 8 : seats.value <= 6 ? props.size + 4 : props.size));
+const cell = computed(() => `${face.value + 22}px`);
 
 const tasks = computed(() => props.room.tasks);
 const share = (n: number) => (tasks.value.total ? `${(n / tasks.value.total) * 100}%` : "0%");
@@ -110,6 +114,9 @@ function cardLines(seat: Seat): string[] {
   if (seat.state === "present" && seat.stay) {
     lines.push([tr("live.person.in", { time: clock(seat.since) }), sourceLabel(seat.stay.source)].filter(Boolean).join(" · "));
     if (seat.lateMin > 0) lines.push(tr("live.person.late", { n: seat.lateMin }));
+  } else if (seat.state === "absent" || seat.state === "excused") {
+    if (seat.shift) lines.push(tr("live.person.shift", { from: clock(Date.parse(seat.shift.start)), to: clock(Date.parse(seat.shift.end)) }));
+    lines.push(tr(seat.state === "excused" ? "live.person.excused" : "live.person.absent"));
   } else if (seat.shift) {
     lines.push(tr("live.person.shift", { from: clock(Date.parse(seat.shift.start)), to: clock(Date.parse(seat.shift.end)) }));
     lines.push(seat.state === "missing" ? tr("live.person.notIn") : tr("live.seat.upcoming", { time: clock(seat.since) }));
@@ -118,7 +125,7 @@ function cardLines(seat: Seat): string[] {
   return lines;
 }
 function seatLabel(seat: Seat): string {
-  if (seat.state === "present") return [seat.person.name, ...cardLines(seat)].join(", ");
+  if (seat.state !== "missing" && seat.state !== "upcoming") return [seat.person.name, ...cardLines(seat)].join(", ");
   const time = clock(seat.since);
   return `${seat.person.name}, ${seat.state === "missing" ? tr("live.seat.missing", { time }) : tr("live.seat.upcoming", { time })}`;
 }
@@ -173,7 +180,7 @@ function waitingHint(seat: Seat): string {
     </header>
 
     <div v-if="prepared.attendance" class="floor relative mx-3 rounded-[12px] px-3 pb-3 pt-3.5">
-      <TransitionGroup tag="ul" :name="animate ? 'person' : 'instant'" class="relative flex flex-wrap content-start gap-x-1 gap-y-2.5" :aria-label="branch.name">
+      <TransitionGroup tag="ul" :name="animate ? 'person' : 'instant'" class="relative flex flex-wrap content-start justify-center gap-x-1 gap-y-2.5" :aria-label="branch.name">
         <li
           v-for="seat in room.present"
           :key="`p${seat.person.id}`"
@@ -183,14 +190,15 @@ function waitingHint(seat: Seat): string {
         >
           <button
             type="button"
-            class="seat-button flex w-[64px] flex-col items-center gap-1.5 rounded-[10px] pb-0.5 pt-1"
+            class="seat-button flex flex-col items-center gap-1.5 rounded-[10px] pb-0.5 pt-1"
+            :style="{ width: cell }"
             :aria-label="seatLabel(seat)"
             @focus="show(seat, $event)"
             @blur="hide(seat.person.id)"
             @click="show(seat, $event)"
           >
             <span class="ripple-host relative">
-              <LiveAvatar :person="seat.person" :size="size" :late="seat.lateMin > 0" />
+              <LiveAvatar :person="seat.person" :size="face" :late="seat.lateMin > 0" />
             </span>
             <span class="w-full truncate text-center text-[11px] font-medium leading-3 text-muted">{{ seat.person.short }}</span>
           </button>
@@ -218,13 +226,14 @@ function waitingHint(seat: Seat): string {
         >
           <button
             type="button"
-            class="seat-button flex w-[64px] flex-col items-center gap-1.5 rounded-[10px] pb-0.5 pt-1"
+            class="seat-button flex flex-col items-center gap-1.5 rounded-[10px] pb-0.5 pt-1"
+            :style="{ width: cell }"
             :aria-label="seatLabel(seat)"
             @focus="show(seat, $event)"
             @blur="hide(seat.person.id)"
             @click="show(seat, $event)"
           >
-            <LiveAvatar :person="seat.person" :size="size" :seat="seat.state === 'missing' ? 'missing' : 'upcoming'" />
+            <LiveAvatar :person="seat.person" :size="face" :seat="seat.state === 'missing' ? 'missing' : 'upcoming'" />
             <span :class="['num w-full truncate text-center text-[11px] font-medium leading-3', seat.state === 'missing' ? 'text-danger' : 'text-subtle']">{{ waitingHint(seat) }}</span>
           </button>
           <Transition name="card">
@@ -242,11 +251,45 @@ function waitingHint(seat: Seat): string {
             </div>
           </Transition>
         </li>
+        <li
+          v-for="seat in room.absent"
+          :key="`a${seat.person.id}`"
+          class="seat-cell relative"
+          @pointerenter="show(seat, $event)"
+          @pointerleave="leave($event, seat.person.id)"
+        >
+          <button
+            type="button"
+            class="seat-button flex flex-col items-center gap-1.5 rounded-[10px] pb-0.5 pt-1"
+            :style="{ width: cell }"
+            :aria-label="seatLabel(seat)"
+            @focus="show(seat, $event)"
+            @blur="hide(seat.person.id)"
+            @click="show(seat, $event)"
+          >
+            <LiveAvatar :person="seat.person" :size="face" seat="absent" />
+            <span class="w-full truncate text-center text-[11px] font-medium leading-3 text-subtle">{{ tr(seat.state === "excused" ? "live.seat.excused" : "live.seat.absent") }}</span>
+          </button>
+          <Transition name="card">
+            <div v-if="active === seat.person.id" :class="['person-card', `align-${align}`]" role="tooltip">
+              <div class="flex items-center gap-2.5">
+                <LiveAvatar :person="seat.person" :size="36" seat="absent" />
+                <div class="min-w-0">
+                  <p class="truncate text-sm font-semibold text-fg">{{ seat.person.name }}</p>
+                  <p class="truncate text-xs text-muted">{{ seat.person.position ?? "" }}</p>
+                </div>
+              </div>
+              <ul class="mt-2 flex flex-col gap-0.5 border-t border-line pt-2 text-xs text-muted">
+                <li v-for="line in cardLines(seat)" :key="line" class="num">{{ line }}</li>
+              </ul>
+            </div>
+          </Transition>
+        </li>
         <li v-if="moreWaiting" key="more" class="flex h-[62px] items-center px-1">
           <span class="rounded-full bg-surface-2 px-2 py-1 text-xs font-medium text-muted">{{ tr("live.seat.more", { n: moreWaiting }) }}</span>
         </li>
       </TransitionGroup>
-      <p v-if="!room.present.length && !room.waiting.length" class="flex h-[62px] flex-col items-center justify-center gap-0.5 text-center text-sm text-subtle">
+      <p v-if="!room.present.length && !room.waiting.length && !room.absent.length" class="flex h-[62px] flex-col items-center justify-center gap-0.5 text-center text-sm text-subtle">
         <span>{{ isOpen ? tr("live.room.nobody") : tr("live.room.nobodyClosed") }}</span>
         <span v-if="room.later" class="num text-xs">{{ tr("live.room.next", { time: clock(room.later.first), n: room.later.count }) }}</span>
       </p>

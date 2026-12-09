@@ -12,6 +12,7 @@ export const routes: RouteRecordRaw[] = [
     path: "live",
     name: "live.board",
     component: () => lazy().then((m) => m.pages.board()),
-    meta: { title: "live.title", perm: "attendance.view", feature: "attendance" },
+    // "full": the page lays itself out to the window (rooms and feed scroll inside, the timeline docked).
+    meta: { title: "live.title", perm: "attendance.view", feature: "attendance", layout: "full" },
   },
 ];

@@ -195,7 +195,7 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
   border: 1px solid var(--c-border);
   border-radius: 14px;
   background: var(--c-surface);
-  padding: 14px 16px 13px;
+  padding: 12px 16px 11px;
   box-shadow: var(--sh-xs);
 }
 .tile::before {

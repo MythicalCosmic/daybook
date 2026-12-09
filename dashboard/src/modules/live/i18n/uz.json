@@ -113,5 +113,9 @@
   "live.empty.tasks": "Vazifalar",
   "live.quiet.title": "Bu kunda hech narsa bo‘lmagan",
   "live.quiet.body": "Hech kim kelmagan, vazifa va savdo yo‘q. Boshqa kunni tanlang.",
-  "live.room.next": "Keyingi smena: {time} · {n} kishi"
+  "live.room.next": "Keyingi smena: {time} · {n} kishi",
+  "live.seat.absent": "Kelmadi",
+  "live.seat.excused": "Sababli",
+  "live.person.absent": "Bugun kelmadi",
+  "live.person.excused": "Sababli kelmadi"
 }
