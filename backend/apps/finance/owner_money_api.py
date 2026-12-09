@@ -31,6 +31,7 @@ from rest_framework.response import Response
 from apps.companies.models import Branch
 from apps.console import pulse
 from apps.console.base import AllOf, OwnerAPIView
+from apps.core import settings_rows
 from apps.finance import access, conf, owner_draw
 from apps.finance import owner_money_serializers as s
 from apps.finance import partners as partners_service
@@ -110,7 +111,9 @@ class OwnerMoneyView(OwnerMoneyMixin, OwnerAPIView):
 
     @extend_schema(responses=s.OwnerMoneySerializer)
     def get(self, request, company_id):
-        return Response(summary(self.company, self.membership, self.today))
+        # Read-only: each settings row once, however often the forecast and the rates ask.
+        with settings_rows.remembered():
+            return Response(summary(self.company, self.membership, self.today))
 
 
 class TakeView(OwnerMoneyMixin, OwnerAPIView):

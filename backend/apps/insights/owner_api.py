@@ -24,6 +24,7 @@ from rest_framework import exceptions
 from rest_framework.response import Response
 
 from apps.console.base import AnyOf, OwnerAPIView
+from apps.core import settings_rows
 from apps.insights import access, cockpit, conf, detectors, queries, services
 from apps.insights import serializers as s
 from apps.insights.models import Insight
@@ -46,7 +47,9 @@ class CockpitView(OwnerAPIView):
 
     @extend_schema(responses=s.CockpitSerializer, operation_id="insights_owner_cockpit")
     def get(self, request, company_id):
-        return Response(cockpit.build(self.membership))
+        # Read-only: each settings row once, however often the forecast and the rates ask.
+        with settings_rows.remembered():
+            return Response(cockpit.build(self.membership))
 
 
 def _choice(value: str | None, allowed, name: str):

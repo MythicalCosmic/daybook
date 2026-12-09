@@ -61,3 +61,24 @@ def test_a_concurrent_create_reads_the_winners_row(settings_model, company):
 
     assert row.pk == winner.pk
     assert row.limit == 7
+
+
+def test_remembered_reads_each_row_once_and_only_inside(settings_model, company, other_company):
+    from django.test.utils import CaptureQueriesContext
+
+    from apps.core.settings_rows import remembered
+
+    for each in (company, other_company):
+        get_or_create_for(settings_model, each)  # made on the first read
+    with CaptureQueriesContext(connection) as inside, remembered():
+        first = get_or_create_for(settings_model, company)
+        again = get_or_create_for(settings_model, company.pk)
+        other = get_or_create_for(settings_model, other_company)
+        get_or_create_for(settings_model, other_company)
+    assert first is again and other.company_id == other_company.pk
+    assert len(inside.captured_queries) == 2  # one read per company
+
+    with CaptureQueriesContext(connection) as outside:
+        get_or_create_for(settings_model, company)
+        get_or_create_for(settings_model, company)
+    assert len(outside.captured_queries) == 2

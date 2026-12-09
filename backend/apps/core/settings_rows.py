@@ -5,7 +5,26 @@ The model has a unique link to the company (a `OneToOneField` or a unique `compa
 default for every other field, so a row can always be made from the company alone.
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 from django.db import IntegrityError, models, transaction
+
+# Inside `remembered()`: {(model, company id): row}.
+_REMEMBERED: ContextVar[dict | None] = ContextVar("settings_rows", default=None)
+
+
+@contextmanager
+def remembered() -> Iterator[None]:
+    """Inside the block each company's row of each settings model is read once. For read-only
+    pages that ask for the same settings many times (the money page, the cockpit); everywhere
+    else every call reads the database, so a change made in the same request is always seen."""
+    token = _REMEMBERED.set({})
+    try:
+        yield
+    finally:
+        _REMEMBERED.reset(token)
 
 
 def get_or_create_for[M: models.Model](model: type[M], company) -> M:
@@ -14,6 +33,16 @@ def get_or_create_for[M: models.Model](model: type[M], company) -> M:
     Safe under concurrency: when two requests create the row at once, the loser of the unique
     constraint reads the winner's row instead of failing.
     """
+    memo = _REMEMBERED.get()
+    if memo is None:
+        return _read_or_create(model, company)
+    key = (model, getattr(company, "pk", company))
+    if key not in memo:
+        memo[key] = _read_or_create(model, company)
+    return memo[key]
+
+
+def _read_or_create[M: models.Model](model: type[M], company) -> M:
     row = model._default_manager.filter(company=company).first()
     if row is not None:
         return row
