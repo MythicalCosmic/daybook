@@ -399,8 +399,15 @@ LOGGING = {
     "formatters": {
         "default": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"},
     },
+    # A Face ID terminal's URL carries its secret token ("Not Found: /api/v1/devices/hik/…/"):
+    # every line is cut to the first 4 characters of it (apps.core.logredact).
+    "filters": {"redact_secrets": {"()": "apps.core.logredact.RedactSecrets"}},
     "handlers": {
-        "console": {"class": "logging.StreamHandler", "formatter": "default"},
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "default",
+            "filters": ["redact_secrets"],
+        },
     },
     "root": {"handlers": ["console"], "level": env("LOG_LEVEL", default="INFO")},
 }
