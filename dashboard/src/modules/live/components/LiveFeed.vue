@@ -124,7 +124,7 @@ const lines = computed(() => props.events.map(line));
       <p class="max-w-[240px] text-xs text-muted">{{ t("live.feed.emptyHint") }}</p>
     </div>
 
-    <TransitionGroup v-else tag="ol" :name="animate ? 'feed' : 'instant'" class="feed-list relative flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2" aria-live="polite">
+    <TransitionGroup v-else tag="ol" :name="animate ? 'feed' : 'instant'" class="feed-list relative flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2" :aria-live="live ? 'polite' : 'off'">
       <li v-for="item in lines" :key="item.key" :class="['feed-item', `tone-${item.tone}`]">
         <span class="feed-icon" aria-hidden="true"><component :is="item.icon" :size="14" /></span>
         <div class="min-w-0 flex-1">
