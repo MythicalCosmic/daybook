@@ -39,6 +39,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   document.body.innerHTML = "";
@@ -202,6 +203,9 @@ describe("RecordDialog", () => {
 
 describe("PersonTimeOffTab", () => {
   it("lists their time off with this year's approved days, leaving Record time off to the profile header", async () => {
+    // "This year" is the year of today: read the 2026 fixtures in 2026, or they stop counting on 2027-01-01.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-20T07:00:00Z"));
     const row = (id: number, first: string, last: string, days: number, status: string) => ({
       id,
       member: { id: 7, name: "Alisher Valiyev", photo_url: null },

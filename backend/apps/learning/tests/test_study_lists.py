@@ -444,14 +444,22 @@ def test_a_new_grade_is_a_correction_and_a_new_line_in_one_go(company, boss, api
     yesterday = company_today(company) - timedelta(days=1)
     data = api.post(
         url(company, f"{lid}/marks/"),
-        {"topic_id": topic, "student_id": student, "studied_on": yesterday.isoformat(), "note": "4 ball"},
+        {
+            "topic_id": topic,
+            "student_id": student,
+            "studied_on": yesterday.isoformat(),
+            "note": "4 ball",
+        },
         format="json",
     ).data
     old = cell(data, 1, 1)
     assert old["grade"] == 4.0
-    assert api.post(
-        url(company, f"{lid}/marks/{old['id']}/regrade/"), {"grade": 5, "reason": "x"}
-    ).status_code == 400
+    assert (
+        api.post(
+            url(company, f"{lid}/marks/{old['id']}/regrade/"), {"grade": 5, "reason": "x"}
+        ).status_code
+        == 400
+    )
     data = api.post(
         url(company, f"{lid}/marks/{old['id']}/regrade/"),
         {"grade": 5, "reason": "Retold it well"},
