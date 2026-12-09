@@ -7,7 +7,7 @@
  * Clicking the room's name filters the feed to it.
  */
 import { AlertTriangle, Building2, ShieldAlert, ShieldCheck, Thermometer, Warehouse } from "@lucide/vue";
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
 import { useFormat } from "@/lib/useFormat";
@@ -89,6 +89,18 @@ function show(seat: Seat, event: Event): void {
 function hide(id: number): void {
   if (active.value === id) active.value = null;
 }
+/** A finger lifting also "leaves": on touch the card stays until a tap elsewhere. */
+function leave(event: PointerEvent, id: number): void {
+  if (event.pointerType !== "touch") hide(id);
+}
+function outside(event: PointerEvent): void {
+  if (!(event.target instanceof Element) || !event.target.closest(".seat-cell")) active.value = null;
+}
+watch(active, (id) => {
+  document.removeEventListener("pointerdown", outside, true);
+  if (id !== null) document.addEventListener("pointerdown", outside, true);
+});
+onBeforeUnmount(() => document.removeEventListener("pointerdown", outside, true));
 function sourceLabel(source: string | null): string {
   if (!source) return "";
   return ["face", "app", "bot", "manual", "system"].includes(source) ? tr(`live.source.${source}`) : source;
@@ -167,7 +179,7 @@ function waitingHint(seat: Seat): string {
           :key="`p${seat.person.id}`"
           class="seat-cell relative"
           @pointerenter="show(seat, $event)"
-          @pointerleave="hide(seat.person.id)"
+          @pointerleave="leave($event, seat.person.id)"
         >
           <button
             type="button"
@@ -202,7 +214,7 @@ function waitingHint(seat: Seat): string {
           :key="`w${seat.person.id}`"
           class="seat-cell relative"
           @pointerenter="show(seat, $event)"
-          @pointerleave="hide(seat.person.id)"
+          @pointerleave="leave($event, seat.person.id)"
         >
           <button
             type="button"

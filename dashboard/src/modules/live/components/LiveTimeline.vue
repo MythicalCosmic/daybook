@@ -84,7 +84,6 @@ function onDown(event: PointerEvent): void {
   if (event.button !== 0 || !track.value) return;
   dragging = true;
   track.value.setPointerCapture?.(event.pointerId);
-  track.value.focus({ preventScroll: true });
   emit("scrub", true);
   emit("seek", timeAt(event.clientX));
 }
