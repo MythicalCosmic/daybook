@@ -30,6 +30,7 @@ import { useCompanyStore } from "@/stores/company";
 import { useIgnore, useLink, usePeople, useUnlink } from "../api";
 import LinkDialog from "../components/LinkDialog.vue";
 import Snapshot from "../components/Snapshot.vue";
+import { linkedMessage } from "../lib";
 import type { KnownPerson } from "../types";
 
 const { t } = useI18n();
@@ -65,9 +66,11 @@ const tabs = computed(() => [
   { value: "linked" as const, label: t("faceid.people.inDaybook"), icon: Link2 },
 ]);
 
+/** One tap links the number on the terminal that saw it (each terminal numbers its people on its own). */
 async function quickLink(row: KnownPerson, memberId: number, name: string): Promise<void> {
-  await link.mutateAsync({ employeeNo: row.employee_no, memberId });
-  toast.success(t("faceid.people.linkedTo", { name }));
+  const created = await link.mutateAsync({ employeeNo: row.employee_no, memberId, deviceId: row.device.id });
+  const message = linkedMessage(created.replayed);
+  toast.success(t("faceid.people.linkedTo", { name }), created.replayed ? { description: t(message.key, { n: message.n }, message.n) } : undefined);
 }
 
 async function remove(row: KnownPerson): Promise<void> {
@@ -113,7 +116,7 @@ async function setAside(row: KnownPerson): Promise<void> {
       />
     </div>
     <TransitionGroup v-else tag="ul" name="faceid-card" class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-      <li v-for="row in rows" :key="row.employee_no" class="ui-card flex min-w-0 flex-col gap-3 p-4">
+      <li v-for="row in rows" :key="`${row.device.id}:${row.employee_no}`" class="ui-card flex min-w-0 flex-col gap-3 p-4">
         <div class="flex items-start gap-3">
           <Snapshot :src="row.photo_url" :name="row.name_on_device || row.employee_no" :size="64" :ring="row.member ? 'var(--c-success)' : row.link?.ignored ? 'var(--c-line)' : 'var(--c-warning)'" />
           <div class="min-w-0 flex-1">
@@ -133,6 +136,12 @@ async function setAside(row: KnownPerson): Promise<void> {
             <p class="truncate text-xs text-muted">{{ row.member.position?.name ?? "" }}</p>
           </div>
           <StatusPill v-if="row.link?.auto" size="sm" tone="info" :label="t('faceid.people.auto')" />
+          <StatusPill
+            v-else
+            size="sm"
+            tone="neutral"
+            :label="row.link?.device ? t('faceid.people.onTerminal', { name: row.link.device.name }) : t('faceid.people.everyTerminal')"
+          />
           <IconButton v-if="canManage" size="sm" :icon="Unlink" :label="t('faceid.people.unlink')" @click="remove(row)" />
         </div>
 
@@ -146,6 +155,9 @@ async function setAside(row: KnownPerson): Promise<void> {
         <!-- Not in Daybook -->
         <div v-else class="flex flex-col gap-2">
           <StatusPill class="self-start" size="sm" tone="warning" :label="t('faceid.people.notInDaybook')" />
+          <p v-if="row.mismatch" class="text-xs text-muted" data-testid="name-mismatch">
+            {{ t("faceid.people.mismatch", { number: row.employee_no, name: row.mismatch.name }) }}
+          </p>
           <template v-if="canManage">
             <p v-if="row.suggestions.length" class="text-xs text-subtle">{{ t("faceid.people.suggestionsHint") }}</p>
             <div v-if="row.suggestions.length" class="flex flex-wrap gap-1.5">
@@ -177,6 +189,7 @@ async function setAside(row: KnownPerson): Promise<void> {
       :name-on-device="linking.name_on_device"
       :photo-url="linking.photo_url"
       :suggestions="linking.suggestions"
+      :device="linking.device"
     />
   </div>
 </template>

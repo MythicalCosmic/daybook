@@ -51,7 +51,9 @@ SEP = "\x1f"
 MAX_BATCH = 200
 LOW_GRADE, TOP_GRADE = Decimal("1"), Decimal("5")
 # A grade written into the note before grades existed: "5", "4.5 ball", "4,5 балл", "5ball".
-LEGACY_GRADE = re.compile(r"^\s*([1-5](?:[.,][05])?)\s*(?:ball|bal|балл|бал|baho)?\s*$", re.IGNORECASE)
+LEGACY_GRADE = re.compile(
+    r"^\s*([1-5](?:[.,][05])?)\s*(?:ball|bal|балл|бал|baho)?\s*$", re.IGNORECASE
+)
 
 
 # Helpers ----------------------------------------------------------------------------------

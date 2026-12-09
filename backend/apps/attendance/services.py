@@ -1304,6 +1304,7 @@ def scan(
     quiet: bool = False,
     repeat_window: timedelta = timedelta(minutes=2),
     notify_person: bool = True,
+    silent: bool = False,
 ) -> ScanResult:
     """A face recognition terminal at `branch` verified `membership` at `at`: check them in or out.
 
@@ -1321,7 +1322,10 @@ def scan(
     delivers its real check-out; an exit scan after a check-out earlier that shift moves the
     check-out (the last exit is the check-out); an exit scan without any check-in checks in and
     is flagged `missed_entry`. Every check-in rule still holds. `quiet`: no messages about the
-    scan; `notify_person`: the person's own bot message."""
+    scan; `notify_person`: the person's own bot message; `silent`: nothing at all is sent, not
+    even about closing a forgotten check-in (Face ID turning a number's earlier scans into
+    attendance once it is linked: old news)."""
+    quiet = quiet or silent
     _ensure_module(membership.company)
     settings = conf.get_settings(membership.company)
     with transaction.atomic():
@@ -1341,12 +1345,14 @@ def scan(
         if touches and at < max(touches):
             return ScanResult("ignored", current or latest, ["out_of_order"])
         if current is not None and session_over(current, at, settings, company):
-            _close_stale(current, settings, company)
+            _close_stale(current, settings, company, silent=silent)
             current, latest = None, _latest_check_in(member)
         message = (not quiet) and notify_person
         if wants == "arrival":
             records = (current, latest)
-            return _scan_arrival(member, records, at, branch, photo, settings, quiet, message)
+            return _scan_arrival(
+                member, records, at, branch, photo, settings, quiet, message, silent=silent
+            )
         if wants == "in":
             if current is not None:
                 return ScanResult("repeat", current, ["already_in"])
@@ -1435,10 +1441,11 @@ def _same_session(record: AttendanceRecord, at: datetime, settings) -> bool:
     return record.date == clock.local(record.company, at).date()
 
 
-def _close_stale(record: AttendanceRecord, settings, company: Company) -> None:
+def _close_stale(record: AttendanceRecord, settings, company: Company, *, silent=False) -> None:
     """A check-in nobody closed whose session is over, found by the next session's first scan:
-    closed as `auto_close` closes it (the job may not have run yet), before the scan counts."""
-    if _close_forgotten(record.pk, settings, company) is not None:
+    closed as `auto_close` closes it (the job may not have run yet), before the scan counts.
+    `silent`: its person isn't told."""
+    if _close_forgotten(record.pk, settings, company, tell=not silent) is not None:
         _bump(company.pk, PULSE_BOARD)
 
 
@@ -1456,7 +1463,9 @@ def _next_shift_began(member, record: AttendanceRecord, at: datetime, settings) 
     )
 
 
-def _scan_arrival(member, records, at, branch, photo, settings, quiet, message) -> ScanResult:
+def _scan_arrival(
+    member, records, at, branch, photo, settings, quiet, message, *, silent=False
+) -> ScanResult:
     """A one-door terminal where people scan only when they come. A work session's first scan
     checks in; once the session has a check-in (open, or closed in the app or by a manager), a
     scan is only `seen`: kept and shown, no attendance change, never a departure. A scan in the
@@ -1465,7 +1474,7 @@ def _scan_arrival(member, records, at, branch, photo, settings, quiet, message) 
     company = member.company
     current, latest = records
     if current is not None and _next_shift_began(member, current, at, settings):
-        _close_stale(current, settings, company)
+        _close_stale(current, settings, company, silent=silent)
         current, latest = None, _latest_check_in(member)
     arrived = current
     if (
@@ -2297,13 +2306,15 @@ def auto_close(company: Company, now: datetime | None = None) -> int:
     return closed
 
 
-def _close_forgotten(record_id: int, settings, company: Company) -> AttendanceRecord | None:
+def _close_forgotten(
+    record_id: int, settings, company: Company, *, tell: bool = True
+) -> AttendanceRecord | None:
     """Close a check-in nobody closed, as the system does: at its shift's end, or without a shift
     at the check-in itself (no worked time, so nobody is paid for a guess). It is flagged as a
     forgotten check-out and its person is asked to correct it, unless it closes quietly
     (`closes_quietly`: leaving isn't recorded there): then it is simply closed, with no overtime
     to approve from a check-out nobody made. Inside a transaction; None when it was no longer
-    open."""
+    open. `tell`: False sends nothing (an old scan replayed, `scan(silent=True)`)."""
     record = (
         AttendanceRecord.objects.select_for_update(of=("self",))
         .select_related("shift")
@@ -2326,7 +2337,7 @@ def _close_forgotten(record_id: int, settings, company: Company) -> AttendanceRe
         record.overtime_minutes = 0
         record.overtime_status = AttendanceRecord.Overtime.NONE
     record.save()
-    if not quietly:
+    if not quietly and tell:
         transaction.on_commit(lambda pk=record.pk: notify.auto_closed(pk))
     return record
 

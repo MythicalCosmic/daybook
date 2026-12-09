@@ -53,6 +53,29 @@ def test_the_list_shows_requests_and_flags_former_employees(owner_api, company, 
     assert rows[returning.pk]["former"] == {"left_on": "2026-02-01", "how": "left"}
 
 
+def test_a_former_employee_left_on_the_companys_day_not_the_utc_one(company, member):
+    """Blocked at 01:30 in Tashkent on 2 March (20:30 on 1 March in UTC), with no termination
+    day in the log: they left on 2 March."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from apps.members import queries
+
+    company.timezone = "Asia/Tashkent"
+    company.save(update_fields=["timezone"])
+    owner = member.registered(company, "Owner")
+    returning = asking(company, first_name="Jahongir")
+    audit.record(
+        AuditLog.Action.MEMBER_BLOCKED, company_id=company.pk, actor=owner.user, target=returning
+    )
+    at = datetime(2026, 3, 2, 1, 30, tzinfo=ZoneInfo("Asia/Tashkent"))
+    AuditLog.objects.filter(action=AuditLog.Action.MEMBER_BLOCKED).update(created_at=at)
+
+    expected = {"left_on": "2026-03-02", "how": "blocked"}
+    assert queries.former_member(returning) == expected
+    assert queries.former_members(company, [returning.pk]) == {returning.pk: expected}
+
+
 def test_approving_with_role_position_and_branches(
     owner_api, company, member, sent_messages, django_capture_on_commit_callbacks
 ):

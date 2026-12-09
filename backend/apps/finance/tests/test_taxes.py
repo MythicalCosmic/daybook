@@ -106,7 +106,7 @@ def test_vat_regime_deadlines_move_off_weekends(books):
     assert not [key for key in found if key[0].startswith(("property", "land"))]
 
 
-def test_turnover_regime_monthly_by_the_15th(books):
+def test_turnover_regime_monthly_by_the_15th(turnover, books):
     rows = taxes.deadlines(books, date(2026, 12, 1), date(2027, 2, 28), today=TODAY)
     found = keys(rows)
     assert ("turnover", date(2026, 12, 15)) in found
@@ -158,7 +158,7 @@ def test_vat_estimate_from_sales_and_goods(books, owner, bank):
     assert "6 000 000" in vat.basis or "6,000,000" in vat.basis or vat.basis
 
 
-def test_turnover_estimate(books, owner, bank):
+def test_turnover_estimate(turnover, books, owner, bank):
     sale(books, owner, bank, 50_000_000, date(2026, 10, 3))
     rows = taxes.deadlines(books, date(2026, 11, 1), date(2026, 11, 30), today=TODAY)
     turnover = next(row for row in rows if row.rule.key == "turnover")
@@ -166,7 +166,7 @@ def test_turnover_estimate(books, owner, bank):
     assert turnover.due_on == date(2026, 11, 16)  # the 15th is a Sunday
 
 
-def test_overdue_and_marked_paid(books, owner, bank):
+def test_overdue_and_marked_paid(turnover, books, owner, bank):
     sale(books, owner, bank, 50_000_000, date(2026, 9, 3))
     rows = taxes.deadlines(books, date(2026, 10, 1), date(2026, 10, 31), today=TODAY)
     turnover = next(row for row in rows if row.rule.key == "turnover")
@@ -195,7 +195,7 @@ def test_overdue_and_marked_paid(books, owner, bank):
     assert Transaction.objects.get(pk=mark.transaction_id).status == "void"
 
 
-def test_linking_an_existing_payment(books, owner, bank):
+def test_linking_an_existing_payment(turnover, books, owner, bank):
     paid = spend(books, owner, bank, 1_500_000, date(2026, 10, 14), "taxes")
     deadline = taxes.find(books, "turnover", date(2026, 9, 1))
     assert paid in taxes.candidates(books, deadline)
@@ -211,7 +211,7 @@ def test_linking_an_existing_payment(books, owner, bank):
     assert paid not in taxes.candidates(books, deadline)
 
 
-def test_a_rule_the_company_has_not(books, owner):
+def test_a_rule_the_company_has_not(turnover, books, owner):
     with pytest.raises(DomainError):
         taxes.mark(books, by=owner, rule_key="vat", period_start=date(2026, 9, 1), done_on=TODAY)
 
@@ -236,7 +236,7 @@ def test_a_tax_debt_due_that_day_is_the_amount(books, owner):
     assert vat.booked and vat.estimate == D(4_321_000) and vat.debt_id == debt.pk
 
 
-def test_the_template_bill_reminds_instead(books, owner):
+def test_the_template_bill_reminds_instead(turnover, books, owner):
     tax_calendar.apply(books, by=owner, key="turnover")
     rows = taxes.deadlines(books, date(2026, 11, 1), date(2026, 11, 30), today=TODAY)
     turnover = next(row for row in rows if row.rule.key == "turnover")
@@ -246,7 +246,7 @@ def test_the_template_bill_reminds_instead(books, owner):
 # Reminders -----------------------------------------------------------------------------------
 
 
-def test_reminders_before_the_deadline_at_the_morning_hour(books, owner):
+def test_reminders_before_the_deadline_at_the_morning_hour(turnover, books, owner):
     books.morning_report_at = time(8, 30)
     books.save(update_fields=["morning_report_at"])
     zone = ZoneInfo(books.timezone)

@@ -122,6 +122,32 @@ def test_the_prescription_log(shop, owner, nigora, owner_api, yunusobod, rx):
     assert services.journal_pdf("rx", branch=yunusobod, month=DAY, language="ru")[:4] == b"%PDF"
 
 
+@pytest.mark.parametrize(("hour", "minute", "past"), [(23, 30, False), (0, 30, True)])
+def test_a_narcotic_prescriptions_validity_ends_at_local_midnight(
+    shop, nigora, yunusobod, rx, hour, minute, past
+):
+    """Valid 7 days from 31 October: through 7 November. Dispensed at 00:30 on 8 November in
+    Tashkent (19:30 on the 7th in UTC) it was past its validity."""
+    from datetime import datetime, time, timedelta
+
+    from apps.inventory import conf, prescriptions
+    from apps.inventory.tests.conftest import TZ
+
+    day = DAY if hour >= 12 else DAY + timedelta(days=1)
+    record = services.record_rx(
+        by=nigora,
+        branch=yunusobod,
+        product=rx,
+        quantity=Decimal(1),
+        prescription_number="N-7",
+        prescribed_on=DAY - timedelta(days=7),
+        rx_kind="narcotic",
+        recorded_at=datetime.combine(day, time(hour, minute), tzinfo=TZ),
+    )
+    record = RxRecord.objects.get(pk=record.pk)  # read back in UTC, as every request reads it
+    assert prescriptions.expired_validity(record, conf.get_settings(shop)) is past
+
+
 def test_a_pricing_rule_sets_the_markup(shop, owner, chilonzor, supplier, product):
     PricingRule.objects.create(
         company=shop, cost_from=D(5000), cost_to=D(20000), markup_percent=D(40), order=1

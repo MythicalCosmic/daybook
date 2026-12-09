@@ -3,7 +3,7 @@
  * empty page, Home's card, Me's bubble and the bot's link.
  */
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resolveScreen } from "../../state/deeplink";
 import { membership, navigationState, person, renderApp, routeApi } from "../../test/harness";
@@ -49,6 +49,7 @@ function record(extra: Partial<DisciplinaryRecord> = {}): DisciplinaryRecord {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   client.api.mockReset();
 });
@@ -80,6 +81,13 @@ describe("where a record stands", () => {
 });
 
 describe("a record", () => {
+  // A day of this year is shown without its year ("2 November"): read the 2026 fixtures in 2026,
+  // or they gain a year on 2027-01-01.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-20T07:00:00Z"));
+  });
+
   it("is read, and I've read it marks it so here and in the list", async () => {
     let acknowledged = 0;
     routeApi(client.api, {

@@ -10,11 +10,15 @@ snapshot, whether the number is a Daybook person or not.
 
 Rules:
 
-* **Who.** The number's `FaceLink` ("00000002" and "2" are one number). Without one, the name on
-  the terminal is matched against approved members' first names and full names (Uzbek Cyrillic or
-  Latin, case, spaces and apostrophes ignored): exactly one match who has no number yet is linked
-  automatically and the scan counts for them; otherwise the scan is `not_linked` (shown with its
-  snapshot and suggestions).
+* **Who.** Every terminal numbers its people on its own ("00000002" and "2" are one number): the
+  terminal's own `FaceLink` for the number decides, else the company's link for every terminal,
+  unless `check_names` is on and the name the terminal sends is clearly someone else's
+  (`names_differ`: the scan is then `not_linked` there, flagged `name_mismatch`). Without either,
+  the name on the terminal is matched against approved members' first names and full names (Uzbek
+  Cyrillic or Latin, case, spaces and apostrophes ignored): exactly one match who has no number on
+  that terminal yet is linked automatically, on that terminal only, and the scan counts for them;
+  otherwise the scan is `not_linked` (shown with its snapshot and suggestions). Linking a number
+  later turns its scans of the last `replay_days` days into attendance (`replay_scans`).
 * **Attendance.** When the company runs attendance and `FaceIdSettings.attendance` is on, a linked
   person's scan checks them in or out (`apps.attendance.services.scan`, which applies the
   terminal's direction, repeats, late deliveries and every check-in rule); otherwise the scan is
@@ -44,16 +48,19 @@ Rules:
 
 from __future__ import annotations
 
+import io
 import json
 import logging
 import re
 from datetime import datetime, time, timedelta
+from difflib import SequenceMatcher
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
-from django.db.models import F
+from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 from django.utils.translation import gettext
 
@@ -345,15 +352,39 @@ def _snapshot(pictures: list[bytes], settings):
 # One person's scan --------------------------------------------------------------------------
 
 
-def _person(event, device, item, settings, *, quiet: bool, simulated: bool, photo=None) -> None:
-    company = device.company
-    link = (
-        FaceLink.objects.filter(company=company, number_key=event.number_key)
+def resolve_link(device: FaceDevice, key: str, name: str, settings) -> tuple[FaceLink | None, bool]:
+    """The link a scan of number `key` at `device` follows: the terminal's own, else the
+    company's for every terminal. The second value is True when the company's link was set aside
+    because the name the terminal sends is clearly someone else's (`check_names`): every terminal
+    numbers its people on its own, number 4 here may be another person than number 4 there."""
+    if not key:
+        return None, False
+    links = list(
+        FaceLink.objects.filter(company_id=device.company_id, number_key=key)
+        .filter(Q(device=device) | Q(device__isnull=True))
         .select_related("membership")
-        .first()
-        if event.number_key
-        else None
     )
+    own = next((link for link in links if link.device_id == device.pk), None)
+    if own is not None:
+        return own, False
+    shared = next((link for link in links if link.device_id is None), None)
+    if (
+        shared is not None
+        and shared.membership_id
+        and settings.check_names
+        and names_differ(name, shared.membership)
+    ):
+        return None, True
+    return shared, False
+
+
+def _person(
+    event, device, item, settings, *, quiet: bool, simulated: bool, photo=None, silent=False
+) -> None:
+    """Who scanned and what it does. `silent`: an old scan turned into attendance when its number
+    was linked (`replay_scans`): nothing at all is sent about it."""
+    company = device.company
+    link, mismatch = resolve_link(device, event.number_key, item.name, settings)
     if simulated:
         # A test scan only shows how a scan looks: no link is made, nothing is recorded.
         event.action = Action.IGNORED
@@ -365,13 +396,16 @@ def _person(event, device, item, settings, *, quiet: bool, simulated: bool, phot
         return
     member = link.membership if link is not None else None
     if member is None and event.number_key:
-        member = _link_by_name(company, item.employee_no, item.name)
-        if member is None:
+        member = _link_by_name(company, device, item.employee_no, item.name)
+        if member is None and not mismatch:
+            # Never for a number the company has linked: a new person would take it everywhere.
             member = _unknown_number(company, device, item)
         if member is not None:
             event.flags.append(Flag.AUTO_LINKED)
     if member is None:
         event.action = Action.NOT_LINKED
+        if mismatch:
+            event.flags.append(Flag.NAME_MISMATCH)
         return
     event.membership = member
     if member.status != Membership.Status.APPROVED:
@@ -402,6 +436,7 @@ def _person(event, device, item, settings, *, quiet: bool, simulated: bool, phot
             quiet=quiet,
             repeat_window=window,
             notify_person=settings.notify_employee,
+            silent=silent,
         )
     except DomainError as exc:
         event.action = Action.SEEN
@@ -518,6 +553,38 @@ def member_keys(member: Membership) -> set[str]:
     return {key for key in keys if key}
 
 
+def _same_name(word: str, given: str) -> bool:
+    """Two single names (as `name_key`s) that are one: equal, one the start of the other ("Ali",
+    "Alisher"), or spelled nearly the same ("Muhammed", "Muhammad")."""
+    if word == given:
+        return True
+    short, longer = sorted((word, given), key=len)
+    if len(short) >= 3 and longer.startswith(short):
+        return True
+    return len(short) >= 4 and SequenceMatcher(None, word, given).ratio() >= 0.85
+
+
+def names_differ(name: str, member: Membership) -> bool:
+    """Whether the name a terminal sends with a number is clearly not `member`'s (compared like
+    `name_key`: case, script, apostrophes). A first name is enough to match, in any word of the
+    terminal's name, shortened or spelled a little differently; so is the whole name either way
+    round, or the last name alone. Conservative: an empty name, one with digits (a placeholder like
+    "User 5") or a person without a first name never differ."""
+    if not (name or "").strip() or any(char.isdigit() for char in name):
+        return False
+    words = [key for key in (name_key(word) for word in name.split()) if key]
+    first = name_key(member.first_name)
+    if not words or not first:
+        return False
+    if name_key(name) in member_keys(member):
+        return False
+    givens = {first, *(key for key in map(name_key, member.first_name.split()) if key)}
+    if any(_same_name(word, given) for word in words for given in givens):
+        return False
+    last = name_key(member.last_name)
+    return not (len(words) == 1 and last and words[0] == last)
+
+
 def match_by_name(company, name: str) -> Membership | None:
     """The one approved member whose first name or full name is `name`, if exactly one."""
     key = name_key(name)
@@ -530,14 +597,26 @@ def match_by_name(company, name: str) -> Membership | None:
     return found[0] if len(found) == 1 else None
 
 
-def _link_by_name(company, employee_no: str, name: str) -> Membership | None:
+def _link_by_name(company, device: FaceDevice, employee_no: str, name: str) -> Membership | None:
+    """The one approved member the terminal's name is, linked to the number on that terminal
+    only (another terminal's number is another matter), unless a link already holds for them
+    there."""
     member = match_by_name(company, name)
-    if member is None or FaceLink.objects.filter(company=company, membership=member).exists():
+    if member is None:
+        return None
+    usable = FaceLink.objects.filter(company=company, membership=member).filter(
+        Q(device=device) | Q(device__isnull=True)
+    )
+    if usable.exists():
         return None
     try:
         with transaction.atomic():
             FaceLink.objects.create(
-                company=company, employee_no=employee_no, membership=member, auto=True
+                company=company,
+                device=device,
+                employee_no=employee_no,
+                membership=member,
+                auto=True,
             )
     except IntegrityError:
         return None
@@ -548,6 +627,7 @@ def _link_by_name(company, employee_no: str, name: str) -> Membership | None:
         target=member,
         number=employee_no,
         auto=True,
+        terminal=device.name,
     )
     transaction.on_commit(lambda: pulse.bump(company.pk, PULSE_UNLINKED))
     return Membership.objects.select_related("company", "user").get(pk=member.pk)
@@ -595,11 +675,22 @@ def _maybe_alert(event: FaceEvent, device: FaceDevice, received_at: datetime) ->
 
 
 def unlinked_numbers(company, *, device_ids=None):
-    """Scans of the last 30 days whose number nobody is linked to (and nobody set aside)."""
+    """Scans of the last 30 days whose number nobody is linked to (and nobody set aside) on their
+    terminal: no link of the terminal's own, and no link for every terminal unless the scan set
+    it aside for its name (`name_mismatch`)."""
     since = timezone.now() - timedelta(days=30)
-    rows = FaceEvent.objects.filter(
-        company=company, action=Action.NOT_LINKED, received_at__gte=since
-    ).exclude(number_key__in=FaceLink.objects.filter(company=company).values("number_key"))
+    own = FaceLink.objects.filter(
+        device_id=OuterRef("device_id"), number_key=OuterRef("number_key")
+    )
+    shared = FaceLink.objects.filter(
+        company=company, device__isnull=True, number_key=OuterRef("number_key")
+    )
+    rows = (
+        FaceEvent.objects.filter(company=company, action=Action.NOT_LINKED, received_at__gte=since)
+        .annotate(own_link=Exists(own), shared_link=Exists(shared))
+        .filter(own_link=False)
+        .exclude(Q(shared_link=True) & ~Q(flags__contains=[Flag.NAME_MISMATCH]))
+    )
     if device_ids is not None:
         rows = rows.filter(device_id__in=device_ids)
     return rows
@@ -618,6 +709,8 @@ SETTINGS_FIELDS = (
     "alert_strangers",
     "repeat_minutes",
     "photo_days",
+    "check_names",
+    "replay_days",
 )
 
 
@@ -743,16 +836,30 @@ def _number(value) -> str:
     return number
 
 
-def link_number(company, *, by: Membership | None, employee_no, membership: Membership) -> FaceLink:
-    """Link a terminal's Employee No to a person ("2" and "00000002" are one number); a number
-    set aside, or linked automatically, is linked by hand instead."""
+def link_number(
+    company,
+    *,
+    by: Membership | None,
+    employee_no,
+    membership: Membership,
+    device: FaceDevice | None = None,
+) -> FaceLink:
+    """Link a terminal's Employee No to a person ("2" and "00000002" are one number): on `device`
+    only, or without one on every terminal that has no link of its own for the number. A number
+    set aside, or linked automatically, is linked by hand instead.
+
+    The number's scans that waited for a person (on the terminals the link holds on) are theirs
+    from now on: those of the last `replay_days` days become attendance as if the link had been
+    there (`replay_scans`; `link.replayed` says how many), older ones are only shown as theirs."""
     number = _number(employee_no)
-    if membership.company_id != company.pk:
+    if membership.company_id != company.pk or (
+        device is not None and device.company_id != company.pk
+    ):
         raise DomainError(gettext("That doesn't belong to this company."))
     with transaction.atomic():
         link = (
             FaceLink.objects.select_for_update()
-            .filter(company=company, number_key=hikvision.number_key(number))
+            .filter(company=company, number_key=hikvision.number_key(number), device=device)
             .first()
         )
         if (
@@ -766,20 +873,139 @@ def link_number(company, *, by: Membership | None, employee_no, membership: Memb
                 % {"number": number, "name": link.membership}
             )
         if link is None:
-            link = FaceLink(company=company, employee_no=number)
+            link = FaceLink(company=company, employee_no=number, device=device)
+        if device is None:
+            # The owner's word for every terminal replaces the terminals' automatic guesses (their
+            # own links made by hand stay).
+            guesses = FaceLink.objects.filter(
+                company=company, number_key=link.number_key or hikvision.number_key(number)
+            ).filter(device__isnull=False, auto=True)
+            for guess in guesses.select_related("device", "membership"):
+                _audit(
+                    by,
+                    FaceIdAction.UNLINKED,
+                    guess.membership or guess,
+                    number=guess.employee_no,
+                    terminal=guess.device.name,
+                )
+                guess.delete()
         link.membership, link.ignored, link.auto = membership, False, False
         link.linked_by = by.user if by is not None else None
         link.save()
-        _audit(by, FaceIdAction.LINKED, membership, number=number)
-        # Scans of the number that waited for a person are theirs from now on.
-        FaceEvent.objects.filter(
-            company=company,
-            number_key=link.number_key,
-            membership__isnull=True,
-            kind=Kind.PERSON,
-        ).update(membership=membership)
+        where = {"terminal": device.name} if device is not None else {}
+        _audit(by, FaceIdAction.LINKED, membership, number=number, **where)
+        link.replayed = replay_scans(link)
+        settings = conf.get_settings(company)
+        waiting = _waiting_scans(link).values_list("pk", "name_on_device")
+        mine = [
+            pk
+            for pk, name in waiting
+            if link.device_id or not settings.check_names or not names_differ(name, membership)
+        ]
+        FaceEvent.objects.filter(pk__in=mine).update(membership=membership)
     _bump(company.pk, PULSE_FEED, PULSE_UNLINKED)
     return link
+
+
+def _waiting_scans(link: FaceLink):
+    """The scans of the link's number nobody was linked to, on the terminals the link holds on:
+    its terminal, or every terminal without a link of its own for the number."""
+    events = FaceEvent.objects.filter(
+        company_id=link.company_id,
+        number_key=link.number_key,
+        membership__isnull=True,
+        kind=Kind.PERSON,
+    )
+    if link.device_id:
+        return events.filter(device_id=link.device_id)
+    own = FaceLink.objects.filter(
+        company_id=link.company_id, number_key=link.number_key, device__isnull=False
+    )
+    return events.exclude(device_id__in=own.values("device_id"))
+
+
+# What a scan the replay keeps from when it arrived; the rest is worked out again.
+REPLAY_KEEPS = {Flag.CLOCK_OFF, Flag.DELIVERED_LATE, Flag.ARRIVAL}
+
+
+def replay_scans(link: FaceLink, *, now: datetime | None = None) -> int:
+    """Turn the scans of a newly linked number into what they would have been with the link:
+    those that waited for a person (`not_linked`) on the link's terminals in the last
+    `replay_days` days (0: never), oldest first, through the live path (`_person`), so check-in
+    and check-out, shifts, lateness and repeats come out as they would have. Nothing is sent about
+    them, and nothing the live path skipped as history is ever looked at (stored scans never are
+    history; scans from before the terminal was added or delivered over a day late are excluded
+    all the same, like `is_history`). Inside the caller's transaction. Returns how many scans
+    became attendance (a check-in or a check-out)."""
+    company = link.company
+    settings = conf.get_settings(company)
+    if not settings.replay_days or link.membership_id is None or not conf.is_on(company):
+        return 0
+    now = now or timezone.now()
+    events = (
+        _waiting_scans(link)
+        .filter(action=Action.NOT_LINKED, event_at__gte=now - timedelta(days=settings.replay_days))
+        .exclude(flags__contains=[Flag.SIMULATED])
+        .filter(event_at__gte=F("device__created_at") - CLOCK_TOLERANCE)
+        .filter(event_at__gte=F("received_at") - HISTORY_AFTER)
+        .select_related("device__branch", "device__company")
+        .order_by("event_at", "pk")
+    )
+    counted = scans = 0
+    with transaction.atomic():
+        for event in events:
+            item = hikvision.DeviceEvent(
+                employee_no=event.employee_no,
+                name=event.name_on_device,
+                attendance_status=event.attendance_status,
+                verify_mode=event.verify_mode,
+                minor=event.minor,
+                raw=event.raw,
+            )
+            event.flags = [flag for flag in event.flags if flag in REPLAY_KEEPS]
+            event.flags.append(Flag.REPLAYED)
+            _person(
+                event,
+                event.device,
+                item,
+                settings,
+                quiet=True,
+                simulated=False,
+                photo=_stored_photo(event),
+                silent=True,
+            )
+            if event.action == Action.NOT_LINKED:
+                continue  # still nobody's here (the terminal's name is someone else's)
+            scans += 1
+            counted += event.action in (Action.CHECKED_IN, Action.CHECKED_OUT)
+            FaceEvent.objects.filter(pk=event.pk).update(
+                action=event.action,
+                membership=event.membership,
+                record_id=event.record_id,
+                flags=event.flags,
+                raw=event.raw,
+            )
+    if scans:
+        logger.info(
+            "Face ID number %s linked in company %s: %s earlier scans replayed, %s became "
+            "attendance",
+            link.employee_no,
+            company.pk,
+            scans,
+            counted,
+        )
+    return counted
+
+
+def _stored_photo(event: FaceEvent):
+    """The scan's kept snapshot, for the check-in it makes (as a live scan hands it over)."""
+    if not event.photo:
+        return None
+    try:
+        with event.photo.open("rb") as handle:
+            return SimpleNamespace(file=io.BytesIO(handle.read()))
+    except OSError, ValueError:
+        return None
 
 
 def unlink(link: FaceLink, *, by: Membership | None) -> None:
@@ -798,6 +1024,7 @@ def ignore_number(company, *, by: Membership | None, employee_no) -> FaceLink:
         link, _created = FaceLink.objects.get_or_create(
             company=company,
             number_key=hikvision.number_key(number),
+            device=None,
             defaults={
                 "employee_no": number,
                 "ignored": True,

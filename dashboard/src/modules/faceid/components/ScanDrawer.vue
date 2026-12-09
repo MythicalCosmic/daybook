@@ -30,7 +30,7 @@ const lightbox = ref(false);
 const linking = ref(false);
 
 const canManage = computed(() => company.can("attendance.manage"));
-const NOTED = ["clock_off", "delivered_late", "auto_linked", "other_branch", "missed_entry", "late_check_out", "already_in", "out_of_order", "break", "not_approved", "ignored_number", "refused"];
+const NOTED = ["clock_off", "delivered_late", "auto_linked", "other_branch", "missed_entry", "late_check_out", "already_in", "out_of_order", "break", "not_approved", "ignored_number", "refused", "name_mismatch", "replayed"];
 
 function find(value: string | number | null): Scan | undefined {
   return props.scans.find((scan) => String(scan.id) === String(value));
@@ -86,7 +86,7 @@ function facts(scan: Scan): DescriptionItem[] {
             <p class="text-sm font-semibold text-fg">{{ t("faceid.people.whoIs", { number: scan.employee_no }) }}</p>
             <p class="mt-1 text-sm text-muted">{{ t("faceid.people.whoIsBody") }}</p>
             <UiButton class="mt-3" variant="primary" size="sm" :icon="UserRound" @click="linking = true">{{ t("faceid.people.link") }}</UiButton>
-            <LinkDialog v-model:open="linking" :employee-no="scan.employee_no" :name-on-device="scan.name_on_device" :photo-url="scan.photo_url" />
+            <LinkDialog v-model:open="linking" :employee-no="scan.employee_no" :name-on-device="scan.name_on_device" :photo-url="scan.photo_url" :device="scan.device" />
           </div>
 
           <ImageLightbox v-if="scan.photo_url" v-model:open="lightbox" :images="[{ src: scan.photo_url, alt: scanName(scan) }]" />

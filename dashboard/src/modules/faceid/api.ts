@@ -12,7 +12,7 @@ import { downloadFile } from "@/lib/csv";
 import { useCompanyId } from "@/stores/company";
 
 import { CATCHUP_FILE } from "./lib";
-import type { Device, DeviceInput, FaceIdBot, FaceIdSettings, KnownPerson, Link, Page, Scan, ScanParams, Setup, Status } from "./types";
+import type { Device, DeviceInput, FaceIdBot, FaceIdSettings, KnownPerson, Link, LinkCreated, Page, Scan, ScanParams, Setup, Status } from "./types";
 
 export const MODULE = "faceid";
 
@@ -32,7 +32,9 @@ export const listScans = (companyId: number, params: ScanParams, signal?: AbortS
 export const listPeople = (companyId: number, linked?: "0" | "1", signal?: AbortSignal) => http.get<KnownPerson[]>(path(companyId, "people/"), { linked }, { signal });
 export const ignoreNumber = (companyId: number, employeeNo: string) => http.post<Link>(path(companyId, "people/ignore/"), { employee_no: employeeNo });
 export const listLinks = (companyId: number, params: { member?: number; ignored?: "1" }, signal?: AbortSignal) => http.get<Link[]>(path(companyId, "links/"), params, { signal });
-export const createLink = (companyId: number, employeeNo: string, memberId: number) => http.post<Link>(path(companyId, "links/"), { employee_no: employeeNo, member_id: memberId });
+/** `deviceId`: on that terminal only; null: on every terminal that has no link of its own for the number. */
+export const createLink = (companyId: number, employeeNo: string, memberId: number, deviceId: number | null = null) =>
+  http.post<LinkCreated>(path(companyId, "links/"), { employee_no: employeeNo, member_id: memberId, device_id: deviceId });
 export const deleteLink = (companyId: number, id: number) => http.delete(path(companyId, `links/${id}/`));
 export const getSettings = (companyId: number, signal?: AbortSignal) => http.get<FaceIdSettings>(path(companyId, "settings/"), undefined, { signal });
 export const saveSettings = (companyId: number, body: Partial<FaceIdSettings>) => http.patch<FaceIdSettings>(path(companyId, "settings/"), body);
@@ -164,7 +166,8 @@ export function useLink() {
   const companyId = useCompanyId();
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: ({ employeeNo, memberId }: { employeeNo: string; memberId: number }) => createLink(companyId.value, employeeNo, memberId),
+    mutationFn: ({ employeeNo, memberId, deviceId = null }: { employeeNo: string; memberId: number; deviceId?: number | null }) =>
+      createLink(companyId.value, employeeNo, memberId, deviceId),
     onSettled: refresh,
   });
 }

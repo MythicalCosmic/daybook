@@ -142,7 +142,9 @@ export interface KnownPerson {
   device: Ref;
   photo_url: string | null;
   member: PersonCard | null;
-  link: { id: number; auto: boolean; ignored: boolean } | null;
+  link: { id: number; auto: boolean; ignored: boolean; device: Ref | null } | null;
+  /** Whom the number is linked to on every terminal, when the name here is clearly someone else's. */
+  mismatch: PersonCard | null;
   suggestions: Suggestion[];
 }
 
@@ -152,7 +154,14 @@ export interface Link {
   member: PersonCard | null;
   auto: boolean;
   ignored: boolean;
+  /** The terminal the link holds on; null: every terminal (each terminal numbers its people on its own). */
+  device: Ref | null;
   created_at: string;
+}
+
+/** A new link, with how many of the number's earlier scans became attendance. */
+export interface LinkCreated extends Link {
+  replayed: number;
 }
 
 export interface Status {
@@ -174,6 +183,10 @@ export interface FaceIdSettings {
   alert_strangers: boolean;
   repeat_minutes: number;
   photo_days: number;
+  /** A link for every terminal holds only when the name the terminal sends is that person's. */
+  check_names: boolean;
+  /** Linking a number turns its scans of the last N days into attendance (0: never). */
+  replay_days: number;
 }
 
 export type BotStatus = "ok" | "invalid" | "not_set";

@@ -23,14 +23,42 @@ def url(company, path: str) -> str:
 # The setting and vat_percent ------------------------------------------------------------------
 
 
-def test_a_company_starts_on_turnover_tax_without_vat(books):
+def test_a_medicine_seller_starts_on_vat_still_to_confirm(books):
+    """Tax Code art. 461 p. 2 item 14: a business that sells medicines can't pay the turnover
+    tax, so a pharmacy, a distributor or both start on VAT 12 %; the owner still confirms it."""
     row = conf.get_settings(books)
 
-    assert (row.tax_regime, row.vat_percent) == ("turnover", Decimal("0.00"))
+    assert (row.tax_regime, row.vat_percent) == ("vat", Decimal("12.00"))
     # The base value in force since 01.09.2026 (Decree UP-115, tax_rules.BASE_VALUES).
     assert (row.turnover_threshold, row.base_value) == (12000, Decimal("440000.00"))
-    assert queries.vat_percent(books) == Decimal("0")
+    assert queries.vat_percent(books) == Decimal("12")
     assert not providers.tax_regime_done(books)
+
+
+@pytest.mark.parametrize("kind", ["pharmacy", "distributor", "both"])
+def test_every_business_kind_sells_medicines_and_starts_on_vat(kind):
+    company = CompanyFactory(business_kind=kind)
+
+    assert conf.get_settings(company).tax_regime == FinanceSettings.TaxRegime.VAT
+
+
+def test_a_business_that_sells_no_medicines_starts_on_turnover_tax(company):
+    company.business_kind = ""
+    company.save(update_fields=["business_kind"])
+
+    row = conf.get_settings(company)
+
+    assert (row.tax_regime, row.vat_percent) == ("turnover", Decimal("0.00"))
+
+
+def test_saved_settings_keep_their_regime(company):
+    """Companies made before VAT was the default keep the turnover tax they have (the tax page
+    warns them), until the owner changes it."""
+    FinanceSettings.objects.create(company=company, tax_regime="turnover")
+
+    row = conf.get_settings(company)
+
+    assert (row.tax_regime, row.vat_percent) == ("turnover", Decimal("0.00"))
 
 
 @pytest.mark.parametrize(
@@ -62,7 +90,7 @@ def test_a_vat_rate_is_a_percentage(books, owner, bad):
         services.update_settings(books, by=owner, vat_percent=bad)
 
 
-def test_changing_the_regime_is_audited(books, owner):
+def test_changing_the_regime_is_audited(turnover, books, owner):
     services.update_settings(books, by=owner, tax_regime="vat")
 
     log = AuditLog.objects.get(company_id=books.pk, action="finance.settings_updated")
@@ -86,7 +114,7 @@ def boss(fin, member):
     return member(fin, "Owner", first_name="Dilnoza")
 
 
-def test_the_settings_endpoint_reads_and_writes_the_regime(fin, boss, owner_api):
+def test_the_settings_endpoint_reads_and_writes_the_regime(turnover, fin, boss, owner_api):
     client = owner_api(boss)
 
     before = client.get(url(fin, "settings/")).json()
@@ -112,7 +140,7 @@ def test_the_settings_endpoint_reads_and_writes_the_regime(fin, boss, owner_api)
 
 
 def test_settings_need_finance_manage_and_stay_in_the_company(
-    fin, owner_api, role, person, other_company
+    turnover, fin, owner_api, role, person, other_company
 ):
     viewer = person(fin, role(fin, "Viewer", [Perm.FINANCE_VIEW]))
     client = owner_api(viewer)
@@ -124,7 +152,7 @@ def test_settings_need_finance_manage_and_stay_in_the_company(
     assert conf.get_settings(fin).tax_regime == "turnover"
 
 
-def test_the_turnover_tile(fin, boss, owner_api, cash):
+def test_the_turnover_tile(turnover, fin, boss, owner_api, cash):
     today = queries.local_today(fin)
     services.record_transaction(
         fin,

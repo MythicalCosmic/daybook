@@ -10,7 +10,7 @@ from django.db import IntegrityError, transaction
 from django.utils import translation
 from django.utils.translation import gettext_lazy as _
 
-from apps.core.settings_rows import get_or_create_for
+from apps.finance import conf
 from apps.finance.models import Category, FinanceSettings, MoneyAccount
 
 INCOME = Category.Kind.INCOME
@@ -100,9 +100,7 @@ def ensure(company) -> None:
 
 def _add_pharmacy_categories(company) -> None:
     settings_row = (
-        FinanceSettings.objects.select_for_update()
-        .filter(pk=get_or_create_for(FinanceSettings, company).pk)
-        .first()
+        FinanceSettings.objects.select_for_update().filter(pk=conf.get_settings(company).pk).first()
     )
     if settings_row.defaults_version >= DEFAULTS_VERSION:
         return

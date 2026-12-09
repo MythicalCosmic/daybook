@@ -122,10 +122,12 @@ def record(*, by, branch, product, quantity, document=None, **fields) -> RxRecor
 
 
 def expired_validity(record: RxRecord, settings) -> bool:
-    """A narcotic or psychotropic prescription dispensed after it stopped being valid."""
+    """A narcotic or psychotropic prescription dispensed after it stopped being valid, counted in
+    the company's days: one dispensed at 00:30 in Tashkent was dispensed that day, not the day
+    before (its UTC date). `settings`: the company's `StockSettings`."""
     if record.prescribed_on is None:
         return False
-    day = record.recorded_at.date()
+    day = engine.local_today(settings.company, record.recorded_at)
     if record.rx_kind == RxRecord.RxKind.NARCOTIC:
         return (day - record.prescribed_on).days > settings.narcotic_rx_valid_days
     if record.rx_kind == RxRecord.RxKind.PSYCHOTROPIC:

@@ -376,6 +376,8 @@ def test_settings(staff, owner_api):
         "alert_strangers": False,
         "repeat_minutes": 2,
         "photo_days": 30,
+        "check_names": True,
+        "replay_days": 7,
     }
     response = client.patch(path, {"telegram": "every_scan", "repeat_minutes": 5}, format="json")
     assert response.status_code == 200 and response.json()["telegram"] == "every_scan"
@@ -386,5 +388,9 @@ def test_settings(staff, owner_api):
     log = AuditLog.objects.filter(action="faceid.settings_changed").order_by("-pk").first()
     assert log.details["changes"] == {"scan_mode": ["arrival", "both"]}
     assert client.patch(path, {"scan_mode": "sometimes"}, format="json").status_code == 400
+    response = client.patch(path, {"check_names": False, "replay_days": 0}, format="json")
+    assert response.status_code == 200
+    assert (response.json()["check_names"], response.json()["replay_days"]) == (False, 0)
+    assert client.patch(path, {"replay_days": 31}, format="json").status_code == 400
     refused = owner_api(staff.ali).patch(path, {"scan_mode": "arrival"}, format="json")
     assert refused.status_code == 403

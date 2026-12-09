@@ -25,6 +25,9 @@ from apps.core.storage import private_storage, private_upload_to
 from apps.faceid.hikvision import number_key
 from apps.members.models import Membership
 
+# How far back linking a number may turn its earlier scans into attendance.
+MAX_REPLAY_DAYS = 30
+
 
 class FaceIdSettings(TimeStampedModel):
     """One row per company, made on first read by `apps.faceid.conf.get_settings`. The module
@@ -90,6 +93,22 @@ class FaceIdSettings(TimeStampedModel):
         default=30,
         validators=[MaxValueValidator(365)],
         help_text=_("Snapshots are deleted after this many days. 0: none are kept."),
+    )
+    # Every terminal numbers its people on its own: number 4 on one terminal may be someone else
+    # on another. A link made for every terminal is checked against the name the terminal sends.
+    check_names = models.BooleanField(
+        default=True,
+        db_default=True,
+        help_text=_("Check the terminal's name before linking a scan."),
+    )
+    replay_days = models.PositiveSmallIntegerField(
+        default=7,
+        db_default=7,
+        validators=[MaxValueValidator(MAX_REPLAY_DAYS)],
+        help_text=_(
+            "When a number is linked, turn its scans from the last N days into attendance "
+            "(0: never)."
+        ),
     )
 
     # The company's own Face ID bot (`apps.faceid.bot`): when connected, everything Face ID sends
@@ -223,6 +242,8 @@ class FaceEvent(TenantModel):
         ALERTED = "alerted", _("Managers alerted")
         ARRIVAL = "arrival", _("First scan of the day")
         SIMULATED = "simulated", _("Test scan")
+        NAME_MISMATCH = "name_mismatch", _("Another name on this terminal")
+        REPLAYED = "replayed", _("Counted when the number was linked")
 
     device = models.ForeignKey(FaceDevice, on_delete=models.CASCADE, related_name="events")
     received_at = models.DateTimeField()
@@ -276,11 +297,24 @@ class FaceEvent(TenantModel):
 
 class FaceLink(TenantModel):
     """Who a terminal's Employee No is in the company (a person may have several numbers), or a
-    number set aside (`ignored`: a guard, a visitor's card) so it never asks again."""
+    number set aside (`ignored`: a guard, a visitor's card) so it never asks again.
+
+    Every terminal numbers its people on its own. A link with a `device` holds on that terminal
+    only; one without (every link made before links had terminals) holds on every terminal of the
+    company that has no link of its own for the number. A scan looks for the terminal's own link,
+    then the company's, then matches the terminal's name (`services._person`)."""
 
     employee_no = models.CharField(max_length=32)
     # The number without its leading zeros: "00000002" and "2" are one number.
     number_key = models.CharField(max_length=32)
+    device = models.ForeignKey(
+        FaceDevice,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="links",
+        help_text=_("The terminal the link holds on; empty: every terminal."),
+    )
     membership = models.ForeignKey(
         Membership, on_delete=models.CASCADE, null=True, blank=True, related_name="face_links"
     )
@@ -297,7 +331,17 @@ class FaceLink(TenantModel):
     class Meta:
         ordering = ["employee_no"]
         constraints = [
-            models.UniqueConstraint(fields=["company", "number_key"], name="faceid_number_once"),
+            # Once for every terminal, and once per terminal.
+            models.UniqueConstraint(
+                fields=["company", "number_key"],
+                condition=Q(device__isnull=True),
+                name="faceid_number_once",
+            ),
+            models.UniqueConstraint(
+                fields=["company", "device", "number_key"],
+                condition=Q(device__isnull=False),
+                name="faceid_number_once_per_device",
+            ),
             models.CheckConstraint(
                 condition=Q(membership__isnull=False) | Q(ignored=True),
                 name="faceid_link_has_person",

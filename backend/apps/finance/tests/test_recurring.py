@@ -287,7 +287,7 @@ def test_rules_of_a_company_with_finance_off_never_post(fin, boss, kassa, today)
 # The tax calendar -------------------------------------------------------------------------------
 
 
-def test_templates_follow_the_regime_and_apply_once(fin, boss):
+def test_templates_follow_the_regime_and_apply_once(turnover, fin, boss):
     sets = tax_calendar.templates(fin)
     assert [entry["key"] for entry in sets] == ["turnover", "vat", "vat_simplified"]
     assert sets[0]["current"] is True
@@ -360,7 +360,12 @@ def at_morning(day: date) -> datetime:
     return datetime(day.year, day.month, day.day, 9, 30, tzinfo=TASHKENT)
 
 
-def test_a_bill_is_reminded_in_the_morning_once_a_day(fin, boss, kassa, today):
+def test_a_bill_is_reminded_in_the_morning_once_a_day(fin, boss, kassa, monkeypatch):
+    # The morning's count includes tax reminders (a deadline today, in `tax_remind_days` days,
+    # or yesterday): read on a fixed day no tax deadline is near, never the real today (on
+    # 2026-12-10 the turnover tax due on the 15th made it two).
+    today = date(2026, 11, 3)
+    monkeypatch.setattr("django.utils.timezone.now", lambda: at_morning(today) - timedelta(hours=4))
     bill = rule(fin, boss, account=kassa, day=today.day, starts_on=today, remind_days_before=2)
 
     assert reminders.remind(at_morning(today) - timedelta(hours=3)) == 0  # 06:30: too early
@@ -544,7 +549,7 @@ def test_the_owner_crud(fin, boss, owner_api, kassa, today):
     assert len(client.get(url(fin, "recurring/?active=all")).json()) == 1
 
 
-def test_templates_endpoints(fin, boss, owner_api):
+def test_templates_endpoints(turnover, fin, boss, owner_api):
     client = owner_api(boss)
 
     sets = client.get(url(fin, "recurring/templates/")).json()

@@ -85,3 +85,12 @@ export function freshIds(previous: readonly number[], next: readonly { id: numbe
   const seen = new Set(previous);
   return next.filter((row) => !seen.has(row.id)).map((row) => row.id);
 }
+
+/**
+ * The toast after linking a number: how many of its earlier scans became attendance, when any did
+ * (`n` picks the plural form), else that its scans count from now on.
+ */
+export function linkedMessage(replayed: number | undefined): { key: string; n: number } {
+  const n = replayed ?? 0;
+  return n > 0 ? { key: "faceid.people.replayed", n } : { key: "faceid.people.linked", n };
+}
