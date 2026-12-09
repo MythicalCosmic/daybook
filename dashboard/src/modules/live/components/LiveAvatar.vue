@@ -95,8 +95,8 @@ const chip = computed(() => Math.max(14, Math.round(props.size * 0.34)));
     0 6px 14px -6px color-mix(in srgb, var(--c-warning) 70%, transparent);
 }
 .seat {
-  border: 1.5px dashed var(--c-border-strong);
-  color: var(--c-subtle);
+  border: 1.5px dashed color-mix(in srgb, var(--c-text) 30%, transparent);
+  color: var(--c-muted);
   background: color-mix(in srgb, var(--c-surface) 55%, transparent);
 }
 .face.is-pharmacist {
@@ -107,10 +107,9 @@ const chip = computed(() => Math.max(14, Math.round(props.size * 0.34)));
 }
 .seat.is-absent {
   border-style: solid;
-  border-color: var(--c-border);
-  background: var(--c-surface-2);
+  border-color: color-mix(in srgb, var(--c-text) 14%, transparent);
+  background: color-mix(in srgb, var(--c-text) 7%, var(--c-surface));
   color: var(--c-subtle);
-  opacity: 0.75;
 }
 .seat.is-missing {
   border-color: color-mix(in srgb, var(--c-danger) 55%, transparent);
