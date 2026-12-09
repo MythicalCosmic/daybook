@@ -124,8 +124,11 @@ def summary(company, *, branch_ids: list[int] | None, today: date | None = None)
     """The register's header: how much the company owns and what it costs a month."""
     today = today or posting.local_today(company)
     settings = conf.get_settings(company)
-    live = with_values(scoped(company, branch_ids=branch_ids).filter(LIVE)).select_related(
-        "category", "company"
+    # Each asset's schedule reads its events and posted months (posting.facts_of).
+    live = (
+        with_values(scoped(company, branch_ids=branch_ids).filter(LIVE))
+        .select_related("category", "company")
+        .prefetch_related("events", "entries")
     )
     totals = {"count": 0, "cost": ZERO, "accumulated": ZERO, "book": ZERO, "this_month": ZERO}
     fully, due, low_value = 0, 0, 0
@@ -320,6 +323,7 @@ def depreciation_report(
     assets = (
         scoped(company, branch_ids=branch_ids)
         .select_related("category", "branch", "company")
+        .prefetch_related("events", "entries")
         .exclude(in_service_on=None)
         .exclude(disposed_on__lt=months[0])
     )
@@ -474,8 +478,10 @@ def planning(company, *, branch_ids: list[int] | None, today: date | None = None
     settings = conf.get_settings(company)
     month = engine.first_of(today)
     horizon = engine.add_months(month, 36)
-    live = with_values(scoped(company, branch_ids=branch_ids).filter(LIVE)).select_related(
-        "category", "branch", "company", "custodian"
+    live = (
+        with_values(scoped(company, branch_ids=branch_ids).filter(LIVE))
+        .select_related("category", "branch", "company", "custodian")
+        .prefetch_related("events", "entries", "files")
     )
     replacements, quarters = [], defaultdict(lambda: {"count": 0, "amount": ZERO})
     repairs_since = today - timedelta(days=365)
@@ -578,9 +584,11 @@ def planning(company, *, branch_ids: list[int] | None, today: date | None = None
 
 def custody(company, *, branch_ids: list[int] | None) -> list[dict]:
     """Who holds what now, by person, with the value of it."""
-    rows = with_values(
-        scoped(company, branch_ids=branch_ids).filter(LIVE, custodian__isnull=False)
-    ).select_related("custodian", "category")
+    rows = (
+        with_values(scoped(company, branch_ids=branch_ids).filter(LIVE, custodian__isnull=False))
+        .select_related("custodian", "category", "branch")
+        .prefetch_related("files")
+    )
     people: dict[int, dict] = {}
     open_by_asset = {
         assignment.asset_id: assignment

@@ -235,3 +235,49 @@ def test_licences_and_permits(shop, owner, owner_api, keeper, chilonzor, yunusob
         403,
         404,
     )
+
+
+def test_the_register_pages_read_as_much_with_more_assets(
+    shop, owner, owner_api, category, chilonzor, ali
+):
+    """Each asset's events, posted months, photo and branch come with the page."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    client = owner_api(owner)
+    pages = ["custody/", "summary/", "depreciation/?year=2026&group=category", "planning/"]
+
+    def add(how_many: int) -> None:
+        for index in range(how_many):
+            asset = services.create_asset(
+                shop,
+                by=owner,
+                category=category,
+                name=f"Muzlatgich {index}",
+                cost=D(8_400_000),
+                life_months=84,
+                branch=chilonzor,
+                in_service_on=date(2026, 9, 10),
+            )
+            reply = client.post(
+                f"{base(shop)}/items/{asset.pk}/issue/",
+                {"person": ali.pk, "on": "2026-11-07"},
+                format="json",
+            )
+            assert reply.status_code == 200, reply.json()
+
+    def queries() -> dict[str, int]:
+        found = {}
+        for page in pages:
+            with CaptureQueriesContext(connection) as ctx:
+                assert client.get(f"{base(shop)}/{page}").status_code == 200
+            found[page] = len(ctx.captured_queries)
+        return found
+
+    add(1)
+    few = queries()
+    add(4)
+
+    assert queries() == few
+    [person] = client.get(f"{base(shop)}/custody/").json()
+    assert len(person["assets"]) == 5
