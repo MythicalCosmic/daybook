@@ -2,7 +2,7 @@ from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import F, Prefetch, Q
 from django.utils import timezone, translation
 from django.utils.translation import gettext as _
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
@@ -37,6 +37,7 @@ from apps.tasks.models import (
     Repeat,
     Task,
     TaskComment,
+    TaskReading,
     TaskTemplate,
     Weekday,
 )
@@ -645,7 +646,9 @@ class TaskViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gen
             tasks = tasks.filter(kind=kind)
         if q := self.request.query_params.get("q", "").strip()[:100]:
             tasks = tasks.filter(Q(title__icontains=q) | Q(description__icontains=q))
-        return tasks.prefetch_related("checklist")
+        # Readings tasks show what was typed in and by whom: one query for the whole page.
+        readings = TaskReading.objects.select_related("recorded_by__user")
+        return tasks.prefetch_related("checklist", Prefetch("readings_taken", queryset=readings))
 
     def get_serializer_context(self):
         return super().get_serializer_context() | {

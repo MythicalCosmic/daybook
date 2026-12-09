@@ -400,3 +400,32 @@ def test_the_brief_adds_readings_only_once_they_are_set_up(shop, clock, at):
     assert "excursions" not in before
     assert [item["value"] for item in after["excursions"]] == ["9.0"]
     assert after["missed_readings"] == []
+
+
+def test_the_mini_app_list_reads_as_much_with_more_readings_tasks(shop, company):
+    """The values typed in, and who typed them, come with the page in one query."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    api = employee(shop.worker)
+    url = f"/api/v1/companies/{company.pk}/tasks/"
+
+    def queries() -> int:
+        with CaptureQueriesContext(connection) as ctx:
+            response = api.get(url)
+        assert response.status_code == 200
+        return len(ctx.captured_queries)
+
+    def finished(due: time) -> None:
+        task = run_of(routine_at(shop, due=due), shop.worker)
+        services.complete_task(task, by=shop.worker, readings={"t": "5"})
+
+    finished(time(8))
+    few = queries()
+    for hour in (9, 10, 11):
+        finished(time(hour))
+
+    assert queries() == few
+    readings = [t["readings_taken"] for t in api.get(url).json()["results"] if t["readings_taken"]]
+    assert len(readings) == 4
+    assert readings[0][0]["recorded_by"]["name"] == str(shop.worker)
