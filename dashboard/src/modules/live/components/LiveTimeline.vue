@@ -371,7 +371,7 @@ const speedLabel = (value: Speed) => tr(`live.timeline.speed${value}`);
   right: 0;
   bottom: 0;
   border-radius: 0 10px 10px 0;
-  background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--c-text) 5%, transparent) 0 6px, transparent 6px 12px);
+  background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--c-text) 3.5%, transparent) 0 1.5px, transparent 1.5px 7px);
   cursor: not-allowed;
 }
 .now-line {

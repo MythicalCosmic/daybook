@@ -234,9 +234,11 @@ function waitingHint(seat: Seat): string {
           <span class="rounded-full bg-surface-2 px-2 py-1 text-xs font-medium text-muted">{{ tr("live.seat.more", { n: moreWaiting }) }}</span>
         </li>
       </TransitionGroup>
-      <p v-if="!room.present.length && !room.waiting.length" class="flex h-[62px] items-center justify-center text-sm text-subtle">
-        {{ isOpen ? tr("live.room.nobody") : tr("live.room.nobodyClosed") }}
+      <p v-if="!room.present.length && !room.waiting.length" class="flex h-[62px] flex-col items-center justify-center gap-0.5 text-center text-sm text-subtle">
+        <span>{{ isOpen ? tr("live.room.nobody") : tr("live.room.nobodyClosed") }}</span>
+        <span v-if="room.later" class="num text-xs">{{ tr("live.room.next", { time: clock(room.later.first), n: room.later.count }) }}</span>
       </p>
+      <p v-else-if="room.later" class="num mt-2 text-xs text-subtle">{{ tr("live.room.next", { time: clock(room.later.first), n: room.later.count }) }}</p>
     </div>
 
     <footer class="mt-auto flex flex-col gap-2.5 px-4 pb-4 pt-3">

@@ -101,16 +101,18 @@ describe("who is in", () => {
   it("seats the expected who are not in: late first, then later shifts; never the absent", () => {
     const payload = livePayload();
     const early = room(payload, ms("08:30"), 1);
-    expect(early.waiting.map((seat) => [seat.person.id, seat.state])).toEqual([
-      [17, "upcoming"],
-      [19, "upcoming"],
-    ]);
+    // Malika starts at 09:00: a seat. Zarina's 14:00 shift is further than two hours: a line.
+    expect(early.waiting.map((seat) => [seat.person.id, seat.state])).toEqual([[17, "upcoming"]]);
+    expect(early.later).toEqual({ count: 1, first: ms("14:00") });
     const later = room(payload, ms("10:41"), 1);
-    expect(later.waiting.map((seat) => [seat.person.id, seat.state])).toEqual([
+    expect(later.waiting.map((seat) => [seat.person.id, seat.state])).toEqual([[17, "missing"]]);
+    expect(later.waiting[0]!.lateMin).toBe(101);
+    const noon = room(payload, ms("12:00"), 1);
+    expect(noon.waiting.map((seat) => [seat.person.id, seat.state])).toEqual([
       [17, "missing"],
       [19, "upcoming"],
     ]);
-    expect(later.waiting[0]!.lateMin).toBe(101);
+    expect(noon.later).toBeNull();
     // Otabek is absent: no empty seat in the warehouse.
     expect(room(payload, ms("10:41"), 3).waiting).toEqual([]);
   });

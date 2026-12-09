@@ -17,6 +17,8 @@ export const MINUTE = 60_000;
 export const DENSITY_MINUTES = 10;
 /** Width of one sales bucket (the endpoint's). */
 export const SALES_MINUTES = 15;
+/** Shifts starting within this many minutes get an empty seat; later ones are a "next shift" line. */
+export const SEAT_HORIZON_MINUTES = 120;
 
 // ─── Time ───────────────────────────────────────────────────────────────────
 
@@ -354,8 +356,10 @@ export interface RoomState {
   open: boolean | null;
   /** Present people, earliest arrival first. */
   present: Seat[];
-  /** Expected and not in: late first ("missing"), then later shifts ("upcoming"). */
+  /** Expected and not in: late first ("missing"), then shifts starting within two hours ("upcoming"). */
   waiting: Seat[];
+  /** Shifts further ahead: how many people and the first start. */
+  later: { count: number; first: number } | null;
   left: number;
   late: number;
   expected: number;
@@ -487,6 +491,7 @@ export function snapshot(p: Prepared, t: number): Snapshot {
     const expected = new Set<number>(here.keys());
     const waiting: Seat[] = [];
     const seen = new Set<number>();
+    let later: { count: number; first: number } | null = null;
     for (const shift of shiftsBy.get(branch.id) ?? []) {
       const id = shift.row.person;
       expected.add(id);
@@ -499,7 +504,8 @@ export function snapshot(p: Prepared, t: number): Snapshot {
         waiting.push({ person, state: "missing", stay: null, since: shift.start, lateMin: Math.floor((t - shift.start) / MINUTE), shift: shift.row });
       } else if (shift.start > t) {
         seen.add(id);
-        waiting.push({ person, state: "upcoming", stay: null, since: shift.start, lateMin: 0, shift: shift.row });
+        if (shift.start - t <= SEAT_HORIZON_MINUTES * MINUTE) waiting.push({ person, state: "upcoming", stay: null, since: shift.start, lateMin: 0, shift: shift.row });
+        else later = { count: (later?.count ?? 0) + 1, first: Math.min(later?.first ?? Infinity, shift.start) };
       }
     }
     waiting.sort((a, b) => (a.state === b.state ? a.since - b.since : a.state === "missing" ? -1 : 1));
@@ -521,6 +527,7 @@ export function snapshot(p: Prepared, t: number): Snapshot {
       open,
       present,
       waiting,
+      later,
       left,
       late: lateBy.get(branch.id)?.size ?? 0,
       expected: expected.size,

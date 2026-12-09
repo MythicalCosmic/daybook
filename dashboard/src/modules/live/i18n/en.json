@@ -29,7 +29,7 @@
   "live.kpi.tasksAll": "All done",
   "live.kpi.tasksNone": "No tasks today",
   "live.kpi.overdue": "Overdue",
-  "live.kpi.overdueHint": "Tasks past their due time",
+  "live.kpi.overdueHint": "Past their due time",
   "live.kpi.overdueNone": "Everything on time",
   "live.kpi.storage": "Storage",
   "live.kpi.storageOk": "In range",
@@ -112,5 +112,6 @@
   "live.empty.schedules": "Plan the shifts",
   "live.empty.tasks": "Tasks",
   "live.quiet.title": "Nothing happened that day",
-  "live.quiet.body": "Nobody checked in, and there were no tasks or sales. Pick another day."
+  "live.quiet.body": "Nobody checked in, and there were no tasks or sales. Pick another day.",
+  "live.room.next": "Next shift {time} · {n} people"
 }

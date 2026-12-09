@@ -303,24 +303,20 @@ function shiftDay(delta: number): void {
               <p class="clock num" :aria-label="t('live.clock')">
                 <span>{{ clockMain || "--:--" }}</span><span v-if="clockSeconds" class="clock-seconds">{{ clockSeconds }}</span>
               </p>
-              <UiButton v-if="prepared && !isLive" size="sm" variant="secondary" @click="backToLive">
-                <Radio :size="14" class="text-danger" aria-hidden="true" />{{ t("live.backToLive") }}
-              </UiButton>
+              <UiButton v-if="prepared && !isLive" size="sm" variant="secondary" :icon="Radio" class="back-live" @click="backToLive">{{ t("live.backToLive") }}</UiButton>
             </div>
           </div>
 
-          <div v-if="!tv" class="flex flex-wrap items-center gap-2 max-sm:w-full">
+          <div v-if="!tv" class="controls flex flex-wrap items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-[auto_minmax(0,1fr)]">
             <div class="day-switch flex items-center">
               <button type="button" class="day-arrow" :aria-label="t('live.date.prev')" @click="shiftDay(-1)"><ArrowLeft :size="15" /></button>
               <button v-if="isToday" type="button" class="day-quick" @click="day = yesterday">{{ t("live.date.yesterday") }}</button>
               <button v-else type="button" class="day-quick" @click="day = null">{{ t("live.date.today") }}</button>
               <button type="button" class="day-arrow" :disabled="isToday" :aria-label="t('live.date.next')" @click="shiftDay(1)"><ArrowRight :size="15" /></button>
             </div>
-            <DatePicker v-model="day" size="sm" :max="today" :placeholder="t('live.date.today')" format="weekday" class="w-48 max-sm:min-w-0 max-sm:flex-1" />
-            <BranchPicker v-model="branch" size="sm" :placeholder="t('live.branch.all')" class="w-44 max-sm:min-w-0 max-sm:flex-1" />
-            <UiButton size="sm" variant="secondary" :aria-label="t('live.tv.enter')" @click="enterTv">
-              <Tv :size="15" aria-hidden="true" /><span class="max-sm:hidden">{{ t("live.tv.enter") }}</span>
-            </UiButton>
+            <DatePicker v-model="day" size="sm" :max="today" :placeholder="t('live.date.today')" format="weekday" class="w-48 max-sm:w-auto max-sm:min-w-0" />
+            <BranchPicker v-model="branch" size="sm" :placeholder="t('live.branch.all')" class="w-44 max-sm:col-span-2 max-sm:w-auto max-sm:min-w-0" />
+            <UiButton size="sm" variant="secondary" :icon="Tv" class="max-sm:hidden" @click="enterTv">{{ t("live.tv.enter") }}</UiButton>
           </div>
           <div v-else class="flex items-center gap-2">
             <button v-if="!fullscreen" type="button" class="tv-button" @click="goFullscreen"><Maximize2 :size="15" aria-hidden="true" />{{ t("live.tv.fullscreen") }}</button>

@@ -71,7 +71,7 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
         <p class="kpi-value">
           {{ done }}<span class="kpi-of">/{{ totals.tasks.total }}</span>
         </p>
-        <svg class="ring shrink-0" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
+        <svg class="task-ring shrink-0" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
           <circle cx="20" cy="20" :r="RADIUS" class="ring-track" />
           <circle
             cx="20"
