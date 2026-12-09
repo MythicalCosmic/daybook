@@ -491,7 +491,7 @@ export function snapshot(p: Prepared, t: number): Snapshot {
     const expected = new Set<number>(here.keys());
     const waiting: Seat[] = [];
     const seen = new Set<number>();
-    let later: { count: number; first: number } | null = null;
+    let later = null as { count: number; first: number } | null;
     for (const shift of shiftsBy.get(branch.id) ?? []) {
       const id = shift.row.person;
       expected.add(id);

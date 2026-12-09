@@ -510,20 +510,22 @@ function shiftDay(delta: number): void {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
   gap: 14px;
-  align-items: start;
+  align-items: stretch;
 }
+/* The feed is as tall as the rooms beside it and scrolls inside. */
 .feed-card {
-  position: sticky;
-  top: 12px;
-  display: flex;
-  max-height: calc(100dvh - 250px);
-  min-height: 360px;
-  flex-direction: column;
+  position: relative;
+  align-self: stretch;
+  min-height: 380px;
   overflow: hidden;
   border: 1px solid var(--c-border);
   border-radius: 16px;
   background: var(--c-surface);
   box-shadow: var(--sh-xs);
+}
+.feed-card > :deep(.feed) {
+  position: absolute;
+  inset: 0;
 }
 .feed-toggle {
   display: flex;
@@ -556,8 +558,8 @@ function shiftDay(delta: number): void {
     grid-template-columns: minmax(0, 1fr);
   }
   .feed-card {
-    position: static;
-    max-height: 520px;
+    min-height: 0;
+    height: 480px;
   }
 }
 @media (max-width: 767.98px) {
@@ -635,9 +637,6 @@ function shiftDay(delta: number): void {
     0 0 0 1px rgb(95 211 154 / 0.1),
     0 0 40px -12px rgb(95 211 154 / 0.25),
     0 18px 40px -18px rgb(0 0 0 / 0.8);
-}
-.live-tv-root .feed-card {
-  max-height: calc(100dvh / 1.22 - 250px);
 }
 .live-tv-root .keys-hint {
   display: none;

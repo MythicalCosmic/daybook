@@ -48,7 +48,8 @@ const ring = computed(() => {
 /** The day's "at work" curve: drawn up to what has happened, solid up to the moment shown. */
 const presence = computed(() => {
   const points = props.curve.filter((point) => point.at <= props.prepared.last);
-  if (points.length < 2) return null;
+  // One or two people through the night draw a line that says nothing.
+  if (points.length < 2 || Math.max(...points.map((point) => point.present)) < 3) return null;
   const w = 64;
   const h = 30;
   const max = Math.max(1, ...points.map((point) => point.present));
@@ -270,7 +271,9 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
   font-size: 22px;
 }
 .tile-money {
-  font-size: 24px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: min(24px, 12.5cqi);
 }
 .tile-of {
   margin-left: 1px;
@@ -329,7 +332,8 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 /* Phones: chips that scroll sideways. */
 @media (max-width: 767.98px) {
   .tiles {
-    grid-auto-columns: minmax(148px, 46%);
+    gap: 8px;
+    grid-auto-columns: minmax(136px, 40%);
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     margin-inline: -16px;
@@ -338,15 +342,31 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
   }
   .tile {
     scroll-snap-align: start;
-    padding: 12px 14px 11px;
+    gap: 4px;
+    border-radius: 12px;
+    padding: 10px 12px 9px;
+  }
+  .tile-icon {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+  }
+  .tile-label {
+    font-size: 12px;
   }
   .tile-value {
-    font-size: 24px;
-    line-height: 30px;
+    font-size: 22px;
+    line-height: 28px;
   }
-  .tile-word,
+  .tile-word {
+    font-size: 17px;
+  }
   .tile-money {
-    font-size: 19px;
+    font-size: min(18px, 13cqi);
+  }
+  .task-ring {
+    width: 30px;
+    height: 30px;
   }
 }
 </style>
