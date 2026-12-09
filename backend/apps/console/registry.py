@@ -26,6 +26,7 @@ import re
 import sys
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal
@@ -555,9 +556,25 @@ def run_search(
     return hits
 
 
+# Inside `pulse_counts`: {(count function, member id): count}. Many badges count with the
+# very function a "Needs you" source does (members.pending and the join requests), and the
+# console.queue badge adds up every source, so one poll asked each of those twice.
+_COUNTS: ContextVar[dict | None] = ContextVar("console_counts", default=None)
+
+
+def _count(registry: Registry, key: str, count: Callable[[Membership], int], member) -> int:
+    memo = _COUNTS.get()
+    if memo is None:
+        return _safely(registry, key, 0, count, member)
+    found = memo.get((count, member.pk))
+    if found is None:
+        found = memo[(count, member.pk)] = _safely(registry, key, 0, count, member)
+    return found
+
+
 def queue_counts(member: Membership) -> list[tuple[QueueSource, int]]:
     return [
-        (source, _safely(QUEUE, source.key, 0, source.count, member))
+        (source, _count(QUEUE, source.key, source.count, member))
         for source in QUEUE.visible_to(member)
     ]
 
@@ -578,11 +595,16 @@ def queue_items(member: Membership, *, kind: str | None = None, limit: int = 50)
 
 
 def pulse_counts(member: Membership) -> dict[str, int]:
-    return {
-        counter.key: _safely(PULSE, counter.key, 0, counter.count, member)
-        for counter in PULSE.visible_to(member)
-        if counter.count is not None
-    }
+    """Every badge `member` sees; a count function two badges share runs once."""
+    token = _COUNTS.set({})
+    try:
+        return {
+            counter.key: _count(PULSE, counter.key, counter.count, member)
+            for counter in PULSE.visible_to(member)
+            if counter.count is not None
+        }
+    finally:
+        _COUNTS.reset(token)
 
 
 def run_stream(

@@ -347,3 +347,26 @@ def test_unused_documents_dont_change_the_numbers(shop, rota):
     )
     result = call_tool("hr_coverage", rota.owner, days=1, _now=local(DAY, 10))
     assert [row["type"] for row in result["rows"]].count("roster_gap") == 2
+
+
+def test_the_week_reads_as_much_with_more_shifts(shop, rota, owner_api, chilonzor, yunusobod):
+    """Each shift's person and their job title come with the shifts."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    client = owner_api(rota.owner)
+    params = {"from": DAY.isoformat(), "to": (DAY + timedelta(days=2)).isoformat()}
+
+    def queries_of() -> int:
+        with CaptureQueriesContext(connection) as ctx:
+            assert get(client, shop, **params).status_code == 200
+        return len(ctx.captured_queries)
+
+    few = queries_of()
+    for later in (1, 2):
+        day = DAY + timedelta(days=later)
+        shift_at(rota.ali, day, time(8), time(17), branch=chilonzor)
+        shift_at(rota.vali, day, time(14), time(22), branch=chilonzor)
+        shift_at(rota.sara, day, time(8), time(20), branch=yunusobod)
+
+    assert queries_of() == few

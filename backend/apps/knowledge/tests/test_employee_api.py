@@ -155,3 +155,25 @@ def test_suspended_people_are_turned_away(company, api_as, cashier, shelves):
     response = api_as(cashier).get(url(company))
 
     assert response.status_code == 403 and response.data["code"] == "suspended"
+
+
+def test_home_reads_as_much_with_more_editors(company, api_as, cashier, member):
+    """Who last edited each page to read and each recent one comes with the lists."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    space = SpaceFactory(company=company)
+    client = api_as(cashier)
+
+    def queries_of() -> int:
+        with CaptureQueriesContext(connection) as ctx:
+            assert client.get(url(company)).status_code == 200
+        return len(ctx.captured_queries)
+
+    PageFactory(space=space, require_ack=True, updated_by=member(company, first_name="Ali"))
+    few = queries_of()
+    for name in ("Vali", "Sara", "Olim", "Nodir"):
+        PageFactory(space=space, require_ack=True, updated_by=member(company, first_name=name))
+
+    assert queries_of() == few
+    assert len(client.get(url(company)).data["to_read"]) == 5

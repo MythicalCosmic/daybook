@@ -248,7 +248,8 @@ def leaderboard(
         .order_by("-total", "last_at", "membership_id")
     )
     ids = [row["membership_id"] for row in ranked]
-    people = Membership.objects.select_related("user", "position").in_bulk(ids)
+    # The company too: a row's streak is read in the company's calendar (current_streak).
+    people = Membership.objects.select_related("user", "position", "company").in_bulk(ids)
     all_time = totals(ids) if start is not None or reasons else {}
     rows = []
     for index, row in enumerate(ranked):

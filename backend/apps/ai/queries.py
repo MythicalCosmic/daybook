@@ -23,7 +23,7 @@ from django.utils.translation import gettext as _
 
 from apps.ai import agents, conf, events
 from apps.ai.agents import custom, runner
-from apps.ai.models import AgentEvent, AgentRun, AIDraft, AIUsage, CustomAgent
+from apps.ai.models import AgentEvent, AgentRun, AgentState, AIDraft, AIUsage, CustomAgent
 from apps.members.models import Membership
 from apps.members.queries import photo_url
 from apps.tasks.models import Task
@@ -44,8 +44,16 @@ RUNNING_FOR = timedelta(minutes=10)
 
 def agent_rows(company) -> list[dict]:
     counts = _event_counts(company)
+    # Every agent's state in one query; an agent without a row yet gets it from state_of.
+    states = {state.key: state for state in AgentState.objects.filter(company=company)}
     return [
-        _agent_row(company, agent, agents.state_of(company, agent.key), counts, timezone.now())
+        _agent_row(
+            company,
+            agent,
+            states.get(agent.key) or agents.state_of(company, agent.key),
+            counts,
+            timezone.now(),
+        )
         for agent in agents.agents_for(company)
         if agent.works_in(company)
     ]

@@ -639,6 +639,26 @@ def test_it_is_listed_after_the_built_in_agents(crew):
     ]
 
 
+def test_the_agent_rows_read_every_state_at_once(crew):
+    """Every agent's state comes in one query, however many custom agents the company made."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    make(crew)
+    for index in range(3):
+        make(crew, name=f"Hisobot {index}")
+    queries.agent_rows(crew.company)  # the rows of agents seen for the first time are made
+
+    with CaptureQueriesContext(connection) as ctx:
+        rows = queries.agent_rows(crew.company)
+
+    assert sum('"ai_agentstate"' in query["sql"] for query in ctx.captured_queries) == 1
+    working = [
+        agent.key for agent in agents.agents_for(crew.company) if agent.works_in(crew.company)
+    ]
+    assert [row["key"] for row in rows] == working
+
+
 def test_its_page_shows_its_prompt_and_its_job(crew, owner_api):
     english(crew.owner)
     row = make(crew)

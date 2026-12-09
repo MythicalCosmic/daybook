@@ -164,3 +164,32 @@ def test_everything_is_404_while_the_module_is_off(shop, owner, ali, owner_api):
     client = owner_api(owner)
     for path in ("leaderboard/", "kudos/", "badges/", "settings/", f"people/{ali.pk}/"):
         assert client.get(url(shop, path)).status_code == 404, path
+
+
+def test_the_leaderboard_reads_as_much_with_more_people(shop, owner, member, owner_api):
+    """Each row's person, their streak's calendar (the company) included, comes with the board."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from apps.recognition.models import Streak
+
+    client = owner_api(owner)
+
+    def learner(points: int) -> None:
+        person = member(shop)
+        PointsEntryFactory(membership=person, points=points, at=at(DAY))
+        Streak.objects.create(company=shop, membership=person, current=3, best=3, last_day=DAY)
+
+    def queries_of() -> int:
+        with CaptureQueriesContext(connection) as ctx:
+            assert client.get(url(shop, "leaderboard/?period=week")).status_code == 200
+        return len(ctx.captured_queries)
+
+    learner(10)
+    few = queries_of()
+    for points in (20, 30, 40, 50):
+        learner(points)
+
+    assert queries_of() == few
+    rows = client.get(url(shop, "leaderboard/?period=week")).json()["rows"]
+    assert [row["streak"] for row in rows] == [3] * 5

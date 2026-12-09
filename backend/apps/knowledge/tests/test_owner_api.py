@@ -439,3 +439,26 @@ def test_settings_round_trip(company, owner, owner_api):
         url(company, "settings/"), {"remind_unread_after_hours": 48}, format="json"
     )
     assert changed.data["remind_unread_after_hours"] == 48
+
+
+def test_the_overview_reads_as_much_with_more_editors(company, owner, member, owner_api):
+    """Who last edited each listed page, with their photo, comes in one query for the lists."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    space = SpaceFactory(company=company)
+    client = owner_api(owner)
+
+    def queries_of() -> int:
+        with CaptureQueriesContext(connection) as ctx:
+            assert client.get(url(company, "overview/")).status_code == 200
+        return len(ctx.captured_queries)
+
+    PageFactory(space=space, require_ack=True, updated_by=member(company, first_name="Ali"))
+    few = queries_of()
+    for name in ("Vali", "Sara", "Olim", "Nodir", "Zarina"):
+        PageFactory(space=space, require_ack=True, updated_by=member(company, first_name=name))
+
+    assert queries_of() == few
+    recent = client.get(url(company, "overview/")).data["recent"]
+    assert len(recent) == 6 and recent[0]["updated_by"]["name"]

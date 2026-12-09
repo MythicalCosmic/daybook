@@ -126,6 +126,30 @@ class TestApi:
         assert rows[staff.ali.pk]["next"]["effective_from"] == "2026-12-01"
         assert rows[staff.vali.pk]["current"] is None
 
+    def test_pay_setups_read_as_much_with_more_people(self, shop, staff, owner_api, today):
+        """Each row's person, and who set the pay up, come with the page."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        client = owner_api(staff.owner)
+        pages = ["compensations/", "compensations/people/"]
+
+        def queries_of() -> dict[str, int]:
+            found = {}
+            for page in pages:
+                with CaptureQueriesContext(connection) as ctx:
+                    assert client.get(url(shop, page)).status_code == 200
+                found[page] = len(ctx.captured_queries)
+            return found
+
+        services.set_pay(staff.ali, by=staff.owner, effective_from=date(2026, 1, 1), amount=100)
+        few = queries_of()
+        for person in (staff.vali, staff.sara, staff.manager):
+            services.set_pay(person, by=staff.accountant, effective_from=date(2026, 1, 1), amount=1)
+            services.set_pay(person, by=staff.owner, effective_from=date(2026, 12, 1), amount=2)
+
+        assert queries_of() == few
+
     def test_locked_rows_answer_400_with_the_reason(self, shop, staff, owner_api, today):
         row = services.set_pay(staff.ali, by=staff.owner, effective_from=OCTOBER, amount=100)
         Compensation.objects.filter(pk=row.pk).update(locked=True)

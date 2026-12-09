@@ -3,7 +3,10 @@
 After a change a module calls `bump(company_id, "sales.shifts")` (after commit; the owner base
 views' `bump()` does that for you). Clients poll `pulse/` every 15 s, compare the versions and
 refetch only what changed. Counters (badge numbers) come from the `register_pulse` providers
-and are cached for 10 s per member.
+and are cached per member for `COUNTERS_TTL` seconds under the company's counters generation,
+which every bump moves on: a change shows in the badges on the next poll, and a poll with
+nothing new reads no badge at all (only time-bound badges, "late now", "not in", wait for the
+TTL).
 
 Everything goes through the Django cache, so it works on the in-memory test cache, and keys
 carry the cache's `KEY_PREFIX` (per test run and per package).
@@ -18,25 +21,38 @@ from apps.members.models import Membership
 
 logger = logging.getLogger(__name__)
 
-COUNTERS_TTL = 10
+# Longer than the 15 s poll, so an idle dashboard reads its badges from the cache; a write
+# shows at once anyway (the generation below). Time-bound badges move within it.
+COUNTERS_TTL = 60
 
 
 def version_key(company_id: int, key: str) -> str:
     return f"pulse:{company_id}:{key}"
 
 
+def generation_key(company_id: int) -> str:
+    """The company's counters generation: moves on with every bump (no pulse key has a "#")."""
+    return f"pulse:{company_id}:#counters"
+
+
+def _incr(name: str) -> None:
+    try:
+        cache.incr(name)
+    except ValueError:
+        # First change since the cache started: create it (unless another bump just did).
+        if not cache.add(name, 1, timeout=None):
+            cache.incr(name)
+
+
 def bump(company_id: int, *keys: str) -> None:
-    """Move each key's version on, so every open dashboard of the company refetches it."""
+    """Move each key's version on, so every open dashboard of the company refetches it, and
+    the counters generation, so every member's badges are counted again on their next poll."""
     for key in keys:
         if key not in registry.PULSE:
             logger.warning("pulse.bump(%s, %r): not a registered pulse key", company_id, key)
-        name = version_key(company_id, key)
-        try:
-            cache.incr(name)
-        except ValueError:
-            # First change since the cache started: create it (unless another bump just did).
-            if not cache.add(name, 1, timeout=None):
-                cache.incr(name)
+        _incr(version_key(company_id, key))
+    if keys:
+        _incr(generation_key(company_id))
 
 
 def versions(company_id: int, keys: list[str]) -> dict[str, str]:
@@ -46,8 +62,10 @@ def versions(company_id: int, keys: list[str]) -> dict[str, str]:
 
 
 def counters(member: Membership) -> dict[str, int]:
-    """The member's badge numbers, cached for `COUNTERS_TTL` seconds."""
-    name = f"pulse:{member.company_id}:member:{member.pk}"
+    """The member's badge numbers, cached for `COUNTERS_TTL` seconds or until the next bump.
+    The generation is read before counting, so a bump during the count only retires it."""
+    generation = cache.get(generation_key(member.company_id), 0)
+    name = f"pulse:{member.company_id}:member:{member.pk}:{generation}"
     found = cache.get(name)
     if found is None:
         found = registry.pulse_counts(member)

@@ -190,7 +190,7 @@ def shifts_between(
         WorkShift.objects.for_company(company)
         .filter(date__range=(start, end))
         .exclude(status=WorkShift.Status.CANCELLED)
-        .select_related("membership__user", "branch", "position")
+        .select_related("membership__user", "membership__position", "branch", "position")
     )
     if not drafts:
         shifts = shifts.filter(published_at__isnull=False)
