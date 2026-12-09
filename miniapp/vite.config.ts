@@ -22,6 +22,20 @@ export default defineConfig({
     strictPort: true,
     proxy: { "/api": backend, "/media": backend },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // Everything the first screen needs goes into the entry chunk instead of the ~25 small
+          // shared chunks (one per icon or helper a lazy screen also uses) the phone otherwise
+          // fetches before the app starts: one request and one gzip stream on mobile data, and
+          // each lazy import's preload list names one file instead of dozens. Nothing enters the
+          // first load that wasn't in it already (the dashboard's vite.config.ts does the same).
+          groups: [{ name: "app", tags: ["$initial" as const], priority: 1 }],
+        },
+      },
+    },
+  },
   test: {
     environment: "jsdom",
   },
