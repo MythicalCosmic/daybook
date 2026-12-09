@@ -43,8 +43,8 @@ other branches never come, rows without a branch only for someone who sees every
 
 **Window**: the part of the day worth drawing: from the earliest opening or first event less
 30 minutes, rounded down to the hour, to the latest closing or last event plus 30 minutes,
-rounded up; today, the current moment counts as an event. The whole day when a branch shown is
-open around the clock; 07:00 to 21:00 on a day with no hours and nothing at all.
+rounded up. The whole day when a branch shown is open around the clock; 07:00 to 21:00 on a
+day with no hours and nothing at all. Today it always holds the current moment too.
 
 The number of queries does not grow with the people, tasks or branches.
 """
@@ -186,9 +186,9 @@ def build_day(
             moments += [row["at"], row["at"] + QUARTER]
 
     is_today = day == clock.today(company, now)
-    if is_today:
-        moments.append(now)
-    first, last = _window(company, day, start, end, branches, moments)
+    first, last = _window(
+        company, day, start, end, branches, moments, now=now if is_today else None
+    )
     mentioned.discard(None)
     return _as_json(
         company,
@@ -255,7 +255,10 @@ def _window(
     end: datetime,
     branches: list[Branch],
     moments: Iterable[datetime | None],
+    *,
+    now: datetime | None = None,
 ) -> tuple[datetime, datetime]:
+    """The part of the day worth drawing; `now` (today only) is always inside it."""
     if any(branch.open_24h for branch in branches):
         return start, end
     opens, closes = [], []
@@ -272,6 +275,8 @@ def _window(
     last = max(closes + inside, default=None)
     if first is None or last is None:
         first, last = clock.at(company, day, QUIET_DAY[0]), clock.at(company, day, QUIET_DAY[1])
+    if now is not None:
+        first, last = min(first, now), max(last, now)
     first = _floor_hour(company, first - PAD)
     last = _ceil_hour(company, last + PAD)
     return max(first, start), min(last, end)
