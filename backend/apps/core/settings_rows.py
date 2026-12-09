@@ -37,14 +37,14 @@ def get_or_create_for[M: models.Model](model: type[M], company, defaults=None) -
     """
     memo = _REMEMBERED.get()
     if memo is None:
-        return _read_or_create(model, company)
+        return _read_or_create(model, company, defaults)
     key = (model, getattr(company, "pk", company))
     if key not in memo:
-        memo[key] = _read_or_create(model, company)
+        memo[key] = _read_or_create(model, company, defaults)
     return memo[key]
 
 
-def _read_or_create[M: models.Model](model: type[M], company) -> M:
+def _read_or_create[M: models.Model](model: type[M], company, defaults=None) -> M:
     row = model._default_manager.filter(company=company).first()
     if row is not None:
         return row
