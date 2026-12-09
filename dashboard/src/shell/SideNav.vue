@@ -132,7 +132,8 @@ function prefetch(path: string): void {
                   @pointerenter="prefetch(module.path)"
                 >
                   <component :is="module.icon" :size="18" aria-hidden="true" />
-                  <span v-if="module.badge" class="absolute right-2 top-2 size-[7px] rounded-full bg-[var(--c-subtle)] ring-2 ring-[var(--c-nav)]" />
+                  <span v-if="module.live" class="live-dot absolute right-2 top-2 ring-2 ring-[var(--c-nav)]" aria-hidden="true" />
+                  <span v-else-if="module.badge" class="absolute right-2 top-2 size-[7px] rounded-full bg-[var(--c-subtle)] ring-2 ring-[var(--c-nav)]" />
                 </RouterLink>
               </UiTooltip>
 
@@ -150,6 +151,7 @@ function prefetch(path: string): void {
                   >
                     <component :is="module.icon" :size="17" class="nav-icon" aria-hidden="true" />
                     <span class="min-w-0 flex-1 truncate">{{ t(module.title) }}</span>
+                    <span v-if="module.live" class="live-dot" aria-hidden="true" />
                     <UiBadge v-if="module.badge && !isOpen(module)" :count="module.badge" :tone="containsRoute(module) ? 'primary' : 'neutral'" />
                     <!-- Every row keeps the chevron's column, so all counts line up (children included). -->
                     <span class="w-5 shrink-0" aria-hidden="true" />
@@ -213,6 +215,17 @@ function prefetch(path: string): void {
 </template>
 
 <style scoped>
+/* Jonli's row: a small red dot that pulses (something is happening now). */
+.live-dot {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--c-danger);
+  color: var(--c-danger);
+  animation: breathe 2s var(--ease-standard) infinite;
+}
 .nav-item {
   display: flex;
   align-items: center;

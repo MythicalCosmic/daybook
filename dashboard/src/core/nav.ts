@@ -22,6 +22,8 @@ export interface NavEntry {
 export interface NavModule extends NavEntry {
   group: ModuleGroup;
   hotkey: string | undefined;
+  /** The module's `live` dot. */
+  live?: boolean;
   /** Sub-pages when the module has more than one visible nav item. */
   children: NavEntry[];
 }
@@ -117,6 +119,7 @@ export function buildNav(list: readonly DashboardModule[], company: Company | nu
         path: head.path,
         icon: row.icon,
         hotkey: row.hotkey,
+        live: row.own && !!module.live,
         exact: head.to === "",
         badge: own || children.reduce((sum, child) => sum + child.badge, 0),
         children: children.length > 1 ? children : [],

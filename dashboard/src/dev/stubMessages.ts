@@ -10,6 +10,7 @@ type Triple = [en: string, ru: string, uz: string];
 
 export const STUB_TITLES: Record<string, { title: Triple; pages: Record<string, Triple> }> = {
   cockpit: { title: ["Owner's panel", "Панель владельца", "Egasi paneli"], pages: { owner: ["Owner's panel", "Панель владельца", "Egasi paneli"] } },
+  live: { title: ["Live", "Онлайн", "Jonli"], pages: { board: ["Live", "Онлайн", "Jonli"] } },
   overview:{ title: ["Overview", "Обзор", "Umumiy ko‘rinish"], pages: { today: ["Today", "Сегодня", "Bugun"] } },
   inbox: { title: ["Inbox", "Входящие", "Kiruvchilar"], pages: { inbox: ["Inbox", "Входящие", "Kiruvchilar"] } },
   tasks: {
