@@ -167,9 +167,16 @@ def test_resolve(shop, owner, owner_api, insight):
 
 
 def test_make_it_a_task(shop, owner, owner_api, insight):
+    from datetime import timedelta
+
+    from apps.console.ranges import company_today
+
+    # A deadline is refused once its day has passed: a week from the real today, never a fixed
+    # date (2026-12-01 failed from 2 December on).
+    due_on = (company_today(shop) + timedelta(days=7)).isoformat()
     response = owner_api(owner).post(
         url(shop, f"insights/{insight.pk}/make-task/"),
-        {"due_on": "2026-12-01", "title": "Call Tolzor Farm"},
+        {"due_on": due_on, "title": "Call Tolzor Farm"},
         format="json",
     )
     assert response.status_code == 200, response.content
@@ -177,7 +184,7 @@ def test_make_it_a_task(shop, owner, owner_api, insight):
     task = Task.objects.get(pk=data["task"]["id"])
     assert task.title == "Call Tolzor Farm"
     assert task.assignee == owner
-    assert task.due_at.date().isoformat() == "2026-12-01"
+    assert task.due_at.date().isoformat() == due_on
     assert data["insight"]["status"] == "acknowledged"
     assert data["insight"]["task"]["id"] == task.pk
     second = owner_api(owner).post(url(shop, f"insights/{insight.pk}/make-task/"))
