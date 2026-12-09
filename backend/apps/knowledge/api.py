@@ -59,7 +59,7 @@ class HomeView(APIView):
         context = _context(self) | {"counts": _counts(pages)}
         to_read = queries.to_read(member)
         recent = list(pages.order_by("-updated_at")[:6])
-        prefetch_related_objects([*to_read, *recent], "topics")
+        prefetch_related_objects([*to_read, *recent], "topics", "updated_by__user")
         return Response(
             {
                 "spaces": KnowledgeSpaceSerializer(
