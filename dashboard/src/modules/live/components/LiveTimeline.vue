@@ -177,7 +177,7 @@ const speedLabel = (value: Speed) => tr(`live.timeline.speed${value}`);
         <span class="hidden items-center gap-3 text-xs text-muted xl:flex">
           <span class="inline-flex items-center gap-1.5"><span class="legend-dot bg-success" />{{ tr("live.timeline.legendArrival") }}</span>
           <span class="inline-flex items-center gap-1.5"><span class="legend-dot bg-danger" />{{ tr("live.timeline.legendBad") }}</span>
-          <span class="text-subtle">{{ tr("live.timeline.keys") }}</span>
+          <span class="keys-hint text-subtle">{{ tr("live.timeline.keys") }}</span>
         </span>
         <div class="speeds" role="group" :aria-label="tr('live.timeline.speed')">
           <button

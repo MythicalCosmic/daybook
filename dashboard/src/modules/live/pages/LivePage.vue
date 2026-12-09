@@ -31,7 +31,7 @@ import BranchRoom from "../components/BranchRoom.vue";
 import LiveFeed from "../components/LiveFeed.vue";
 import LiveKpis from "../components/LiveKpis.vue";
 import LiveTimeline, { type Speed } from "../components/LiveTimeline.vue";
-import { clampTime, clockAt, eventCount, feed, MINUTE, prepare, snapshot, type Prepared } from "../engine";
+import { clampTime, clockAt, eventCount, feed, MINUTE, prepare, presenceCurve, snapshot, type Prepared } from "../engine";
 
 const { t } = useI18n();
 const fmt = useFormat();
@@ -81,6 +81,7 @@ const moment = computed(() => {
   return clampTime(p, playhead.value);
 });
 const snap = computed(() => (prepared.value ? snapshot(prepared.value, moment.value) : null));
+const curve = computed(() => (prepared.value ? presenceCurve(prepared.value) : []));
 
 /** The busiest moment of a past day (most people in), where its replay opens. */
 function busiest(p: Prepared): number {
@@ -357,7 +358,7 @@ function shiftDay(delta: number): void {
         </EmptyState>
 
         <template v-else-if="prepared && snap">
-          <LiveKpis :totals="snap.totals" :prepared="prepared" :live="isLive" :instant="scrubbing" />
+          <LiveKpis :totals="snap.totals" :prepared="prepared" :live="isLive" :instant="scrubbing" :curve="curve" :t="moment" />
 
           <EmptyState v-if="quietDay" :icon="Radio" tone="neutral" size="sm" :title="t('live.quiet.title')" :description="t('live.quiet.body')" />
 
@@ -507,7 +508,7 @@ function shiftDay(delta: number): void {
 }
 .rooms {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
   gap: 14px;
   align-items: start;
 }
@@ -515,7 +516,7 @@ function shiftDay(delta: number): void {
   position: sticky;
   top: 12px;
   display: flex;
-  max-height: calc(100dvh - 260px);
+  max-height: calc(100dvh - 250px);
   min-height: 360px;
   flex-direction: column;
   overflow: hidden;
@@ -608,15 +609,20 @@ function shiftDay(delta: number): void {
     radial-gradient(900px 500px at 100% 0%, rgb(79 209 197 / 0.1), transparent 60%),
     var(--c-canvas);
   color: var(--c-text);
-  zoom: 1.1;
+  zoom: 1.05;
 }
 @media (min-width: 1700px) {
   .live-tv-root {
-    zoom: 1.32;
+    zoom: 1.22;
+  }
+}
+@media (min-width: 2500px) {
+  .live-tv-root {
+    zoom: 1.7;
   }
 }
 .live-tv-root .room,
-.live-tv-root .kpi,
+.live-tv-root .tile,
 .live-tv-root .feed-card,
 .live-tv-root .timeline-dock {
   border-color: rgb(150 175 230 / 0.12);
@@ -631,7 +637,10 @@ function shiftDay(delta: number): void {
     0 18px 40px -18px rgb(0 0 0 / 0.8);
 }
 .live-tv-root .feed-card {
-  max-height: calc(100dvh / 1.32 - 250px);
+  max-height: calc(100dvh / 1.22 - 250px);
+}
+.live-tv-root .keys-hint {
+  display: none;
 }
 .live-tv-root .tv-button {
   display: inline-flex;

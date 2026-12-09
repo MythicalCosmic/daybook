@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clampTime, clockAt, eventCount, feed, hourTicks, markers, MINUTE, offsetOf, openAt, prepare, snapshot, tasksDoneBy, upperBound, wallMinutes } from "../engine";
+import { clampTime, clockAt, eventCount, feed, hourTicks, markers, MINUTE, offsetOf, openAt, prepare, presenceCurve, snapshot, tasksDoneBy, upperBound, wallMinutes } from "../engine";
 import type { LivePayload } from "../types";
 import { at, livePayload, ms } from "./fixture";
 
@@ -131,6 +131,19 @@ describe("who is in", () => {
     expect(s.totals.expected).toBe(9);
     expect(s.totals.missing).toBe(1);
     expect(s.totals.absent).toBe(1);
+  });
+});
+
+describe("presence curve", () => {
+  it("counts who was in at every ten minutes of the axis", () => {
+    const curve = presenceCurve(prepare(livePayload()));
+    const at = (time: string) => curve.find((point) => point.at === ms(time))!.present;
+    expect(curve[0]).toEqual({ at: ms("07:00"), present: 1 });
+    expect(at("08:00")).toBe(2);
+    expect(at("08:10")).toBe(2);
+    expect(at("09:00")).toBe(5);
+    expect(at("10:20")).toBe(4);
+    expect(curve.at(-1)!.at).toBe(ms("22:30"));
   });
 });
 

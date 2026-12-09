@@ -617,6 +617,18 @@ export function markers(p: Prepared): Array<{ at: number; kind: "arrival" | "lat
   return out;
 }
 
+/** How many people were in at each step of the axis (10 minutes), for the "at work" curve. */
+export function presenceCurve(p: Prepared, stepMinutes = DENSITY_MINUTES): Array<{ at: number; present: number }> {
+  const out: Array<{ at: number; present: number }> = [];
+  for (let at = p.start; at <= p.end; at += stepMinutes * MINUTE) {
+    const reached = upperBound(p.stayIns, at);
+    const people = new Set<number>();
+    for (let i = 0; i < reached; i++) if (p.stays[i]!.out > at) people.add(p.stays[i]!.row.person);
+    out.push({ at, present: people.size });
+  }
+  return out;
+}
+
 /** Keeps t inside the replayable part of the day. */
 export function clampTime(p: Prepared, t: number): number {
   return Math.min(p.last, Math.max(p.start, t));
