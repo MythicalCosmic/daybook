@@ -74,6 +74,11 @@ def test_a_person_who_finished_work_before_the_late_arrival_keeps_their_time(
     demo.seed(shop, {}, NOW)
     ali = AttendanceRecord.objects.get(membership=staff.ali, date=YESTERDAY)
     assert (ali.check_in_at, ali.is_late) == (local(YESTERDAY, 8, 52), False)
+    # The two late arrivals go to the next people instead.
+    late = AttendanceRecord.objects.filter(date=YESTERDAY, is_late=True)
+    assert sorted(late.values_list("membership_id", flat=True)) == sorted(
+        [staff.vali.pk, staff.sara.pk]
+    )
 
 
 def test_receipts_come_through_the_day_up_to_now(shop, staff, chilonzor, yunusobod):

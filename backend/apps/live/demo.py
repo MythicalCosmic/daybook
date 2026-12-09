@@ -103,15 +103,23 @@ def _late_and_absent(company, story, day, now) -> None:
     # Two late arrivals: the preferred people when they worked, else others who opened no till.
     order = {key: index for index, (_minutes, key) in enumerate(LATE)}
     candidates = sorted(
-        (record for record in records if free(record) and record.shift.starts_at.hour < 12),
+        (
+            record
+            for record in records
+            if free(record) and story.local(record.shift.starts_at).hour < 12
+        ),
         key=lambda record: (order.get(keys.get(record.membership_id), 9), record.pk),
     )
+    lateness = [minutes for minutes, _key in LATE]
     made_late = []
-    for (minutes, _key), record in zip(LATE, candidates, strict=False):
-        arrive = record.shift.starts_at + timedelta(minutes=minutes)
+    for record in candidates:
+        if not lateness:
+            break
+        arrive = record.shift.starts_at + timedelta(minutes=lateness[0])
         first_done = finished.get(record.membership_id)
         if arrive >= now or (first_done is not None and first_done < arrive):
-            continue
+            continue  # they finished work before then: someone else comes late
+        lateness.pop(0)
         record.check_in_at = arrive
         rules.compute(record, settings)
         record.save()

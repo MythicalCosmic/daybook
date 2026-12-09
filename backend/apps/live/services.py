@@ -28,10 +28,10 @@ other branches never come, rows without a branch only for someone who sees every
 - `tasks`: shared work (routine runs and assigned tasks; personal to-dos never) due that day or
   finished that day, cancelled ones left out, through the task visibility filters other apps
   register. **`done` is `completed_at` while the task counts as finished** (done, or handed in
-  and waiting for a check: what the activity stream calls "Finished"); a task sent back is
-  open again and has no `done`. `late`: finished after its due moment, or still open past it
-  now. `proof`: what the task carries: its photo, its text report, or the readings it was
-  finished with.
+  and waiting for a check: what the activity stream calls "Finished"; `confirmed_at` for one
+  closed without a completion moment); a task sent back is open again and has no `done`.
+  `late`: finished after its due moment, or still open past it now. `proof`: what the task
+  carries: its photo, its text report, or the readings it was finished with.
 - `readings`: storage readings (`tasks.TaskReading`) taken that day. A point is one thing
   measured at one branch (the reading's label and unit, "Fridge 1 temperature"), gathered from
   the readings and from the active readings routines, so a fridge shows before its first
@@ -43,8 +43,8 @@ other branches never come, rows without a branch only for someone who sees every
 
 **Window**: the part of the day worth drawing: from the earliest opening or first event less
 30 minutes, rounded down to the hour, to the latest closing or last event plus 30 minutes,
-rounded up; today, the current moment counts as an event. The whole day when a branch shown is
-open around the clock; 07:00 to 21:00 on a day with no hours and nothing at all.
+rounded up. The whole day when a branch shown is open around the clock; 07:00 to 21:00 on a
+day with no hours and nothing at all. Today it always holds the current moment too.
 
 The number of queries does not grow with the people, tasks or branches.
 """
@@ -58,6 +58,7 @@ from decimal import Decimal
 
 from django.core.cache import cache
 from django.db.models import BooleanField, Count, DateTimeField, ExpressionWrapper, Func, Q, Sum
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.attendance import clock
@@ -73,6 +74,18 @@ from apps.sales.models import Sale, SalesSettings
 from apps.tasks import visibility
 from apps.tasks.models import Proof, Task, TaskReading, TaskTemplate
 
+# The pulse keys whose versions tell an open live board to fetch the day again: check-ins and
+# outs (Face ID's too), absences and records; planned shifts; any task saved and readings taken;
+# readings routines; receipts entered or imported; branches.
+PULSE_KEYS = (
+    "attendance.board",
+    "attendance.roster",
+    "tasks.tasks",
+    "tasks.routines",
+    "sales.entries",
+    "sales.lines",
+    "companies.branches",
+)
 CACHE_SECONDS = 10
 MAX_DAYS_BACK = 400
 PAD = timedelta(minutes=30)
@@ -173,9 +186,9 @@ def build_day(
             moments += [row["at"], row["at"] + QUARTER]
 
     is_today = day == clock.today(company, now)
-    if is_today:
-        moments.append(now)
-    first, last = _window(company, day, start, end, branches, moments)
+    first, last = _window(
+        company, day, start, end, branches, moments, now=now if is_today else None
+    )
     mentioned.discard(None)
     return _as_json(
         company,
@@ -242,7 +255,10 @@ def _window(
     end: datetime,
     branches: list[Branch],
     moments: Iterable[datetime | None],
+    *,
+    now: datetime | None = None,
 ) -> tuple[datetime, datetime]:
+    """The part of the day worth drawing; `now` (today only) is always inside it."""
     if any(branch.open_24h for branch in branches):
         return start, end
     opens, closes = [], []
@@ -259,6 +275,8 @@ def _window(
     last = max(closes + inside, default=None)
     if first is None or last is None:
         first, last = clock.at(company, day, QUIET_DAY[0]), clock.at(company, day, QUIET_DAY[1])
+    if now is not None:
+        first, last = min(first, now), max(last, now)
     first = _floor_hour(company, first - PAD)
     last = _ceil_hour(company, last + PAD)
     return max(first, start), min(last, end)
@@ -399,9 +417,10 @@ def _tasks(
         Task.objects.for_company(company)
         .filter(kind__in=SHARED)
         .exclude(status=Task.Status.CANCELLED)
+        .annotate(finished_at=Coalesce("completed_at", "confirmed_at"))
         .filter(
             Q(due_at__gte=start, due_at__lt=end)
-            | Q(status__in=FINISHED, completed_at__gte=start, completed_at__lt=end)
+            | Q(status__in=FINISHED, finished_at__gte=start, finished_at__lt=end)
         )
     )
     if ids is not None:
@@ -416,16 +435,16 @@ def _tasks(
         "branch_id",
         "assignee_id",
         "due_at",
-        "completed_at",
+        "finished_at",
         "status",
         "proof",
         "has_photo",
         "has_text",
     )
     items = []
-    for row in rows.order_by("due_at", "completed_at", "pk"):
+    for row in rows.order_by("due_at", "finished_at", "pk"):
         finished = row["status"] in FINISHED
-        done = row["completed_at"] if finished else None
+        done = row["finished_at"] if finished else None
         due = row["due_at"]
         if due is None:
             late = False
@@ -494,7 +513,10 @@ def _readings(
         taken = taken.filter(branch_id__in=ids)
         routines = routines.filter(branch_id__in=ids)
     points: dict[int, dict] = {}
-    for routine in routines.order_by("pk").values("branch_id", "readings"):
+    # A routine for the whole company has no place of its own: its readings carry the branch.
+    for routine in (
+        routines.filter(branch__isnull=False).order_by("pk").values("branch_id", "readings")
+    ):
         for spec in routine["readings"] or []:
             name, unit = str(spec.get("label") or ""), str(spec.get("unit") or "")
             key = point_id(routine["branch_id"], name, unit)

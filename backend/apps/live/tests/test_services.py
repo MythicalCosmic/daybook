@@ -302,10 +302,9 @@ def test_the_day_is_cached_per_viewer_for_ten_seconds(shop, staff, make, chilonz
     assert len(services.live_day(shop, DAY, membership=staff.owner)["attendance"]["stays"]) == 1
 
 
-def _busy_company(make, staff, branches, people_per_branch, *, start_index=0):
-    """A day at `branches` with `people_per_branch` people each: shifts, check-ins, a late
-    one, an absence, tasks, readings and sales."""
-    day = DAY
+def _busy_company(make, staff, branches, people_per_branch, *, day=DAY):
+    """A day at `branches` with `people_per_branch` people each: shifts, check-ins (some late),
+    an absence per branch, tasks, readings and sales."""
     made = []
     for branch in branches:
         for index in range(people_per_branch):
@@ -386,3 +385,42 @@ def test_the_endpoint_answers_from_the_cache(get_live, staff, make, chilonzor, f
     assert len(again.captured_queries) <= 4
     assert response.json()["attendance"]["stays"][0]["person"] == staff.ali.pk
     assert AttendanceRecord.objects.count() == 1
+
+
+def test_a_task_closed_without_a_completion_moment_is_done_when_confirmed(
+    shop, staff, make, chilonzor
+):
+    make.task(
+        staff.ali, chilonzor, local(DAY, 9), by=staff.manager, status=Task.Status.DONE,
+        confirmed_at=local(DAY, 9, 40), title="Closed",
+    )  # fmt: skip
+    make.task(
+        staff.ali, chilonzor, local(DAY, 9) - timedelta(days=2), by=staff.manager,
+        status=Task.Status.DONE, confirmed_at=local(DAY, 8, 15), title="Closed today",
+    )  # fmt: skip
+    items = {item["title"]: item for item in build(shop, staff.owner)["tasks"]["items"]}
+    assert items["Closed"]["done"] == "2026-10-21T09:40:00+05:00"
+    assert items["Closed"]["late"] is True
+    assert items["Closed today"]["done"] == "2026-10-21T08:15:00+05:00"
+
+
+def test_a_readings_routine_for_the_whole_company_makes_no_point_of_its_own(shop, staff):
+    TaskTemplate.objects.create(
+        company=shop,
+        title="Every fridge",
+        due_time="09:00",
+        proof=Proof.READINGS,
+        readings=[{"key": "t", "label": "Muzlatgich", "unit": "°C", "min": "2", "max": "8"}],
+    )
+    assert build(shop, staff.owner)["readings"] is None
+
+
+def test_a_quiet_today_keeps_the_usual_window_around_now(shop, staff):
+    Branch.objects.filter(company=shop).update(opens_at=None, closes_at=None)
+    window = build(shop, staff.owner)["window"]  # 10:30, nothing at all yet
+    assert window == {"start": "2026-10-21T07:00:00+05:00", "end": "2026-10-21T21:00:00+05:00"}
+    late = services.build_day(shop, DAY, membership=staff.owner, now=local(DAY, 22, 10))
+    assert late["window"] == {
+        "start": "2026-10-21T07:00:00+05:00",
+        "end": "2026-10-21T23:00:00+05:00",
+    }

@@ -21546,6 +21546,11 @@ msgstr "Укажите дни неиспользованного отпуска:
 msgid "This leaving is closed: its handover list no longer changes."
 msgstr "Это увольнение закрыто: список передачи дел больше не меняется."
 
+#: backend/apps/live/owner_api.py
+#, python-format
+msgid "Only the last %(days)s days can be shown."
+msgstr "Можно посмотреть только последние %(days)s дней."
+
 #: backend/apps/members/admin.py
 msgid "Permissions"
 msgstr "Права"
