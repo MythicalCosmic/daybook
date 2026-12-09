@@ -82,6 +82,7 @@ OWNER_APPS = (
     "davomat",
     "goals",
     "contracts",
+    "live",
 )
 
 

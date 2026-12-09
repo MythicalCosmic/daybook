@@ -80,6 +80,8 @@ INSTALLED_APPS = [
     "apps.goals",
     # The Davomat edition (docs/DAVOMAT.md): after attendance and faceid, whose services it uses.
     "apps.davomat",
+    # The live board's day (Jonli): reads attendance, tasks, HR and sales, so after them.
+    "apps.live",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
