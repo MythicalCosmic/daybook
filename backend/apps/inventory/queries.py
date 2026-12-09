@@ -265,7 +265,7 @@ def movements(company, start: date, end: date, *, branch_ids: list[int] | None, 
     rows = _scope(
         StockMovement.objects.for_company(company)
         .filter(at__gte=since, at__lt=until)
-        .select_related("branch", "product", "batch", "created_by"),
+        .select_related("branch", "product", "batch", "created_by__user"),
         branch_ids,
     )
     if kinds:
@@ -478,7 +478,7 @@ def writeoffs(company, *, branch_ids: list[int] | None) -> QuerySet:
 def counts(company, *, branch_ids: list[int] | None) -> QuerySet:
     return _scope(
         StockCount.objects.for_company(company)
-        .select_related("branch", "category", "started_by")
+        .select_related("branch", "category", "started_by__user")
         .annotate(line_count=Count("lines")),
         branch_ids,
     )

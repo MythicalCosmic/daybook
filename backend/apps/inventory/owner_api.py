@@ -1090,7 +1090,7 @@ class ReceiptBase(StockView):
     def get_receipt(self, pk) -> GoodsReceipt:
         receipt = (
             queries.receipts(self.company, branch_ids=self.branch_scope)
-            .select_related("received_by", "posted_by", "debt")
+            .select_related("received_by__user", "posted_by__user", "debt")
             .filter(pk=pk)
             .first()
         )
@@ -1138,7 +1138,7 @@ class ReceiptsView(ReceiptBase):
     def get(self, request, company_id):
         params = request.query_params
         rows = queries.receipts(self.company, branch_ids=self.branches()).select_related(
-            "received_by", "posted_by", "debt"
+            "received_by__user", "posted_by__user", "debt"
         )
         if params.get("status"):
             rows = rows.filter(status__in=params["status"].split(","))
@@ -1681,7 +1681,7 @@ class CountBase(StockView):
     def detail(self, count) -> Response:
         count = self.get_count(count.pk)
         blind = count.status == StockCount.Status.OPEN or not self.membership.has_perm(MANAGE)
-        lines = list(count.lines.select_related("product", "batch"))
+        lines = list(count.lines.select_related("product", "batch__product"))
         return Response(
             s.CountDetailSerializer(
                 {
