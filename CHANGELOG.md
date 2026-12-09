@@ -1,5 +1,68 @@
 # Changelog
 
+## 0.9.0 — 2026-12-10
+
+### Jonli: every pharmacy, live, on one screen
+- **A new page, Jonli** (right under the overview, with a red dot): every branch as a room with the
+  people in it now. Pharmacists wear a green ring and the pharmacy sign; a late arrival an amber
+  ring and how late; someone due within two hours is a dashed seat, and the absent are faded,
+  marked "Kelmadi" or "Sababli". Each room says whether it is open and whether a qualified
+  pharmacist is on duty, and shows its tasks (done, open, overdue), its fridge and room readings
+  and its sales through the day.
+- **The day's numbers on top**: at work (with a curve of the day), late, tasks done of all,
+  overdue, storage conditions, today's sales.
+- **What happens, as it happens**: arrivals (Face ID, the app or the bot), departures, finished
+  and overdue tasks, readings and each branch's first sale, newest first. A Face ID check-in shows
+  within seconds.
+- **Kun filmi, the day as a film**: drag the timeline to any moment of the day, or press play and
+  watch the whole day in 30 seconds, a minute or two. Yesterday is one click away, and any of the
+  last 400 days can be replayed. Space plays and pauses, the arrows step five minutes.
+- **TV mode** for a screen on the office wall: full screen, dark, large type.
+- On a phone too, in Uzbek, Russian and English. A branch head sees only their branches, and a
+  section the viewer may not open (tasks, sales) is simply not drawn.
+
+### Face ID: each terminal counts its own people
+- **A number belongs to its terminal.** Every Hikvision terminal numbers its people on its own,
+  but a link from a number to a person used to hold for the whole company: number 4 at one
+  pharmacy could be someone else's number 4 at another, and their scans counted for the wrong
+  person. A link can now hold on one terminal ("Only on this terminal", the default when the
+  terminal is known) or on every terminal; links made automatically from a name belong to the
+  terminal whose scan matched it. Existing links keep working as before.
+- **The name check** (Face ID › Settings, on by default): when the company's link for a number
+  points at someone whose name clearly isn't the one the terminal sends, the scan isn't counted
+  for them; it waits as a number to link on that terminal ("Another name on this terminal").
+  Cyrillic and Latin spellings, short first names and a surname alone all count as the same.
+- **Linking a number now turns its earlier scans into attendance**: the scans of the last 7 days
+  (a setting, 0 to 30) that waited for a person become check-ins and check-outs exactly as if the
+  link had been there, without sending anyone a message; the toast says how many. Scans from
+  before the terminal was added or delivered over a day late are never counted.
+
+### Faster
+- **The dashboard's pulse** (every open dashboard asks every 15 seconds): an idle poll is 2 database
+  queries instead of 63; badges refresh right after any change. Time off requests from the mini
+  app and Telegram now refresh the dashboard's time off page too.
+- **Pages that read row by row now read at once**: stock movements (503 queries → 3, 380 → 57 ms),
+  a stock count (100 → 5), goods receipts, the defektura, equipment custody, planning and
+  depreciation, pay setups, pharmacist coverage, the knowledge base, the leaderboard and the AI
+  agents. All 422 pages together ask the database a quarter less.
+- **The owner's money page and the cockpit** read each setting once and sum the months in the
+  database: the money page asks 63 times instead of 96 and answers in half the time.
+- **The mini app's first screen** is one script and one stylesheet instead of 29 files: a faster
+  first open on a phone's mobile data. The employee's task list asks 14 times instead of 61.
+
+### Fixed
+- **New companies that sell medicines start on VAT** (12 %): medicine sellers can't use the
+  turnover tax (Tax Code art. 461 p.2). Saved settings are unchanged, the warning stays, and the
+  owner still confirms the regime.
+- **Prescriptions**: a narcotic or psychotropic prescription's validity is counted in the
+  company's own days, not by the UTC clock (one dispensed just after midnight on the day after it
+  expired wasn't flagged).
+- **Join requests**: a former employee's "left on" day is the company's day, not the UTC one.
+- **Logs** never print a Face ID terminal's secret address or Telegram's launch data in full.
+- **Checks are green again**: lint, and six tests that depended on the day they ran (the hiring
+  list, time off "this year", a leaving date in the mini app, the morning bill reminder, turning
+  an insight into a task, the contracts demo in December) now read fixed days.
+
 ## 0.8.4 — 2026-12-08
 
 ### Unchangeable lists: grades
