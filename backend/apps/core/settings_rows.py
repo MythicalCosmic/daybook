@@ -8,8 +8,10 @@ default for every other field, so a row can always be made from the company alon
 from django.db import IntegrityError, models, transaction
 
 
-def get_or_create_for[M: models.Model](model: type[M], company) -> M:
-    """The company's row of `model`, created with the field defaults when it doesn't exist.
+def get_or_create_for[M: models.Model](model: type[M], company, defaults=None) -> M:
+    """The company's row of `model`, created with the field defaults when it doesn't exist
+    (`defaults`: values a new row starts with instead, for this company; a callable taking
+    nothing is called only when the row is made). An existing row is never changed.
 
     Safe under concurrency: when two requests create the row at once, the loser of the unique
     constraint reads the winner's row instead of failing.
@@ -17,8 +19,9 @@ def get_or_create_for[M: models.Model](model: type[M], company) -> M:
     row = model._default_manager.filter(company=company).first()
     if row is not None:
         return row
+    values = (defaults() if callable(defaults) else defaults) or {}
     try:
         with transaction.atomic():
-            return model._default_manager.create(company=company)
+            return model._default_manager.create(company=company, **values)
     except IntegrityError:
         return model._default_manager.get(company=company)

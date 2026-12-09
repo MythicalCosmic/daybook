@@ -589,6 +589,6 @@ def test_sources_of_planning_rows_are_registered():
     assert Source("finance.claim", 1, "debt").type == "finance.claim"
 
 
-def test_vat_percent_is_a_contract_of_queries(fin):
+def test_vat_percent_is_a_contract_of_queries(turnover, fin):
     assert queries.vat_percent(fin) == Decimal("0")
     assert date.today()  # the contract never needs a day

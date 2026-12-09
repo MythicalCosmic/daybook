@@ -9,7 +9,7 @@ import pytest
 from apps.audit.models import AuditLog
 from apps.companies.models import Branch
 from apps.finance import loans, queries, services
-from apps.finance.models import Debt, Loan, MoneyAccount, TaxMark
+from apps.finance.models import Debt, FinanceSettings, Loan, MoneyAccount, TaxMark
 from apps.finance.tests.factories import CounterpartyFactory, MoneyAccountFactory
 from apps.members.permissions import Perm
 
@@ -248,6 +248,10 @@ def test_module_off_is_404(client, fin):
 
 
 def test_tax_calendar_endpoints(client, fin, today, bank, boss):
+    # A pharmacy saved on the turnover tax before VAT was the default for medicine sellers.
+    FinanceSettings.objects.update_or_create(
+        company=fin, defaults={"tax_regime": "turnover", "vat_percent": D("0")}
+    )
     data = client.get(url(fin, "taxes/")).json()
     assert data["regime"] == "turnover"
     assert data["disclaimer"]

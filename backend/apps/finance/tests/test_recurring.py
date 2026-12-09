@@ -287,7 +287,7 @@ def test_rules_of_a_company_with_finance_off_never_post(fin, boss, kassa, today)
 # The tax calendar -------------------------------------------------------------------------------
 
 
-def test_templates_follow_the_regime_and_apply_once(fin, boss):
+def test_templates_follow_the_regime_and_apply_once(turnover, fin, boss):
     sets = tax_calendar.templates(fin)
     assert [entry["key"] for entry in sets] == ["turnover", "vat", "vat_simplified"]
     assert sets[0]["current"] is True
@@ -544,7 +544,7 @@ def test_the_owner_crud(fin, boss, owner_api, kassa, today):
     assert len(client.get(url(fin, "recurring/?active=all")).json()) == 1
 
 
-def test_templates_endpoints(fin, boss, owner_api):
+def test_templates_endpoints(turnover, fin, boss, owner_api):
     client = owner_api(boss)
 
     sets = client.get(url(fin, "recurring/templates/")).json()

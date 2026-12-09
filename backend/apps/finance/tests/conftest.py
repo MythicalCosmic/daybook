@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 
 from apps.finance import defaults, sources
-from apps.finance.models import MoneyAccount
+from apps.finance.models import FinanceSettings, MoneyAccount
 from apps.finance.tests.factories import ExchangeRateFactory, MoneyAccountFactory
 
 DAY = date(2026, 10, 1)
@@ -21,6 +21,16 @@ def books(company):
     """The company with its default categories and accounts, as `company_created` leaves it."""
     defaults.ensure(company)
     return company
+
+
+@pytest.fixture
+def turnover(books):
+    """The company saved on the turnover tax, as companies made before VAT became the default
+    for medicine sellers (`conf.new_settings`) still are."""
+    FinanceSettings.objects.filter(company=books).update(
+        tax_regime=FinanceSettings.TaxRegime.TURNOVER, vat_percent=Decimal("0")
+    )
+    return books
 
 
 @pytest.fixture
