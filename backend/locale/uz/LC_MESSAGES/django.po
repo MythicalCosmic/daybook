@@ -21499,6 +21499,11 @@ msgstr "Foydalanilmagan ta’til kunlarini kiriting: 0–366 oralig‘idagi son.
 msgid "This leaving is closed: its handover list no longer changes."
 msgstr "Bu ishdan ketish yopilgan: topshirish ro‘yxati endi o‘zgarmaydi."
 
+#: backend/apps/live/owner_api.py
+#, python-format
+msgid "Only the last %(days)s days can be shown."
+msgstr "Faqat so‘nggi %(days)s kunni ko‘rish mumkin."
+
 #: backend/apps/members/admin.py
 msgid "Permissions"
 msgstr "Ruxsatlar"

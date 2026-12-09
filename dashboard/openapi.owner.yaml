@@ -22793,6 +22793,38 @@ paths:
               schema:
                 $ref: '#/components/schemas/LifecycleLeavingCounts'
           description: ''
+  /api/v1/owner/companies/{company_id}/live/:
+    get:
+      operationId: companies_live_retrieve
+      description: The whole day of the company (or of one branch), to draw live or
+        replay.
+      parameters:
+      - in: query
+        name: branch
+        schema:
+          type: integer
+        description: One branch (within your scope).
+      - in: path
+        name: company_id
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: date
+        schema:
+          type: string
+        description: YYYY-MM-DD in the company's time zone; today by default.
+      tags:
+      - companies
+      security:
+      - ownerJwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiveDay'
+          description: ''
   /api/v1/owner/companies/{company_id}/notification-preferences/:
     get:
       operationId: companies_notification_preferences_list
@@ -40865,6 +40897,20 @@ components:
         * `edited` - Edited by a manager
         * `other_branch` - At another branch
         * `missed_entry` - Came in without a scan
+    AttendanceRecordSourceEnum:
+      enum:
+      - app
+      - bot
+      - manual
+      - system
+      - face
+      type: string
+      description: |-
+        * `app` - Mini app
+        * `bot` - Bot
+        * `manual` - Manager
+        * `system` - System
+        * `face` - Face ID terminal
     AttendanceRecordStatusEnum:
       enum:
       - open
@@ -64278,6 +64324,448 @@ components:
       required:
       - employee_no
       - member_id
+    LiveAbsenceStatusEnum:
+      enum:
+      - absent
+      - excused
+      type: string
+      description: |-
+        * `absent` - absent
+        * `excused` - excused
+    LiveAbsent:
+      type: object
+      properties:
+        person:
+          type: integer
+        branch:
+          type: integer
+          nullable: true
+        status:
+          $ref: '#/components/schemas/LiveAbsenceStatusEnum'
+      required:
+      - branch
+      - person
+      - status
+    LiveAttendance:
+      type: object
+      properties:
+        expected:
+          type: array
+          items:
+            $ref: '#/components/schemas/LiveExpected'
+          description: Planned shifts of the day.
+        stays:
+          type: array
+          items:
+            $ref: '#/components/schemas/LiveStay'
+          description: Check-ins, by check-in time.
+        absent:
+          type: array
+          items:
+            $ref: '#/components/schemas/LiveAbsent'
+      required:
+      - absent
+      - expected
+      - stays
+    LiveBranch:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        code:
+          type: string
+        kind:
+          $ref: '#/components/schemas/BranchKindEnum'
+        opens_at:
+          type: string
+          nullable: true
+          description: HH:MM, company time.
+        closes_at:
+          type: string
+          nullable: true
+          description: HH:MM, company time.
+        open_24h:
+          type: boolean
+        open_today:
+          type: boolean
+          description: Open around the clock, or the day's weekday is one of its open
+            weekdays.
+        address:
+          type: string
+        lat:
+          type: number
+          format: double
+          nullable: true
+        lng:
+          type: number
+          format: double
+          nullable: true
+      required:
+      - address
+      - closes_at
+      - code
+      - id
+      - kind
+      - lat
+      - lng
+      - name
+      - open_24h
+      - open_today
+      - opens_at
+    LiveCompany:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
+    LiveDay:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        is_today:
+          type: boolean
+        now:
+          type: string
+          format: date-time
+        timezone:
+          type: string
+        window:
+          $ref: '#/components/schemas/LiveWindow'
+        company:
+          $ref: '#/components/schemas/LiveCompany'
+        branches:
+          type: array
+          items:
+            $ref: '#/components/schemas/LiveBranch'
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/LivePerson'
+          description: Everyone the sections mention, once.
+        attendance:
+          allOf:
+          - $ref: '#/components/schemas/LiveAttendance'
+          nullable: true
+          description: Null while attendance is off or not yours to see.
+        tasks:
+          allOf:
+          - $ref: '#/components/schemas/LiveTasks'
+          nullable: true
+          description: Null without tasks.view_all.
+        readings:
+          allOf:
+          - $ref: '#/components/schemas/LiveReadings'
+          nullable: true
+          description: Null without tasks.view_all, or while nothing is measured at
+            all.
+        sales:
+          allOf:
+          - $ref: '#/components/schemas/LiveSales'
+          nullable: true
+          description: Null while sales is off or not yours to see.
+      required:
+      - attendance
+      - branches
+      - company
+      - date
+      - is_today
+      - now
+      - people
+      - readings
+      - sales
+      - tasks
+      - timezone
+      - window
+    LiveExpected:
+      type: object
+      properties:
+        person:
+          type: integer
+        branch:
+          type: integer
+          nullable: true
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+      required:
+      - branch
+      - end
+      - person
+      - start
+    LivePerson:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Membership id.
+        name:
+          type: string
+        short:
+          type: string
+          description: 'First name and the last name''s initial: "Ali V."'
+        initials:
+          type: string
+        position:
+          type: string
+          nullable: true
+        pharmacist:
+          type: boolean
+          description: Counts as a qualified pharmacist on duty under HR's coverage
+            rule (false while the rule doesn't run).
+        avatar:
+          type: string
+          nullable: true
+          description: Photo URL, or null.
+      required:
+      - avatar
+      - id
+      - initials
+      - name
+      - pharmacist
+      - position
+      - short
+    LivePoint:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Stable per branch, label and unit.
+        name:
+          type: string
+        branch:
+          type: integer
+          nullable: true
+        unit:
+          type: string
+        min:
+          type: number
+          format: double
+          nullable: true
+        max:
+          type: number
+          format: double
+          nullable: true
+      required:
+      - branch
+      - id
+      - max
+      - min
+      - name
+      - unit
+    LiveProofEnum:
+      enum:
+      - photo
+      - text
+      - file
+      - reading
+      type: string
+      description: |-
+        * `photo` - photo
+        * `text` - text
+        * `file` - file
+        * `reading` - reading
+    LiveReading:
+      type: object
+      properties:
+        point:
+          type: integer
+        at:
+          type: string
+          format: date-time
+        value:
+          type: number
+          format: double
+        ok:
+          type: boolean
+          description: Within the allowed range.
+        person:
+          type: integer
+          nullable: true
+      required:
+      - at
+      - ok
+      - person
+      - point
+      - value
+    LiveReadings:
+      type: object
+      properties:
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/LivePoint'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LiveReading'
+      required:
+      - items
+      - points
+    LiveSales:
+      type: object
+      properties:
+        currency:
+          type: string
+        buckets:
+          type: array
+          items:
+            $ref: '#/components/schemas/LiveSalesBucket'
+      required:
+      - buckets
+      - currency
+    LiveSalesBucket:
+      type: object
+      properties:
+        branch:
+          type: integer
+        at:
+          type: string
+          format: date-time
+          description: The quarter hour's start.
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        count:
+          type: integer
+      required:
+      - amount
+      - at
+      - branch
+      - count
+    LiveStay:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Attendance record id.
+        person:
+          type: integer
+        branch:
+          type: integer
+          nullable: true
+        in:
+          type: string
+          format: date-time
+          description: Check-in moment.
+        out:
+          type: string
+          format: date-time
+          nullable: true
+          description: 'Null: still there.'
+        source:
+          nullable: true
+          description: |-
+            How they checked in.
+
+            * `app` - Mini app
+            * `bot` - Bot
+            * `manual` - Manager
+            * `system` - System
+            * `face` - Face ID terminal
+          oneOf:
+          - $ref: '#/components/schemas/AttendanceRecordSourceEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        late_min:
+          type: integer
+          description: Minutes late, as attendance counted them.
+        status:
+          $ref: '#/components/schemas/LiveStayStatusEnum'
+      required:
+      - branch
+      - id
+      - in
+      - late_min
+      - out
+      - person
+      - source
+      - status
+    LiveStayStatusEnum:
+      enum:
+      - open
+      - closed
+      - auto_closed
+      type: string
+      description: |-
+        * `open` - open
+        * `closed` - closed
+        * `auto_closed` - auto_closed
+    LiveTask:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        branch:
+          type: integer
+          nullable: true
+        person:
+          type: integer
+          description: The assignee.
+        due:
+          type: string
+          format: date-time
+          nullable: true
+        done:
+          type: string
+          format: date-time
+          nullable: true
+          description: 'When it was finished: completed_at while the task is done
+            or handed in for a check; null while it is open (a task sent back is open
+            again).'
+        status:
+          $ref: '#/components/schemas/TaskStatusEnum'
+        late:
+          type: boolean
+          description: Finished after its due moment, or still open past it now.
+        proof:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/LiveProofEnum'
+          - $ref: '#/components/schemas/NullEnum'
+      required:
+      - branch
+      - done
+      - due
+      - id
+      - late
+      - person
+      - proof
+      - status
+      - title
+    LiveTasks:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LiveTask'
+      required:
+      - items
+    LiveWindow:
+      type: object
+      properties:
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+      required:
+      - end
+      - start
     LockRequest:
       type: object
       properties:
