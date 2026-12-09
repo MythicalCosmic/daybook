@@ -86,7 +86,7 @@ class Command(BaseCommand):
                     )
                     continue
                 moved += 1
-                self.stdout.write(f"{where} → terminal {device.pk} {device.name!r}")
+                self.stdout.write(f"{where} -> terminal {device.pk} {device.name!r}")
                 if apply:
                     FaceLink.objects.filter(pk=link.pk).update(device=device)
         verb = "moved" if apply else "to move"

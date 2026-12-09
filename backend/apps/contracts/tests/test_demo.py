@@ -1,7 +1,7 @@
 """The demo's contracts: built on any company with two branches, standing alone (without the
 finance demo's parties) and with Finance's rent already planned."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -29,7 +29,12 @@ def pharmacy(company, demo_people):
     return company, people
 
 
-def test_the_demo_tells_its_story(pharmacy):
+def test_the_demo_tells_its_story(pharmacy, monkeypatch):
+    # Read on a fixed day: the demo's supply agreement runs from 15 January with 30 days'
+    # notice, so from 1 to 15 December its renewal is a second decision for the owner (on
+    # 2026-12-10 the count was two). On 3 November only the Chilonzor lease waits.
+    fixed = datetime(2026, 11, 3, 5, 0, tzinfo=UTC)
+    monkeypatch.setattr("django.utils.timezone.now", lambda: fixed)
     company, people = pharmacy
     owner = people["owner"]
     landlord = finance.create_counterparty(
