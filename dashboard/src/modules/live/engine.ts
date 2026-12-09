@@ -153,7 +153,7 @@ export interface Prepared {
   absent: Map<number, AbsentRow>;
   taskRows: TimedTask[];
   points: PointSeries[];
-  salesByBranch: Map<number, BranchSales>;
+  salesByBranch: Map<number | null, BranchSales>;
   /** First slot's start; slot i covers [salesStart + i·15 min, …). */
   salesStart: number;
   events: LiveEvent[];
@@ -210,7 +210,7 @@ export function prepare(payload: LivePayload, options: PrepareOptions = {}): Pre
 
   const salesStart = start;
   const slotCount = Math.max(1, Math.ceil((end - salesStart) / (SALES_MINUTES * MINUTE)));
-  const salesByBranch = new Map<number, BranchSales>();
+  const salesByBranch = new Map<number | null, BranchSales>();
   const buckets = (payload.sales?.buckets ?? []).filter((b) => keep(b.branch)).map((row) => ({ row, at: parseIso(row.at) }));
   buckets.sort(byTime);
   for (const { row, at } of buckets) {
@@ -262,7 +262,7 @@ export function prepare(payload: LivePayload, options: PrepareOptions = {}): Pre
       });
     });
   }
-  const sold = new Set<number>();
+  const sold = new Set<number | null>();
   for (const { row, at } of buckets) {
     if (sold.has(row.branch) || row.count <= 0) continue;
     sold.add(row.branch);
@@ -424,10 +424,10 @@ function salesAt(entry: BranchSales | undefined, t: number, p: Prepared): SalesS
 export function snapshot(p: Prepared, t: number): Snapshot {
   // Who is in, per branch: stays that began by t and haven't ended (out is exclusive).
   const reached = upperBound(p.stayIns, t);
-  const presentBy = new Map<number, Map<number, TimedStay>>();
+  const presentBy = new Map<number | null, Map<number, TimedStay>>();
   const presentAnywhere = new Set<number>();
-  const cameBy = new Map<number, Set<number>>();
-  const lateBy = new Map<number, Set<number>>();
+  const cameBy = new Map<number | null, Set<number>>();
+  const lateBy = new Map<number | null, Set<number>>();
   for (let i = 0; i < reached; i++) {
     const stay = p.stays[i]!;
     const branch = stay.row.branch;
@@ -447,7 +447,7 @@ export function snapshot(p: Prepared, t: number): Snapshot {
     presentAnywhere.add(stay.row.person);
   }
 
-  const shiftsBy = new Map<number, TimedShift[]>();
+  const shiftsBy = new Map<number | null, TimedShift[]>();
   for (const shift of p.shifts) {
     const list = shiftsBy.get(shift.row.branch);
     if (list) list.push(shift);

@@ -21,8 +21,9 @@ export default defineModule({
   hotkey: "n",
   live: true,
   routes,
-  // Check-ins, tasks, storage readings and sales: any of them moving refetches the day.
-  invalidates: ["attendance", "tasks", "sales", "storage", "faceid", "companies.branches"],
+  // Check-ins (Face ID scans included) and shifts, tasks and readings, sales, branch hours: any of
+  // them moving refetches the day (attendance.board/roster, tasks.tasks/routines, sales.entries/lines).
+  invalidates: ["attendance", "tasks", "sales", "companies.branches"],
   commands: (ctx) => [
     {
       id: "live.board",

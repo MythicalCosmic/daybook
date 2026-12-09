@@ -44,7 +44,8 @@ interface Line {
   kind: string;
 }
 
-function source(value: string): string {
+function source(value: string | null): string {
+  if (!value) return "";
   return ["face", "app", "bot", "manual", "system"].includes(value) ? t(`live.source.${value}`) : value;
 }
 

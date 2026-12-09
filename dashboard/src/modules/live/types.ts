@@ -42,7 +42,8 @@ export interface LivePerson {
 
 export interface ExpectedShift {
   person: number;
-  branch: number;
+  /** null only on company-wide rows, for viewers who see every branch. */
+  branch: number | null;
   start: Iso;
   end: Iso;
 }
@@ -53,11 +54,13 @@ export type StayStatus = "open" | "closed" | "auto_closed";
 export interface Stay {
   id: number;
   person: number;
-  branch: number;
+  branch: number | null;
+  /** Before the day's start for a night shift that ran past midnight. */
   in: Iso;
   /** null: still there. */
   out: Iso | null;
-  source: StaySource | string;
+  /** null for a record made without a source. */
+  source: StaySource | string | null;
   late_min: number;
   status: StayStatus | string;
 }
@@ -108,7 +111,7 @@ export interface Reading {
 }
 
 export interface SalesBucket {
-  branch: number;
+  branch: number | null;
   /** Start of a 15-minute bucket. */
   at: Iso;
   amount: string;

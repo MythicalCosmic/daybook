@@ -89,13 +89,14 @@ function show(seat: Seat, event: Event): void {
 function hide(id: number): void {
   if (active.value === id) active.value = null;
 }
-function sourceLabel(source: string): string {
+function sourceLabel(source: string | null): string {
+  if (!source) return "";
   return ["face", "app", "bot", "manual", "system"].includes(source) ? tr(`live.source.${source}`) : source;
 }
 function cardLines(seat: Seat): string[] {
   const lines: string[] = [];
   if (seat.state === "present" && seat.stay) {
-    lines.push(`${tr("live.person.in", { time: clock(seat.since) })} · ${sourceLabel(seat.stay.source)}`);
+    lines.push([tr("live.person.in", { time: clock(seat.since) }), sourceLabel(seat.stay.source)].filter(Boolean).join(" · "));
     if (seat.lateMin > 0) lines.push(tr("live.person.late", { n: seat.lateMin }));
   } else if (seat.shift) {
     lines.push(tr("live.person.shift", { from: clock(Date.parse(seat.shift.start)), to: clock(Date.parse(seat.shift.end)) }));

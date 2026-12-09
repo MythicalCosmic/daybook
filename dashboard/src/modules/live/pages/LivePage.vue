@@ -181,7 +181,7 @@ function schedule(): void {
 
 function onKey(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-  const target = event.target as HTMLElement | null;
+  const target = event.target instanceof Element ? event.target : null;
   if (event.key === "Escape" && tv.value) {
     void exitTv();
     return;
