@@ -79,8 +79,10 @@ def compensation_ids_between(membership: Membership, start: date, end: date) -> 
 
 
 def current_compensations(member_ids, on: date) -> dict[int, Compensation]:
+    """The setup in force on `on` per person (with the person and who set it up)."""
     rows = (
         Compensation.objects.filter(membership_id__in=list(member_ids), effective_from__lte=on)
+        .select_related("membership__user", "created_by")
         .order_by("membership_id", "-effective_from")
         .distinct("membership_id")
     )
@@ -91,6 +93,7 @@ def next_compensations(member_ids, on: date) -> dict[int, Compensation]:
     """The next setup starting after `on` (a raise already planned)."""
     rows = (
         Compensation.objects.filter(membership_id__in=list(member_ids), effective_from__gt=on)
+        .select_related("membership__user", "created_by")
         .order_by("membership_id", "effective_from")
         .distinct("membership_id")
     )
@@ -227,7 +230,7 @@ def people_scope(queryset: QuerySet, branch_ids: list[int] | None, *, field: str
 
 def compensations(company, *, branch_ids: list[int] | None) -> QuerySet[Compensation]:
     rows = Compensation.objects.for_company(company).select_related(
-        "membership__user", "membership__position", "membership__home_branch"
+        "membership__user", "membership__position", "membership__home_branch", "created_by"
     )
     return people_scope(rows, branch_ids)
 
