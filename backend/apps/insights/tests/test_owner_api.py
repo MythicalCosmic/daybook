@@ -39,6 +39,21 @@ def test_cockpit_for_the_owner(shop, owner, owner_api, branches):
     assert isinstance(data["cash"]["now"], str)  # money as strings
 
 
+def test_cockpit_reads_each_settings_row_once(shop, owner, owner_api, branches):
+    """Uncounted, the money part asks for the finance and payroll settings again and again (each
+    rate, the forecast, the pay days): the cockpit reads each row once."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    cache.clear()
+    with CaptureQueriesContext(connection) as ctx:
+        assert owner_api(owner).get(url(shop, "cockpit/")).status_code == 200
+
+    for table in ("finance_financesettings", "payroll_payrollsettings"):
+        reads = [q for q in ctx.captured_queries if f'FROM "{table}"' in q["sql"]]
+        assert len(reads) <= 1, table
+
+
 def test_cockpit_without_finance_view_hides_money(shop, manager, owner_api):
     data = owner_api(manager).get(url(shop, "cockpit/")).json()
     assert "money" not in data and "cash" not in data

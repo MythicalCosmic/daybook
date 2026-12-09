@@ -406,6 +406,79 @@ def test_history_puts_draws_beside_the_months_profit(ledger, boss, bank, today):
     assert rows[-1]["profit"] == month_profit
 
 
+def test_history_reads_two_queries_however_many_months(ledger, boss, bank, today):
+    """Owner flows and profit come grouped by month in SQL: twelve months cost what three do,
+    and each month is what counting it on its own gives."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    owner_draw.take(
+        ledger, by=boss, account=bank, amount="2000000", occurred_on=today, confirmed=True
+    )
+    owner_draw.put(
+        ledger, by=boss, account=bank, amount="500000", occurred_on=today - timedelta(days=40)
+    )
+
+    with CaptureQueriesContext(connection) as three:
+        owner_draw.history(ledger, 3, today)
+    with CaptureQueriesContext(connection) as twelve:
+        rows = owner_draw.history(ledger, 12, today)
+
+    assert len(three.captured_queries) == len(twelve.captured_queries) == 2
+    assert len(rows) == 12 and owner_draw.history(ledger, 0, today) == []
+    for row in rows:
+        end = min(owner_draw._add_months(row["month"], 1) - timedelta(days=1), today)
+        alone = queries.totals(ledger, row["month"], end, branch_ids=None)["profit"]
+        flows = list(owner_draw.owner_rows(ledger, row["month"], end))
+        assert row["profit"] == alone
+        assert row["drawn"] == -sum((t.base_amount for t in flows if t.base_amount < 0), D(0))
+        assert row["put_in"] == sum((t.base_amount for t in flows if t.base_amount > 0), D(0))
+    assert sum(row["put_in"] for row in rows) == D("500000.00")
+
+
+def test_the_forecast_reads_every_instalment_plan_at_once(ledger, boss, today):
+    """A debt with an instalment plan costs the forecast no query of its own, and the plans read
+    together are what reading each alone gives."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from apps.finance.models import Debt
+
+    def planned_loan(name: str) -> None:
+        lender = CounterpartyFactory(company=ledger, name=name, kind="other")
+        loan = services.open_debt(
+            ledger,
+            by=boss,
+            direction="payable",
+            kind="loan",
+            amount="30000000",
+            currency="UZS",
+            issued_on=today - timedelta(days=60),
+            counterparty=lender,
+            is_opening=True,
+            description="Aylanma mablag‘ krediti",
+        )
+        rows = [(today + timedelta(days=20 + 30 * step), "10000000") for step in range(3)]
+        services.set_installments(loan, by=boss, rows=rows)
+
+    def forecast_queries() -> int:
+        with CaptureQueriesContext(connection) as ctx:
+            queries.forecast(ledger, 90, branch_ids=None, today=today)
+        return len(ctx.captured_queries)
+
+    planned_loan("Ishonch bank")
+    few = forecast_queries()
+    for name in ("Hamkor bank", "Asaka bank", "Ipoteka bank"):
+        planned_loan(name)
+
+    assert forecast_queries() == few
+    loans = list(Debt.objects.filter(company=ledger, kind="loan"))
+    assert len(loans) == 4
+    assert queries.installment_schedules(loans, today) == {
+        loan.pk: queries.installment_schedule(loan, today) for loan in loans
+    }
+
+
 # The monthly suggestion ------------------------------------------------------------------------
 
 
@@ -481,6 +554,21 @@ def test_the_page_in_one_call(ledger, boss, owner_api, today):
     assert all(account["kind"] != "clearing" for account in data["accounts"])
     assert data["is_owner"] is True
     assert data["partners"] == 0
+
+
+def test_the_page_reads_its_settings_once(ledger, boss, owner_api):
+    """Uncounted, the page asks for the finance settings again and again (each rate, the
+    forecast, the buffer): it reads the row once."""
+    from django.core.cache import cache
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    cache.clear()
+    with CaptureQueriesContext(connection) as ctx:
+        assert owner_api(boss).get(url(ledger, "owner-money/")).status_code == 200
+
+    reads = [q for q in ctx.captured_queries if 'FROM "finance_financesettings"' in q["sql"]]
+    assert len(reads) == 1
 
 
 def test_take_and_put_through_the_api(ledger, boss, bank, owner_api, today):

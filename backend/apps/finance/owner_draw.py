@@ -42,6 +42,7 @@ from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 from django.db.models import Min, Q, Sum
+from django.db.models.functions import TruncMonth
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
@@ -638,21 +639,31 @@ def history(company, months: int = 6, on: date | None = None) -> list[dict]:
     `months` months (this one so far included), oldest first."""
     today = on or queries.local_today(company)
     first = today.replace(day=1)
-    found = []
-    for back in range(months - 1, -1, -1):
-        start = _add_months(first, -back)
-        end = min(_add_months(start, 1) - timedelta(days=1), today)
-        flows = owner_rows(company, start, end).aggregate(
+    starts = [_add_months(first, -back) for back in range(months - 1, -1, -1)]
+    if not starts:
+        return []
+    # The months run back to back up to today: two queries grouped by month for all of them.
+    by_month = (
+        owner_rows(company, starts[0], today)
+        .annotate(month=TruncMonth("occurred_on"))
+        .values("month")
+        .annotate(
             out=Sum("base_amount", filter=Q(base_amount__lt=0)),
             put=Sum("base_amount", filter=Q(base_amount__gt=0)),
         )
-        profit = queries.totals(company, start, end, branch_ids=None)["profit"]
+        .order_by()
+    )
+    flows = {row["month"]: row for row in by_month}
+    profits = queries.monthly_profit(company, starts[0], today, branch_ids=None)
+    found = []
+    for start in starts:
+        month = flows.get(start, {})
         found.append(
             {
                 "month": start,
-                "profit": quantize(profit),
-                "drawn": quantize(-(flows["out"] or ZERO)),
-                "put_in": quantize(flows["put"] or ZERO),
+                "profit": quantize(profits.get(start, ZERO)),
+                "drawn": quantize(-(month.get("out") or ZERO)),
+                "put_in": quantize(month.get("put") or ZERO),
             }
         )
     return found

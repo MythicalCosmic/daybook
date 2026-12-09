@@ -163,15 +163,19 @@ def _debt_items(company, today: date, until: date, branch_ids) -> list[Item]:
         .values_list("pk", flat=True)
         .distinct()
     )
-    parties = (
+    parties = list(
         debts.filter(counterparty__isnull=False)
         .filter(Q(due_on__isnull=False, due_on__lte=until) | Q(pk__in=planned))
         .select_related("counterparty", "loan")
         .order_by("due_on", "pk")
     )
+    # Every planned debt's instalments and loan interest in two queries, not two per debt.
+    schedules = queries.installment_schedules(
+        [debt for debt in parties if debt.pk in planned], today
+    )
     for debt in parties:
         if debt.pk in planned:
-            found += _instalment_items(company, debt, today, until)
+            found += _instalment_items(company, debt, today, until, schedules[debt.pk])
             continue
         payable = debt.direction == Debt.Direction.PAYABLE
         found.append(
@@ -228,9 +232,10 @@ def _debt_items(company, today: date, until: date, branch_ids) -> list[Item]:
     return found
 
 
-def _instalment_items(company, debt: Debt, today: date, until: date) -> list[Item]:
+def _instalment_items(company, debt: Debt, today: date, until: date, rows=None) -> list[Item]:
     """A debt with an instalment plan (a loan's schedule): each payment not yet made, on its own
-    day, with what is left of it (principal and a loan's interest)."""
+    day, with what is left of it (principal and a loan's interest). `rows`: its schedule when
+    already read (`queries.installment_schedules`)."""
     payable = debt.direction == Debt.Direction.PAYABLE
     loan = getattr(debt, "loan", None)
     url = (
@@ -239,7 +244,8 @@ def _instalment_items(company, debt: Debt, today: date, until: date) -> list[Ite
         else f"/c/{company.pk}/finance/debts?debt={debt.pk}"
     )
     found = []
-    rows = queries.installment_schedule(debt, today)
+    if rows is None:
+        rows = queries.installment_schedule(debt, today)
     for index, row in enumerate(rows):
         if row["status"] == "paid" or row["due_on"] > until:
             continue

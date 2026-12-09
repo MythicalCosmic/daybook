@@ -208,6 +208,29 @@ def _signed_pnl(rows: QuerySet[Transaction]) -> dict:
     return {"income": income, "expense": expense, "profit": income - expense}
 
 
+def monthly_profit(company, start: date, end: date, *, branch_ids) -> dict[date, Decimal]:
+    """{first day of a month: profit} from `start` to `end`, each month exactly as `totals`
+    counts it (income and expenses rounded on their own), in one query for all the months.
+    Months without P&L rows are left out."""
+    rows = (
+        posted_rows(company, branch_ids=branch_ids)
+        .filter(kind__in=PNL_KINDS, capitalized=False, occurred_on__range=(start, end))
+        .annotate(month=TruncMonth("occurred_on"))
+        .values("month")
+        .annotate(
+            income=Sum("base_amount", filter=Q(category__kind=Category.Kind.INCOME)),
+            expense=Sum("base_amount", filter=Q(category__kind=Category.Kind.EXPENSE)),
+        )
+        .order_by()
+    )
+    found = {}
+    for row in rows:
+        income = quantize(row["income"] or 0)
+        expense = quantize(-(row["expense"] or 0))
+        found[row["month"]] = income - expense
+    return found
+
+
 def totals(company, start: date, end: date, group_by: str | None = None, *, branch_ids) -> dict:
     """Income, expenses and profit from `start` to `end` (both included), on the P&L basis:
     posted income, expense, write-off and exchange-difference rows by their category's kind.
@@ -983,12 +1006,29 @@ def installment_schedule(debt: Debt, today: date) -> list[dict]:
     payments settled (`paid`). A loan's instalment also has `interest`; `interest_paid` is what
     the loan's interest rows booked against that instalment (`apps.finance.loans`). An
     instalment is paid once both are."""
-    covered = debt.paid
-    interest_paid = loan_interest_paid(debt)
-    schedule = []
-    for installment in DebtInstallment.objects.filter(debt=debt).order_by(
+    installments = DebtInstallment.objects.filter(debt=debt).order_by("due_on", "position", "pk")
+    return _schedule(debt, installments, loan_interest_paid(debt), today)
+
+
+def installment_schedules(debts, today: date) -> dict[int, list[dict]]:
+    """{debt id: `installment_schedule(debt, today)`} for many debts in two queries."""
+    debts = list(debts)
+    ids = [debt.pk for debt in debts]
+    installments: dict[int, list[DebtInstallment]] = defaultdict(list)
+    for installment in DebtInstallment.objects.filter(debt_id__in=ids).order_by(
         "due_on", "position", "pk"
     ):
+        installments[installment.debt_id].append(installment)
+    interest = _loan_interest_paid(Transaction.objects.filter(debt_id__in=ids))
+    return {
+        debt.pk: _schedule(debt, installments[debt.pk], interest[debt.pk], today) for debt in debts
+    }
+
+
+def _schedule(debt: Debt, installments, interest_paid: dict[int, Decimal], today: date):
+    covered = debt.paid
+    schedule = []
+    for installment in installments:
         paid = min(covered, installment.amount)
         covered -= paid
         interest = min(interest_paid.get(installment.pk, ZERO), installment.interest)
@@ -1021,17 +1061,21 @@ LOAN_SOURCE = "finance.loan"
 def loan_interest_paid(debt: Debt) -> dict[int, Decimal]:
     """{instalment id: interest paid} from the loan's live interest rows (source key
     "<instalment id>:i<n>", `apps.finance.loans`), in the debt's currency."""
-    found: dict[int, Decimal] = defaultdict(lambda: ZERO)
-    rows = Transaction.objects.filter(
-        debt=debt,
+    return _loan_interest_paid(Transaction.objects.filter(debt=debt))[debt.pk]
+
+
+def _loan_interest_paid(rows) -> dict[int, dict[int, Decimal]]:
+    """{debt id: {instalment id: interest paid}} of `rows`' live loan interest rows."""
+    found: dict[int, dict[int, Decimal]] = defaultdict(lambda: defaultdict(lambda: ZERO))
+    rows = rows.filter(
         source_type=LOAN_SOURCE,
         source_key__contains=":i",
         status__in=LIVE_STATUSES,
-    ).values_list("source_key", "amount")
-    for key, amount in rows:
+    ).values_list("debt_id", "source_key", "amount")
+    for debt_id, key, amount in rows:
         installment, _sep, _n = key.partition(":")
         if installment.isdigit():
-            found[int(installment)] += abs(amount)
+            found[debt_id][int(installment)] += abs(amount)
     return found
 
 
