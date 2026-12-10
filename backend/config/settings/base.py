@@ -156,7 +156,7 @@ DASHBOARD_URL = env("DASHBOARD_URL", default="")
 PUBLIC_DEVICE_HOST = env("PUBLIC_DEVICE_HOST", default="")
 # Ko‘z live video through Daybook (docs/KOZ.md §13): where the boxes publish (`srt://host:8890`;
 # empty: no video, the live view keeps its pictures), where browsers play from (a WHEP base URL),
-# the SRT passphrase (10–79 characters) and the secret of the video relay's auth calls.
+# the SRT passphrase (10-79 characters) and the secret of the video relay's auth calls.
 KOZ_VIDEO_SRT = env("KOZ_VIDEO_SRT", default="")
 KOZ_VIDEO_WHEP = env("KOZ_VIDEO_WHEP", default="/koz-video/")
 KOZ_VIDEO_PASSPHRASE = env("KOZ_VIDEO_PASSPHRASE", default="")

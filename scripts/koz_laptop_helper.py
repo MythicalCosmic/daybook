@@ -1,8 +1,8 @@
 """Small readers for scripts/koz-laptop.sh (standard library only).
 
-    koz_laptop_helper.py get '<expression over d>'   < json      e.g. 'd["company"]'
-    koz_laptop_helper.py paired <agent.json>                     → "<server>|<box id>"
-    koz_laptop_helper.py status <status.json>                    → a few lines about the box
+koz_laptop_helper.py get '<expression over d>'   < json      e.g. 'd["company"]'
+koz_laptop_helper.py paired <agent.json>                     → "<server>|<box id>"
+koz_laptop_helper.py status <status.json>                    → a few lines about the box
 """
 
 import json
@@ -21,7 +21,7 @@ def paired(path: str) -> None:
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
-    except (OSError, ValueError):
+    except OSError, ValueError:
         print("|")
         return
     print(f"{data.get('server')}|{(data.get('agent') or {}).get('id')}")
