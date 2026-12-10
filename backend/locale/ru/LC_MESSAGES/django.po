@@ -31727,14 +31727,6 @@ msgstr "В ссылке не осталось мест."
 msgid "Join %(company)s in Telegram"
 msgstr "Присоединяйтесь к команде %(company)s в Telegram"
 
-#: backend/apps/learning/study_lists.py
-msgid ""
-"This student already has a line for this topic. Correct it first if it's "
-"wrong."
-msgstr ""
-"У этого ученика уже есть запись по этой теме. Если она ошибочна, сначала "
-"исправьте её."
-
 #: backend/apps/companies/models.py
 msgid "Ko‘z (camera insights)"
 msgstr "Ko‘z (аналитика камер)"

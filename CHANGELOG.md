@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.10.0 — 2026-12-10
+
+### Ko‘z: the pharmacy's cameras become a sensor
+- **A Ko‘z box** on a Windows computer at the pharmacy (`DaybookKoz-Setup-0.3.0.exe`) reads the
+  NVR's cameras and finds people on the computer itself. Daybook receives counts, alerts and
+  still pictures; video leaves the pharmacy only while someone watches it.
+- **Visitors and receipts, hour by hour**: who came in, who bought, who left without buying, the
+  longest wait and who stood at the counter.
+- **Alerts in Telegram** with a picture: a queue that keeps growing, nobody at the counter; the
+  first to tap "Men boraman" takes it.
+- **Live**: every camera on one wall, one camera large with live video through Daybook's relay
+  (smooth from anywhere), a TV mode; staff told apart from customers by the colours of their
+  uniform (Sozlamalar › Xodimlar formasi); heads blurred where privacy asks.
+- **Video receipts**: beside a receipt, the till's video at that moment.
+- Ko‘z starts switched off: an owner turns it on in Sozlamalar › Modullar, then pairs a box under
+  Ko‘z › Kameralar va qutilar. Managers get its permissions. Its camera page is called
+  "Jonli efir" so it isn't mixed up with the new Jonli board.
+
 ## 0.9.0 — 2026-12-10
 
 ### Jonli: every pharmacy, live, on one screen
