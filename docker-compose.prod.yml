@@ -160,6 +160,34 @@ services:
     restart: unless-stopped
     profiles: ["app"]
 
+  # Ko‘z live video (docs/KOZ.md §13): the relay between the boxes (SRT in, UDP 8890) and the
+  # browsers (WebRTC out: offers through Caddy at /koz-video/, media on 8189 UDP, or TCP where
+  # UDP is blocked). It stores nothing. Off unless started with `--profile video`; the settings
+  # are in .env: KOZ_VIDEO_PUBLIC_HOST (this server's public IP), KOZ_VIDEO_PASSPHRASE, and the
+  # backend's KOZ_VIDEO_SRT, KOZ_VIDEO_AUTH_SECRET (docs/DEPLOY.md, "Ko‘z live video"). Docker
+  # opens the published ports itself, whatever ufw says.
+  koz-video:
+    image: bluenviron/mediamtx:1.21.4
+    environment:
+      MTX_WEBRTCADDITIONALHOSTS: ${KOZ_VIDEO_PUBLIC_HOST:-}
+      MTX_PATHDEFAULTS_SRTPUBLISHPASSPHRASE: ${KOZ_VIDEO_PASSPHRASE:-}
+      MTX_AUTHHTTPADDRESS: http://caddy:8099/api/v1/devices/koz/video-auth/?secret=${KOZ_VIDEO_AUTH_SECRET:-}
+    volumes:
+      - ./deploy/koz-video/mediamtx.yml:/mediamtx.yml:ro
+    ports:
+      - "8890:8890/udp"
+      - "8189:8189/udp"
+      - "8189:8189/tcp"
+    depends_on:
+      - caddy
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "3"
+    restart: unless-stopped
+    profiles: ["video"]
+
 volumes:
   caddy_data:
   caddy_config:

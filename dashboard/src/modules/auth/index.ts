@@ -13,8 +13,10 @@ import { defineModule } from "@/core/modules";
 const publicRoutes: RouteRecordRaw[] = [
   { path: "/login", name: "login", component: () => import("./pages/LoginPage.vue"), meta: { title: "auth.login.title" } },
 ];
-// `import.meta.env.DEV` is false in a build, so the developer sign-in never ships.
-if (import.meta.env.DEV) {
+// `import.meta.env.DEV` is false in a build, so the developer sign-in never ships, except in a
+// build made with VITE_DEV_LOGIN=1 for Ko‘z on one laptop (scripts/koz-laptop.sh). Either way the
+// backend answers it only with DEBUG and DASHBOARD_DEV_LOGIN on.
+if (import.meta.env.DEV || import.meta.env.VITE_DEV_LOGIN === "1") {
   publicRoutes.push({ path: "/dev/login", name: "dev-login", component: () => import("./pages/DevLoginPage.vue"), meta: { title: "auth.dev.title" } });
 }
 

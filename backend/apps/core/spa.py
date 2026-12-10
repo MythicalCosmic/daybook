@@ -9,7 +9,7 @@
 import re
 from functools import lru_cache
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from django.conf import settings as django_settings
 from django.http import HttpResponse, HttpResponseNotAllowed, HttpResponseNotFound
@@ -24,13 +24,15 @@ VITE_ASSET = re.compile(r"^/(app|dashboard)/assets/.+-[A-Za-z0-9_-]{8}\.\w+$")
 # Telegram Web runs the dashboard in an iframe on web.telegram.org: frame-ancestors allows
 # exactly that, instead of X-Frame-Options (which can't name an origin). A lesson's preview plays
 # its video (signed same-origin links) or a YouTube link through the privacy-enhanced player
-# (docs/PLAN-LEARNING.md §5); PdfPreview frames signed PDFs of the same origin.
+# (docs/PLAN-LEARNING.md §5); PdfPreview frames signed PDFs of the same origin. Ko‘z's live view
+# may read the Ko‘z box on this PC (docs/KOZ.md §12): its status server answers only on loopback
+# and only to the paired Daybook's or a loopback origin.
 DASHBOARD_CSP = "; ".join(
     (
         "default-src 'self'",
         "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://i.ytimg.com",
         "media-src 'self' blob:",
-        "connect-src 'self'",
+        "connect-src 'self' http://127.0.0.1:8737 http://localhost:8737",
         "style-src 'self' 'unsafe-inline'",
         "script-src 'self' https://telegram.org https://www.youtube.com",
         "frame-src 'self' https://www.youtube-nocookie.com",
@@ -45,6 +47,17 @@ DASHBOARD_HEADERS = {
     "Referrer-Policy": "same-origin",
     "Content-Security-Policy": DASHBOARD_CSP,
 }
+
+
+def dashboard_csp() -> str:
+    """The page's policy: `DASHBOARD_CSP`, plus Ko‘z live video's relay in connect-src when it
+    answers on another origin (`KOZ_VIDEO_WHEP` with a scheme, a laptop's
+    `http://127.0.0.1:8889/`; docs/KOZ.md §13). On a server it is `/koz-video/` on this site."""
+    parts = urlsplit(getattr(django_settings, "KOZ_VIDEO_WHEP", "") or "")
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return DASHBOARD_CSP
+    origin = f"{parts.scheme}://{parts.netloc}"
+    return DASHBOARD_CSP.replace("connect-src 'self' ", f"connect-src 'self' {origin} ", 1)
 
 
 class SpaWhiteNoiseMiddleware(WhiteNoiseMiddleware):
@@ -142,4 +155,5 @@ def dashboard_index(request, *args, **kwargs):
             response["ETag"] = etag
     for header, value in DASHBOARD_HEADERS.items():
         response[header] = value
+    response["Content-Security-Policy"] = dashboard_csp()
     return response

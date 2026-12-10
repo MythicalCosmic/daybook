@@ -1,0 +1,17 @@
+# Models, recordings and local runs never go into git.
+*.onnx
+*.ts
+*.mp4
+/data/
+
+# The GPU environment of ./koz-gpu (onnxruntime-gpu and NVIDIA wheels)
+.venv-gpu/
+
+# Keys and certificates a local test may write here: never in git.
+*.key
+*.crt
+*.pem
+
+# The Windows build (packaging/windows): PyInstaller's work and output, the fetched models.
+/build/
+/dist/
