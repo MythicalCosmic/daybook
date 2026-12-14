@@ -535,6 +535,7 @@ def cmd_worker(args) -> int:
         args.no_supervisor = True
         return cmd_run(args)
     supervision = Supervision.from_info(link.info)
+    supervision.on_sent = lambda froms: link.send(sent=froms)  # those pauses are in Daybook
     stop = threading.Event()
     heart = Heart(link, frozen_file=_paths()["logs"] / "koz-hang.txt")
     heart.stamp("startup", STARTUP_S)
@@ -679,7 +680,8 @@ def run_box(
     )
     if client is not None and agent.agent_info is None:
         agent.agent_info = settings.agent  # until the first config/ (the box's id for §12.1)
-    agent.supervision = supervision
+    if supervision is not None:
+        agent.supervision = supervision
     stamp()
     status = StatusServer(agent, host=args.host, port=args.port or settings.status_port)
     try:

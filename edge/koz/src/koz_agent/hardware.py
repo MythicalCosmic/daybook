@@ -197,22 +197,90 @@ def _windows_cores() -> int | None:
 
 
 def ram_gb() -> float | None:
-    if sys.platform == "win32":
-
-        class MemoryStatus(ctypes.Structure):
-            _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32)] + [
-                (name, ctypes.c_uint64)
-                for name in ("total", "avail", "pf", "pf_avail", "virt", "virt_avail", "ext")
-            ]
-
-        status = MemoryStatus()
-        status.length = ctypes.sizeof(MemoryStatus)
-        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):  # type: ignore[attr-defined]
-            return None
-        total = status.total
-    else:
-        total = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    total, _free = memory()
     return round(total / 2**30, 1) if total else None
+
+
+class _MemoryStatus(ctypes.Structure):  # MEMORYSTATUSEX
+    _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32)] + [
+        (name, ctypes.c_uint64)
+        for name in ("total", "avail", "pf", "pf_avail", "virt", "virt_avail", "ext")
+    ]
+
+
+class _ProcessMemory(ctypes.Structure):  # PROCESS_MEMORY_COUNTERS
+    _fields_ = [("cb", ctypes.c_uint32), ("page_faults", ctypes.c_uint32)] + [
+        (name, ctypes.c_size_t)
+        for name in (
+            "peak_working_set",
+            "working_set",
+            "quota_peak_paged",
+            "quota_paged",
+            "quota_peak_nonpaged",
+            "quota_nonpaged",
+            "pagefile",
+            "peak_pagefile",
+        )
+    ]
+
+
+def memory() -> tuple[int | None, int | None]:
+    """The PC's RAM in bytes: (total, available now). Cheap: one call, or one small file."""
+    try:
+        if sys.platform == "win32":
+            status = _MemoryStatus()
+            status.length = ctypes.sizeof(_MemoryStatus)
+            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):  # type: ignore[attr-defined]
+                return None, None
+            return int(status.total), int(status.avail)
+        found: dict[str, int] = {}
+        with open("/proc/meminfo", encoding="ascii") as fh:
+            for line in fh:
+                key, _, value = line.partition(":")
+                if key in ("MemTotal", "MemAvailable"):
+                    found[key] = int(value.split()[0]) * 1024
+        return found.get("MemTotal"), found.get("MemAvailable")
+    except (OSError, ValueError, AttributeError):
+        try:
+            return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES"), None
+        except (OSError, ValueError, AttributeError):
+            return None, None
+
+
+def process_memory() -> int | None:
+    """This process's memory in use (its resident set / working set), in bytes."""
+    try:
+        if sys.platform == "win32":
+            kernel32 = ctypes.WinDLL("kernel32")  # type: ignore[attr-defined]
+            kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+            kernel32.K32GetProcessMemoryInfo.argtypes = [
+                ctypes.c_void_p,
+                ctypes.POINTER(_ProcessMemory),
+                ctypes.c_uint32,
+            ]
+            kernel32.K32GetProcessMemoryInfo.restype = ctypes.c_int
+            counters = _ProcessMemory()
+            counters.cb = ctypes.sizeof(_ProcessMemory)
+            process = kernel32.GetCurrentProcess()
+            if not kernel32.K32GetProcessMemoryInfo(process, ctypes.byref(counters), counters.cb):
+                return None
+            return int(counters.working_set)
+        with open("/proc/self/statm", encoding="ascii") as fh:
+            return int(fh.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+    except (OSError, ValueError, AttributeError, IndexError):
+        return None
+
+
+@functools.lru_cache(maxsize=1)
+def os_label() -> str:
+    """``Windows 10 (19045)``, ``Windows 11 (26100)``: the system and its build (health, §14.5);
+    ``Linux 6.12.1``."""
+    name = _os_name()
+    if platform.system() == "Windows":
+        build = platform.version().split(".")[-1]
+        if build.isdigit():
+            return f"{name} ({build})"
+    return name
 
 
 # --- the graphics adapters ----------------------------------------------------------------------

@@ -26,6 +26,8 @@ from .clock import Clock, iso, iso_ms, parse_iso
 from .cpu import CpuMeter
 from .detectors import Detector
 from .frames import Frame
+from .health import Supervision
+from .health import payload as health_payload
 from .heat import Heatmaps
 from .incidents import IncidentEngine
 from .lanes import LANES, Lane, Stopper, Turns, pushes_in
@@ -240,6 +242,8 @@ class Agent:
         }
         self.server_skew_s: float | None = None
         self.hardware: dict | None = None  # this PC and the detector plan (§12.4), from ``run``
+        self.supervision = Supervision()  # what the supervisor said (``run`` gives its own)
+        self._health_sent: list[dict] = []  # the pauses in the live/ on its way
         self.cpu = CpuMeter()
         self._cpu_value = 0
         self._cpu_at = -1e9
@@ -780,7 +784,7 @@ class Agent:
         return bool(self.ffmpeg and self.video_encoder)
 
     def _send_live(self, now: float) -> None:
-        reply = self.client.live(self._live_payload(now))
+        reply = self.client.live(self._with_health(self._live_payload(now)))
         self.counters["lives_sent"] += 1
         asked = {}
         for item in reply.get("video") or []:
@@ -809,9 +813,32 @@ class Agent:
                 pass
         self._after_live(reply, now)
 
+    def health(self) -> dict:
+        """``agent.health`` (§14.5): the supervisor's word, this PC, the plan, the cameras."""
+        with self.lock:
+            analysed = sum(1 for cam in self.cams.values() if cam.cfg.enabled)
+            cameras = len(self.cams)
+        return health_payload(
+            self.supervision,
+            hardware=self.hardware,
+            budget=self.scheduler.max_per_s,
+            analysed=analysed,
+            decoding=self.decoding,
+            cameras=cameras,
+        )
+
+    def _with_health(self, payload: dict) -> dict:
+        health = self.health()
+        self._health_sent = health["paused"]
+        payload.setdefault("agent", {})["health"] = health
+        return payload
+
     def _after_live(self, reply: dict, now: float) -> None:
         """``fast`` (§5.5): the branch's live page is open, so ``live/`` every second. A camera
-        just asked for (watched, or as video) opens its stream at once (§14.7)."""
+        just asked for (watched, or as video) opens its stream at once (§14.7). The pauses this
+        live/ carried got their 200: they are dropped (§14.4)."""
+        sent, self._health_sent = self._health_sent, []
+        self.supervision.sent(sent)
         self.fast = bool(reply.get("fast"))
         if self.fast:
             self._next["live"] = min(self._next["live"], now + LIVE_WATCHED_S)
@@ -1194,6 +1221,7 @@ class Agent:
                 "encoder": self.encoder,
                 "cpu": self._cpu_now(now),
                 "rules": asdict(self.rules),
+                "health": self.health(),
                 "cameras": cameras,
                 "totals": totals,
                 "events": list(self.events_log)[:12],
