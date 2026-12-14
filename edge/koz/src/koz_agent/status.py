@@ -240,9 +240,18 @@ class StatusServer:
                 self.end_headers()
                 self.close_connection = True
                 period = 1.0 / status.mjpeg_fps
+                still, still_at = None, 0.0
                 while not status._stop.is_set():
                     started = time.monotonic()
-                    jpeg = status.agent.preview_jpeg(key)
+                    # A closed camera (§14.7) shows its last snapshot, sent again only when it
+                    # changes (or every 10 s), instead of opening its stream for this page.
+                    shown = status.agent.still_of(key)
+                    if shown is not None and shown is still and started - still_at < 10.0:
+                        status._stop.wait(0.5)
+                        continue
+                    jpeg = shown if shown is not None else status.agent.preview_jpeg(key)
+                    if shown is not None:
+                        still, still_at = shown, started
                     if jpeg:
                         self.wfile.write(
                             b"--kozframe\r\nContent-Type: image/jpeg\r\nContent-Length: "

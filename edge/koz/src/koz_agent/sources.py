@@ -3,6 +3,11 @@
 Each source reads on its own thread and keeps only the latest frame. Capture sources demux and
 decode every packet (an H.264 stream cannot skip frames) but convert to BGR only at ``want_fps``,
 which is most of the cost. A lost stream reconnects with a growing pause (1 s … 60 s).
+
+An NVR channel's stream can be closed on purpose while nobody needs the camera (§14.7: the agent
+decides): its thread then reads nothing until ``open``, and the camera keeps its last known size
+and whether it worked, so the inventory still describes it (the NVR's own picture, fetched for
+its snapshot, tells both when the stream never opened).
 """
 
 from __future__ import annotations
@@ -37,6 +42,7 @@ class Source:
     """A camera (or something that looks like one)."""
 
     kind = "base"
+    can_close = False  # its stream may be closed while nobody needs it (§14.7): NVR channels
 
     def __init__(self, key: str, name: str, clock: Clock | None = None) -> None:
         if not KEY.match(key):
@@ -46,6 +52,10 @@ class Source:
         self.clock = clock or SystemClock()
         self.channel: int | None = None
         self.error: str | None = None
+        self.known_size: tuple[int, int] | None = None  # the last size seen, frame or picture
+        self.closed = False  # closed on purpose: nobody needs this camera now (§14.7)
+        self.known_online = False  # while closed: it worked when closed, or its picture came
+        self.picture_ok: bool | None = None  # whether the NVR's last picture of it came
         self._frame: Frame | None = None
         self._seq = 0
         self._fps_in = 0.0
@@ -54,18 +64,48 @@ class Source:
 
     def stop(self) -> None: ...
 
+    def close(self) -> None:
+        """Stop reading the stream until ``open`` (only sources that ``can_close``)."""
+
+    def open(self) -> None:
+        """Read the stream again after ``close``."""
+
+    @property
+    def decoding(self) -> bool:
+        """Whether this source reads and decodes a stream right now (health's ``decoding``)."""
+        return False
+
     def latest(self) -> Frame | None:
         return self._frame
 
     @property
     def online(self) -> bool:
+        if self.closed:
+            return self.known_online
         frame = self._frame
         return frame is not None and self.clock.time() - frame.t < 10.0 and self.error is None
 
     @property
     def size(self) -> tuple[int, int] | None:
         frame = self._frame
-        return (frame.w, frame.h) if frame is not None else None
+        return (frame.w, frame.h) if frame is not None else self.known_size
+
+    def saw_picture(self, w: int, h: int) -> bool:
+        """The NVR's own picture of this camera came (its snapshot). A closed camera is online
+        again; a camera whose stream never gave a frame takes its size. True for a new size."""
+        self.picture_ok = True
+        if self.closed:
+            self.known_online = True
+        if self.known_size is None and w > 0 and h > 0:
+            self.known_size = (int(w), int(h))
+            return True
+        return False
+
+    def missed_picture(self) -> None:
+        """The NVR had no picture of this camera: a closed one counts as offline."""
+        self.picture_ok = False
+        if self.closed:
+            self.known_online = False
 
     @property
     def fps_in(self) -> float:
@@ -88,6 +128,7 @@ class Source:
         self._seq += 1
         previous = self._frame
         self._frame = Frame(image=image, t=t, seq=self._seq)
+        self.known_size = (int(image.shape[1]), int(image.shape[0]))
         if previous is not None and t > previous.t:
             inst = 1.0 / (t - previous.t)
             self._fps_in = inst if self._fps_in == 0 else 0.9 * self._fps_in + 0.1 * inst
@@ -138,6 +179,26 @@ class CaptureSource(Source):
             self._thread.join(timeout=5)
             self._thread = None
 
+    def close(self) -> None:
+        if not self.can_close or self.closed:
+            return
+        self.known_online = self.online or bool(self.picture_ok)
+        self.closed = True
+        self.error = None
+        self._frame = None  # nothing stale is shown as live; the size stays in known_size
+        self._wake.set()
+
+    def open(self) -> None:
+        if not self.closed:
+            return
+        self.closed = False
+        self._wake.set()
+
+    @property
+    def decoding(self) -> bool:
+        thread = self._thread
+        return thread is not None and thread.is_alive() and not self.closed
+
     def wake(self) -> None:
         """Cut the current reconnect pause short."""
         self._wake.set()
@@ -167,7 +228,15 @@ class CaptureSource(Source):
     def _run(self) -> None:
         attempt = 0
         while not self._stop.is_set():
+            if self.closed:  # nobody needs this camera: read nothing until open()
+                self._wake.wait(60.0)
+                self._wake.clear()
+                attempt = 0
+                continue
             cap = self._open()
+            if self.closed:
+                cap.release()
+                continue
             if not cap.isOpened():
                 self.error = "cannot open the stream"
                 log.warning("%s: cannot open %s", self.key, self.display_target)
@@ -194,7 +263,7 @@ class CaptureSource(Source):
             frame_s = 1.0 / fps if self.paced and 1.0 <= fps <= 120.0 else 0.0
             last_retrieve = 0.0
             next_grab = time.monotonic()
-            while not self._stop.is_set():
+            while not self._stop.is_set() and not self.closed:
                 if frame_s:
                     delay = next_grab - time.monotonic()
                     if delay > 0 and self._stop.wait(delay):
@@ -210,12 +279,14 @@ class CaptureSource(Source):
                 if now - last_retrieve < 1.0 / max(0.5, self.want_fps):
                     continue
                 ok, image = cap.retrieve()
-                if not ok or image is None:
+                if not ok or image is None or self.closed:
                     continue
                 last_retrieve = now
                 self.error = None
                 self._publish(image, now)
             cap.release()
+            if self.closed:
+                continue
             if not self._stop.is_set() and self._pause(1.0):
                 break
 
@@ -236,6 +307,7 @@ class NvrSource(CaptureSource):
     good. A stream that worked once and drops is an outage, never a reason to switch."""
 
     kind = "nvr"
+    can_close = True
 
     def __init__(
         self,
@@ -363,6 +435,11 @@ class SimSource(Source):
         if self._thread is not None:
             self._thread.join(timeout=5)
             self._thread = None
+
+    @property
+    def decoding(self) -> bool:
+        thread = self._thread
+        return not self.threaded or (thread is not None and thread.is_alive())
 
     def _run(self) -> None:
         period = 1.0 / self.render_fps

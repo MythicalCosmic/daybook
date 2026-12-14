@@ -64,6 +64,8 @@ FRAME_MAX_WIDTH = 960
 FRAME_MAX_AGE_S = 1.0  # a picture not sent within 1 s gives way to the next (§14.8)
 SNAPSHOT_MAX_BYTES = 1_500_000
 START_STAGGER_S = 0.15
+STREAM_IDLE_S = 20.0  # an NVR camera nobody needs is closed after this long (§14.7)
+SIZE_NEWS_S = 30.0  # a camera's size learnt later goes to Daybook within this (the inventory)
 PREDICT_MAX_S = 1.0  # predicted frames (§12.2 ``predict=1``) at most this long after analysis
 PREDICT_SHIFT_S = 0.6  # and boxes moved by at most this much of their velocity
 
@@ -120,6 +122,9 @@ class Cam:
         self.boxes_sent_seq = -1
         self.next_record_at = 0.0
         self.error: str | None = None
+        self.needed_at = 0.0  # when its stream was last needed (§14.7)
+        self.sent_size: tuple[int, int] | None = None  # the size the last inventory told
+        self.snapshot_jpeg: bytes | None = None  # its last snapshot (the status page, closed)
 
     @property
     def name(self) -> str:
@@ -248,6 +253,9 @@ class Agent:
         self._need_inventory = True
         self._need_config = True
         self._inventory_sent = False  # pictures and bulk wait for Daybook to know the cameras
+        self._streams_lock = threading.Lock()
+        for cam in self.cams.values():
+            cam.needed_at = self.started_at
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
 
@@ -289,6 +297,7 @@ class Agent:
                 self._snapshot_soon(key, now)
             self.config_version = cfg.get("config_version")
             self._apply_rules()
+        self.streams_tick(now)
         if not from_cache and self.config_cache is not None:
             try:
                 self.config_cache.parent.mkdir(parents=True, exist_ok=True)
@@ -352,6 +361,57 @@ class Agent:
     def _watchers_changed(self) -> None:
         with self.lock:
             self._apply_rules()
+        self.streams_tick()
+
+    # --- only the streams it needs (§14.7) -------------------------------------------------
+
+    def needed_streams(self) -> set[str]:
+        """The cameras whose stream must be open: enabled (analysed), watched (frames or video,
+        here or through Daybook), recorded, or with a clip to cut."""
+        with self.lock:
+            keys = {key for key, cam in self.cams.items() if cam.cfg.enabled}
+            keys |= self.watch
+            keys |= _camera_keys(self.video) | _camera_keys(self.video_asked)
+            keys |= {str(job.get("key")) for job in self.pending_clips.values()}
+            if self.recorder is not None:
+                keys |= self.recorder.wanted
+        keys |= set(self.hub.wanted_fps())
+        return keys
+
+    def streams_tick(self, now: float | None = None) -> None:
+        """Open a closed camera that is needed at once; close one nobody has needed for
+        ``STREAM_IDLE_S`` (its snapshot then comes from the NVR's own picture)."""
+        now = self.clock.time() if now is None else now
+        needed = self.needed_streams()
+        with self._streams_lock:
+            for key, cam in self.cams.items():
+                source = cam.source
+                if not getattr(source, "can_close", False):
+                    continue
+                if key in needed:
+                    cam.needed_at = now
+                    if source.closed:
+                        source.open()
+                        log.info("%s: stream opened (needed)", key)
+                elif not source.closed and now - cam.needed_at >= STREAM_IDLE_S:
+                    source.close()
+                    log.info("%s: stream closed (not needed); its snapshot comes from the NVR", key)
+
+    @property
+    def decoding(self) -> int:
+        """Streams open now (health's ``decoding``)."""
+        return sum(1 for cam in self.cams.values() if getattr(cam.source, "decoding", False))
+
+    def _sizes_tick(self, now: float) -> None:
+        """A camera whose size was learnt after the inventory (its stream opened late, or the
+        NVR's picture told it) goes to Daybook within ``SIZE_NEWS_S``: the zone editor needs it."""
+        if not self._inventory_sent:
+            return
+        if any(
+            cam.source.size is not None and cam.source.size != cam.sent_size
+            for cam in self.cams.values()
+        ):
+            self._next["inventory"] = min(self._next["inventory"], now + SIZE_NEWS_S)
 
     def _snapshot_soon(self, key: str, now: float) -> None:
         cam = self.cams.get(key)
@@ -494,6 +554,8 @@ class Agent:
             )
 
     def housekeeping(self, now: float) -> None:
+        self.streams_tick(now)
+        self._sizes_tick(now)
         with self.lock:
             for cam in self.cams.values():
                 rows = cam.stats.close_until(now)
@@ -621,7 +683,10 @@ class Agent:
             and any(cam.source.latest() is None for cam in self.cams.values())
         ):
             return False  # wait a moment for the cameras to give their size
-        reply = self.client.cameras([cam.source.describe() for cam in self.cams.values()])
+        described = [cam.source.describe() for cam in self.cams.values()]
+        reply = self.client.cameras(described)
+        for cam, line in zip(self.cams.values(), described, strict=True):
+            cam.sent_size = (line["w"], line["h"]) if line.get("w") and line.get("h") else None
         with self.lock:
             for item in reply.get("cameras") or []:
                 cam = self.cams.get(item.get("key"))
@@ -704,10 +769,12 @@ class Agent:
         self._after_live(reply, now)
 
     def _after_live(self, reply: dict, now: float) -> None:
-        """``fast`` (§5.5): the branch's live page is open, so ``live/`` every second."""
+        """``fast`` (§5.5): the branch's live page is open, so ``live/`` every second. A camera
+        just asked for (watched, or as video) opens its stream at once (§14.7)."""
         self.fast = bool(reply.get("fast"))
         if self.fast:
             self._next["live"] = min(self._next["live"], now + LIVE_WATCHED_S)
+        self.streams_tick(now)
 
     def _fetch_jobs(self, now: float) -> None:
         jobs = self.client.jobs()
@@ -862,6 +929,7 @@ class Agent:
 
                 image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
                 if image is not None:
+                    cam.source.saw_picture(int(image.shape[1]), int(image.shape[0]))
                     return encode_jpeg(
                         apply_masks(image, cam.zones),
                         max_bytes=SNAPSHOT_MAX_BYTES,
@@ -870,6 +938,8 @@ class Agent:
                     )
         frame = cam.source.latest()
         if frame is None:
+            if cam.source.kind == "nvr" and self.nvr_snapshot is not None:
+                cam.source.missed_picture()
             return None
         return encode_jpeg(
             apply_masks(frame.image, cam.zones),
@@ -892,6 +962,7 @@ class Agent:
                 self._snapshot_next(cam, due, now + wait)
                 continue
             cam.snapshot_misses = 0
+            cam.snapshot_jpeg = jpeg  # what a closed camera's tile shows on the status page
             self.client.snapshot(cam.key, jpeg)
             self.turns.turned("bulk")
             cam.last_snapshot_at = now
@@ -1042,6 +1113,7 @@ class Agent:
                         "watched": cam.key in self.watch,
                         "video": self.video[cam.key].status() if cam.key in self.video else None,
                         "precise": cam.key in self.precise,
+                        "closed": cam.source.closed,
                         "recording": bool(self.recorder and cam.key in self.recorder.wanted),
                         "error": cam.error or cam.source.error,
                         "open": cam.incidents.open_incidents(),
@@ -1189,13 +1261,21 @@ class Agent:
             return None
         return self.heat.get(key, self.clock.time())
 
+    def still_of(self, key: str) -> bytes | None:
+        """A closed camera's last snapshot (masked), shown on the status page instead of opening
+        its stream (§14.7); None for a camera whose stream is open."""
+        cam = self.cams.get(key)
+        if cam is None or not cam.source.closed:
+            return None
+        return cam.snapshot_jpeg
+
     def preview_jpeg(self, key: str, *, max_width: int = 960) -> bytes | None:
         cam = self.cams.get(key)
         if cam is None:
             return None
         frame = cam.source.latest()
         if frame is None:
-            return None
+            return self.still_of(key)
         with self.lock:
             result = cam.fresh_result(self.clock.time()) if cam.cfg.enabled else None
             zones = cam.zones
@@ -1209,8 +1289,12 @@ class Agent:
     # --- running for real -----------------------------------------------------------------
 
     def start(self) -> None:
-        # Streams open one after another, 150 ms apart: 24 RTSP openings (each probes its
-        # stream) at once are a CPU spike for this PC and a burst for the NVR.
+        # Every stream opens at the start (its size and state for the inventory); the ones
+        # nobody needs close STREAM_IDLE_S later (§14.7). They open one after another, 150 ms
+        # apart: 24 RTSP openings (each probes its stream) at once are a CPU spike for this PC
+        # and a burst for the NVR.
+        for cam in self.cams.values():
+            cam.needed_at = self.clock.time()
         captures = 0
         for cam in self.cams.values():
             if cam.source.kind in ("nvr", "rtsp", "file") and captures:
@@ -1286,6 +1370,11 @@ class Agent:
             cam.source.stop()
         if self.recorder is not None:
             self.recorder.close()
+
+
+def _camera_keys(mapping) -> set[str]:
+    """The camera keys of a map keyed by camera (or by camera and quality)."""
+    return {key if isinstance(key, str) else str(key[0]) for key in mapping}
 
 
 def _name_of(detector) -> str | None:
