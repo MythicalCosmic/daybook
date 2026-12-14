@@ -6,6 +6,9 @@
 - ``/mjpeg/<key>``: a live MJPEG preview with boxes and zones; ``/frame/<key>.jpg``: one picture.
 - ``/local/hello``, ``/local/stream`` and ``/local/heatmap``: the same-PC live view of contract §12
   for a Daybook dashboard open in a browser on this PC.
+- ``POST /api/stop`` and ``POST /api/restart`` (§14.6): ``koz-agent stop`` and ``restart``, with
+  the header ``X-Koz-Local: <local.key>``; never from a browser (a request with an ``Origin`` is
+  refused, and so is the preflight a page would need for the header). 202.
 
 Requests whose ``Host`` is not this machine's loopback are refused, so a web page elsewhere cannot
 read the cameras through the browser (DNS rebinding). ``/local/*`` also refuses a browser request
@@ -14,15 +17,18 @@ from any origin but the paired Daybook and ``http://127.0.0.1``/``http://localho
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import threading
 import time
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .clock import iso_ms
+from .control import HEADER
 from .local import PING_S, origin_allowed, parse_stream_query, ping
 
 log = logging.getLogger(__name__)
@@ -61,12 +67,16 @@ class StatusServer:
         port: int = 8737,
         mjpeg_fps: float = 6.0,
         hardware: dict | None = None,
+        local_key: str | None = None,
+        on_control: Callable[[str], object] | None = None,
     ) -> None:
         self.agent = agent
         self.host = host
         self.port = port
         self.mjpeg_fps = mjpeg_fps
         self.hardware = hardware  # this PC and the detector plan, for /api/status (``run``)
+        self.local_key = local_key  # §14.6: the key of POST /api/stop and /api/restart…
+        self.on_control = on_control  # …and what they do: ``"stop"`` or ``"restart"``
         self._server: ThreadingHTTPServer | None = None
         self._stop = threading.Event()
         self.turned_at = time.monotonic()
@@ -120,6 +130,30 @@ class StatusServer:
 
             def do_HEAD(self) -> None:
                 self.do_GET()
+
+            def do_POST(self) -> None:
+                """§14.6: stop or restart the box, for ``koz-agent stop`` and ``restart``."""
+                length = int(self.headers.get("Content-Length") or 0)
+                if 0 < length <= 65536:
+                    self.rfile.read(length)
+                if not self._allowed():
+                    self._send(403, b"forbidden", "text/plain")
+                    return
+                path = unquote(urlsplit(self.path).path)
+                action = {"/api/stop": "stop", "/api/restart": "restart"}.get(path)
+                if action is None or status.on_control is None:
+                    self._send(404, b"not found", "text/plain")
+                    return
+                if self.headers.get("Origin") is not None or not status.key_ok(
+                    self.headers.get(HEADER)
+                ):
+                    self._send(403, b"forbidden", "text/plain")  # a web page, or no key
+                    return
+                body = json.dumps({"ok": True, "action": action}).encode()
+                self._send(202, body, "application/json; charset=utf-8")
+                threading.Thread(
+                    target=status.on_control, args=(action,), name="koz-control", daemon=True
+                ).start()
 
             def do_OPTIONS(self) -> None:
                 path = unquote(urlsplit(self.path).path)
@@ -285,6 +319,11 @@ class StatusServer:
         ).start()
         log.info("status page on http://%s:%d", self.host, self.port)
         return self.port
+
+    def key_ok(self, given: str | None) -> bool:
+        if not self.local_key or not given:
+            return False
+        return hmac.compare_digest(given.strip().encode(), self.local_key.encode())
 
     def loop_turns(self) -> dict[str, float]:
         """For the heartbeat: when the status page's loop last turned."""

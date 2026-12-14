@@ -5,8 +5,9 @@ koz-agent setup                                        # pair, the NVR, start wi
 koz-agent pair https://daybook.example KOZ-7F3K-92QD   # once, stores the token locally
 koz-agent nvr set 192.168.0.250                        # asks for the NVR user and password
 koz-agent sources                                      # NVR channels, RTSP sources, scenes
-koz-agent run                                          # the service; status page on :8737
+koz-agent run                                          # the box (supervised, §14); page on :8737
 koz-agent run --scene rush                             # the generated scene, no cameras needed
+koz-agent status | stop | restart                      # the running box (§14.1)
 koz-agent selftest                                     # model, speed, server reachability
 koz-agent speed                                        # this PC and the detector run chooses
 """
@@ -597,6 +598,7 @@ def run_box(
     local API asked for a restart. Raises ``CannotRun``."""
     from .agent import Agent, CameraConfig
     from .client import DaybookClient
+    from .control import local_key
     from .detectors import MIN_BUDGET, DetectorError, Replanner, SimDetector, plan_detectors
     from .heartbeat import STARTUP_S
     from .logutil import setup_logging
@@ -683,7 +685,19 @@ def run_box(
     if supervision is not None:
         agent.supervision = supervision
     stamp()
-    status = StatusServer(agent, host=args.host, port=args.port or settings.status_port)
+
+    def control(action: str) -> None:  # §14.6: koz-agent stop / restart
+        log.info("the local API asked for a %s", action)
+        exit_code[0] = EXIT_RESTART if action == "restart" else EXIT_STOP
+        stop.set()
+
+    status = StatusServer(
+        agent,
+        host=args.host,
+        port=args.port or settings.status_port,
+        local_key=local_key(paths["root"], create=True),
+        on_control=control,
+    )
     try:
         port = status.start()
     except OSError as exc:
@@ -777,6 +791,101 @@ def _use_plan(agent, status, args, settings, detectors, sim) -> dict:
         name=pool.full_name if pool is not None else agent.detector_name,
     )
     return plan
+
+
+# --- status, stop, restart (§14.1, §14.6) ------------------------------------------------------
+
+
+def _own_console() -> bool:
+    """Windows: this console window was opened for this command alone (a Start-menu shortcut),
+    so it closes the moment the command ends."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+
+        processes = (ctypes.c_uint32 * 4)()
+        return ctypes.windll.kernel32.GetConsoleProcessList(processes, 4) == 1  # type: ignore[attr-defined]
+    except (OSError, AttributeError):
+        return False
+
+
+def _hold() -> None:
+    """Keep a window opened for this command until Enter, so its answer can be read."""
+    try:
+        interactive = sys.stdin is not None and sys.stdin.isatty()
+    except (AttributeError, ValueError):
+        interactive = False
+    if interactive and _own_console():
+        with contextlib.suppress(EOFError, KeyboardInterrupt):
+            input("\nOynani yopish uchun Enter bosing (press Enter to close)… ")
+
+
+def _box_port() -> tuple[Path, int, object]:
+    from .settings import Settings
+
+    paths = _paths()
+    settings = Settings.load(paths["settings"])
+    return paths["root"], settings.status_port, settings
+
+
+def cmd_status(args) -> int:
+    """``status``: whether the box runs, since when, its worker and its last stop; 0 when it
+    runs, 3 when it doesn't (as ``systemctl status``)."""
+    from .control import state, state_lines
+
+    root, port, _settings = _box_port()
+    found = state(root, port)
+    if args.json:
+        _print(json.dumps(found, ensure_ascii=False, indent=2))
+    else:
+        for line in state_lines(found):
+            _print(line)
+        _hold()
+    return 0 if found["running"] else 3
+
+
+def cmd_stop(_args) -> int:
+    from .control import stop_box
+
+    root, port, _settings = _box_port()
+    said = stop_box(root, port)
+    _print(
+        {
+            "not_running": "Ko‘z ishlamayapti (Ko‘z is not running).",
+            "stopped": "Ko‘z to‘xtatildi (Ko‘z stopped).",
+            "ended": "Ko‘z javob bermadi va to‘xtatildi (Ko‘z did not answer and was ended).",
+            "failed": "Ko‘zni to‘xtatib bo‘lmadi (could not stop Ko‘z).",
+        }[said]
+    )
+    _hold()
+    return 1 if said == "failed" else 0
+
+
+def cmd_restart(_args) -> int:
+    from .control import restart_box, status_url
+    from .firstrun import has_cameras
+    from .instance import running
+
+    root, port, settings = _box_port()
+    if not running(root) and not has_cameras(settings):
+        _print("Hali sozlanmagan (not set up yet): «Ko‘z sozlash» (koz-agent setup).")
+        _hold()
+        return 2
+    _print("Ko‘z qayta ishga tushirilmoqda (restarting Ko‘z)…")
+    said = restart_box(root, port)
+    _print(
+        {
+            "restarted": "Ko‘z qayta ishga tushdi (Ko‘z restarted).",
+            "started": "Ko‘z fonda ishga tushdi (Ko‘z started in the background).",
+            "starting": "Ko‘z fonda ishga tushmoqda (Ko‘z is starting in the background).",
+            "failed": "Ko‘zni qayta ishga tushirib bo‘lmadi (could not restart Ko‘z).",
+        }[said]
+    )
+    if said != "failed":
+        _print(f"Holat sahifasi (status page): {status_url(port)}")
+    _hold()
+    return 1 if said == "failed" else 0
 
 
 RECORD_MAX_MINUTES = 30.0
@@ -1230,6 +1339,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="run the box in this one process (tests, debugging): nothing starts it again",
     )
     p.set_defaults(func=cmd_run)
+
+    p = sub.add_parser("status", help="is the box running, since when, and its last stop")
+    p.add_argument("--json", action="store_true", help="as JSON")
+    p.set_defaults(func=cmd_status)
+
+    p = sub.add_parser("stop", help="stop the running box")
+    p.set_defaults(func=cmd_stop)
+
+    p = sub.add_parser("restart", help="restart the box (start it when it isn't running)")
+    p.set_defaults(func=cmd_restart)
 
     p = sub.add_parser("worker")  # the supervisor's child (§14.1): not for people, no help line
     _run_options(p, SCENES)
