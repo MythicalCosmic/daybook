@@ -139,7 +139,7 @@ Save, then press Test if the page has one (it answers 200). Then check:
 
 ## Ko‘z live video
 
-A camera opened in Ko‘z's live view plays as real video (about 15 frames a second, under a second behind) when the server runs the video relay (docs/KOZ.md §13). Without it the live view shows pictures twice a second, as before. The relay is MediaMTX (`koz-video` in docker-compose.prod.yml, its settings in `deploy/koz-video/mediamtx.yml`); it passes video through while someone watches and stores nothing.
+Every camera on screen in Ko‘z's live view plays as real video when the server runs the video relay (docs/KOZ.md §13): the one in focus at about 15 frames a second, the wall's tiles at 8, with the people's boxes drawn in by a 0.4 box. Without it the live view shows pictures twice a second, as before. The relay is MediaMTX (`koz-video` in docker-compose.prod.yml, its settings in `deploy/koz-video/mediamtx.yml`); it passes video through while someone watches and stores nothing.
 
 **In `.env`** (letters and digits only for the two secrets, e.g. `openssl rand -hex 24`):
 
@@ -153,7 +153,9 @@ A camera opened in Ko‘z's live view plays as real video (about 15 frames a sec
 
 **Start it** with the extra profile, and restart Caddy (its file changed): `docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile app --profile video up -d`, then `… restart caddy`. The relay's log (`… logs koz-video`) shows the SRT listener on 8890 and WebRTC on 8889 and 8189. Docker opens 8890/udp, 8189/udp and 8189/tcp by itself (ufw doesn't see Docker's ports); a firewall in front of the server (the hosting provider's) must let them through.
 
-**Check**: in the dashboard, open a camera of a box that runs 0.3 or newer: the picture turns into video within a few seconds and the box's status page shows the camera's `video` with its frames a second. Each watched camera uses about 0.5–1 Mbit/s of the pharmacy's upload and the same of the server's.
+**Check**: in the dashboard, open a camera of a box that runs 0.3 or newer: the picture turns into video within a few seconds and the box's status page shows the camera's `video` with its frames a second. The camera in focus uses about 1 Mbit/s of the pharmacy's upload and each tile on the wall about 0.3 (a 0.4 box, within the company's `video_kbps`, 4 Mbit/s by default, in Ko‘z › Settings); the server's download is the same, and its upload that times the people watching.
+
+**After a deploy that changes `deploy/koz-video/mediamtx.yml`** (0.10.1 added the wall's `koz/<id>/sd` paths): the file is bind-mounted and the running relay keeps the old one, and `redeploy.sh` brings up only `--profile app`, so recreate it: `docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile video up -d --force-recreate koz-video`. Videos playing at that moment drop and come back on their own within a few seconds.
 
 ## Performance
 

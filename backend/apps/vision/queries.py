@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 
 from django.db.models import QuerySet
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from apps.core.files import signed_url
 from apps.members import scope
@@ -141,6 +142,36 @@ def pending_jobs(agent: Agent, now: datetime, *, snapshots: list[str] | None = N
 # Owner shapes (§6) ---------------------------------------------------------------------------
 
 
+def interruptions(agent: Agent, now: datetime | None = None) -> list[dict]:
+    """§6.8: the box's own word on its stops and pauses, and Daybook's "offline" alerts it hasn't
+    explained (none of its own overlaps them), newest first, at most 20."""
+    now = now or timezone.now()
+    told = [dict(item) for item in agent.interruptions or [] if isinstance(item, dict)]
+    spans = []
+    for item in told:
+        start = parse_datetime(item.get("from") or "")
+        end = parse_datetime(item.get("to") or "") if item.get("to") else now
+        if start is not None and end is not None:
+            spans.append((start, end))
+    offline = Alert.objects.filter(agent=agent, kind=Alert.Kind.AGENT_OFFLINE).order_by(
+        "-started_at"
+    )[:20]
+    for alert in offline:
+        end = alert.resolved_at or now
+        if any(start <= end and alert.started_at <= stop for start, stop in spans):
+            continue
+        told.append(
+            {
+                "from": iso(alert.started_at),
+                "to": iso(alert.resolved_at),
+                "why": "offline",
+                "detail": "",
+            }
+        )
+    told.sort(key=lambda item: item.get("from") or "", reverse=True)
+    return told[:20]
+
+
 def agent_row(agent: Agent, *, cameras: int | None = None, now=None) -> dict:
     return {
         "id": agent.pk,
@@ -155,6 +186,8 @@ def agent_row(agent: Agent, *, cameras: int | None = None, now=None) -> dict:
         "paired": agent.paired,
         "cameras": cameras if cameras is not None else agent.cameras.count(),
         "created_at": iso(agent.created_at),
+        "health": agent.health or None,
+        "interruptions": interruptions(agent, now),
     }
 
 

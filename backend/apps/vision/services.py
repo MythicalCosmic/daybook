@@ -14,17 +14,18 @@ import io
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from django.db import IntegrityError, transaction
 from django.db.models import Exists, F, OuterRef
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.utils.translation import gettext as _
 from PIL import Image, UnidentifiedImageError
 
 from apps.audit import services as audit
 from apps.core import uploads
-from apps.vision import conf, live, pairing, queries, tasks, video, zones
+from apps.vision import conf, live, pairing, queries, roles, tasks, video, zones
 from apps.vision.audit_actions import VisionAction
 from apps.vision.errors import BadCode, NoCamera, NotFound, TooLarge, UnknownCamera, VisionError
 from apps.vision.models import (
@@ -214,15 +215,25 @@ def remove_agent(agent: Agent, *, by) -> None:
         _audit(VisionAction.BOX_REMOVED, agent, by, branch=agent.branch.name)
 
 
-def mark_seen(agent: Agent, *, version: str = "", cameras: dict | None = None, now=None) -> bool:
-    """At most once a minute (§5.5): write when the box was last seen, the cameras' online
-    flags, and close the box's "offline" alert when it is back. True when it wrote."""
+def mark_seen(
+    agent: Agent,
+    *,
+    version: str = "",
+    cameras: dict | None = None,
+    health: dict | None = None,
+    now=None,
+) -> bool:
+    """At most once a minute (§5.5): write when the box was last seen, its `health` (§14.5), the
+    cameras' online flags, and close the box's "offline" alert when it is back. True when it
+    wrote."""
     if not live.seen_due(agent.pk):
         return False
     now = now or timezone.now()
     changes = {"last_seen_at": now, "updated_at": now}
     if version and version != agent.version:
         changes["version"] = version[:32]
+    if health is not None:
+        changes["health"] = health
     Agent.objects.filter(pk=agent.pk).update(**changes)
     for field, value in changes.items():
         setattr(agent, field, value)
@@ -239,13 +250,172 @@ def mark_seen(agent: Agent, *, version: str = "", cameras: dict | None = None, n
     return True
 
 
+# The box's health (§14.5) and its interruptions (§6.8) --------------------------------------
+
+WHY_STOPPED = ("crash", "hang", "closed", "shutdown", "restarted", "stopped", "unknown")
+INTERRUPTIONS_KEPT = 20
+_HEALTH_INTS = (
+    "up_s",
+    "worker_up_s",
+    "restarts",
+    "ram_mb",
+    "ram_free_mb",
+    "ram_total_mb",
+    "threads",
+    "analysed",
+    "decoding",
+    "cameras",
+)
+_HEALTH_TEXTS = ("cpu_name", "engine", "adapter", "model", "precise", "os")
+_HEALTH_FLAGS = ("background", "awake")
+
+
+def _when_of(value) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        found = parse_datetime(value)
+    except ValueError:
+        return None
+    if found is None:
+        return None
+    return found if timezone.is_aware(found) else found.replace(tzinfo=UTC)
+
+
+def clean_health(raw, now: datetime) -> dict | None:
+    """What a box says about itself (§14.5), only the keys the contract names, each of its
+    type and size; `at` is when Daybook heard it. None when there is nothing usable."""
+    if not isinstance(raw, dict):
+        return None
+    found: dict = {"at": queries.iso(now)}
+    for key in _HEALTH_INTS:
+        value = raw.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value < 1e12:
+            found[key] = int(value)
+    for key in _HEALTH_TEXTS:
+        value = raw.get(key)
+        if isinstance(value, str) and value.strip():
+            found[key] = value.strip()[:120]
+    for key in _HEALTH_FLAGS:
+        if isinstance(raw.get(key), bool):
+            found[key] = raw[key]
+    budget = raw.get("budget")
+    if isinstance(budget, (int, float)) and not isinstance(budget, bool) and 0 <= budget < 1e6:
+        found["budget"] = round(float(budget), 1)
+    measured = raw.get("measured")
+    if isinstance(measured, dict):
+        rates = {
+            str(name)[:32]: round(float(rate), 1)
+            for name, rate in list(measured.items())[:10]
+            if isinstance(rate, (int, float)) and not isinstance(rate, bool) and 0 <= rate < 1e6
+        }
+        if rates:
+            found["measured"] = rates
+    last = raw.get("last_exit")
+    if isinstance(last, dict) and last.get("why") in WHY_STOPPED and _when_of(last.get("at")):
+        found["last_exit"] = {
+            "at": queries.iso(_when_of(last["at"])),
+            "why": last["why"],
+            "detail": str(last.get("detail") or "")[:300],
+        }
+    elif "last_exit" in raw:
+        found["last_exit"] = None
+    pauses = []
+    listed = raw.get("paused")
+    for item in listed if isinstance(listed, list) else []:
+        if not isinstance(item, dict):
+            continue
+        start, end = _when_of(item.get("from")), _when_of(item.get("to"))
+        if start and end and start <= end:
+            pauses.append({"from": queries.iso(start), "to": queries.iso(end)})
+    if pauses:
+        found["paused"] = pauses[:10]
+    usable = any(value is not None for key, value in found.items() if key != "at")
+    return found if usable else None
+
+
+def _told(health: dict, now: datetime) -> list[dict]:
+    """The interruptions a box's health tells about: its last stop (from when the worker
+    stopped to when this one started) and its pauses (the PC slept or froze)."""
+    told = []
+    last = health.get("last_exit")
+    if last and last["why"] != "stopped":
+        started = now - timedelta(seconds=health.get("worker_up_s") or 0)
+        told.append(
+            {
+                "from": last["at"],
+                "to": queries.iso(max(started, _when_of(last["at"]) or started)),
+                "why": last["why"],
+                "detail": last.get("detail") or "",
+            }
+        )
+    for pause in health.get("paused") or []:
+        told.append({"from": pause["from"], "to": pause["to"], "why": "paused", "detail": ""})
+    return told
+
+
+def note_interruptions(agent: Agent, health: dict | None, now: datetime) -> bool:
+    """§6.8: what the box tells about its stops and pauses joins its interruptions (the same
+    one told again is kept once); written at once, since it is rare. True when it wrote."""
+    if not health:
+        return False
+    kept = list(agent.interruptions or [])
+    changed = False
+    for item in _told(health, now):
+        start = _when_of(item["from"])
+        same = any(
+            old.get("why") == item["why"]
+            and (old_start := _when_of(old.get("from"))) is not None
+            and abs((old_start - start).total_seconds()) <= 2
+            for old in kept
+        )
+        if not same:
+            kept.append(item)
+            changed = True
+    if not changed:
+        return False
+    kept.sort(key=lambda item: item.get("from") or "", reverse=True)
+    agent.interruptions = kept[:INTERRUPTIONS_KEPT]
+    agent.health = health
+    Agent.objects.filter(pk=agent.pk).update(
+        interruptions=agent.interruptions, health=health, updated_at=now
+    )
+    return True
+
+
+def suggest_roles(company, *, branch_ids, by) -> list[dict]:
+    """POST cameras/suggest-roles/ (§6.4): cameras still `other` get the role their name
+    suggests (§4); the others are left alone. Each change is audited as a camera change."""
+    changed = []
+    with transaction.atomic():
+        rows = queries.cameras(company, branch_ids=branch_ids).filter(role=Camera.Role.OTHER)
+        for camera in rows.select_for_update(of=("self",)):
+            role = roles.role_for_name(camera.name)
+            if role == Camera.Role.OTHER:
+                continue
+            camera.role = role
+            camera.save(update_fields=["role", "updated_at"])
+            _audit(
+                VisionAction.CAMERA_CHANGED,
+                camera,
+                by,
+                camera=camera.name,
+                role=[Camera.Role.OTHER, role],
+                suggested=True,
+            )
+            changed.append({"id": camera.pk, "name": camera.name, "role": role})
+    return changed
+
+
 # Cameras ---------------------------------------------------------------------------------
 
 
 def inventory(agent: Agent, rows: list[dict], now: datetime | None = None) -> list[dict]:
-    """POST cameras/ (§5.3): upsert by key. New cameras start as `other`, off, with the box's
-    name for them; later calls update the source, size and `online`, and the name only while
-    the owner hasn't renamed it. Cameras missing from the list go offline, never away."""
+    """POST cameras/ (§5.3): upsert by key. New cameras start off, with the box's name for them
+    and the role that name suggests (§4, apps.vision.roles); later calls update the source, the
+    size (a size the box doesn't know now keeps the last one: a stream it closed, §14.7) and
+    `online`, and the name only while the owner hasn't renamed it. Cameras missing from the list
+    go offline, never away."""
     now = now or timezone.now()
     with transaction.atomic():
         existing = {camera.key: camera for camera in agent.cameras.select_for_update()}
@@ -254,20 +424,23 @@ def inventory(agent: Agent, rows: list[dict], now: datetime | None = None) -> li
             key = row["key"]
             camera = existing.get(key)
             if camera is None:
+                name = (row.get("name") or key)[:80]
                 camera = Camera(
                     company_id=agent.company_id,
                     agent=agent,
                     branch_id=agent.branch_id,
                     key=key,
-                    name=(row.get("name") or key)[:80],
+                    name=name,
+                    role=roles.role_for_name(name),
                 )
                 existing[key] = camera
             elif row.get("name") and not camera.renamed:
                 camera.name = row["name"][:80]
             camera.source = row.get("source") or ""
             camera.channel = row.get("channel")
-            camera.width = row.get("w")
-            camera.height = row.get("h")
+            if row.get("w") and row.get("h"):
+                camera.width = row["w"]
+                camera.height = row["h"]
             camera.online = bool(row.get("online", True))
             if camera.online:
                 camera.last_seen_at = now
@@ -364,14 +537,32 @@ def store_snapshot(agent: Agent, key: str, image) -> Camera:
     picture = _picture(image, max_bytes=JPEG_MAX)
     now = timezone.now()
     old = camera.snapshot.name if camera.snapshot else ""
+    fields = ["snapshot", "snapshot_at", "updated_at"]
+    if not (camera.width and camera.height):
+        # The zone editor draws on this picture in its own shape (a 4:3 NVR channel is not 16:9)
+        size = _size_of(picture)
+        if size:
+            camera.width, camera.height = size
+            fields += ["width", "height"]
     with transaction.atomic():
         camera.snapshot.save(picture.name, picture, save=False)
         camera.snapshot_at = now
-        camera.save(update_fields=["snapshot", "snapshot_at", "updated_at"])
+        camera.save(update_fields=fields)
     if old:
         storage = camera.snapshot.storage
         transaction.on_commit(lambda: storage.delete(old))
     return camera
+
+
+def _size_of(picture) -> tuple[int, int] | None:
+    try:
+        picture.seek(0)
+        with Image.open(picture) as found:
+            size = found.size
+        picture.seek(0)
+        return size
+    except UnidentifiedImageError, OSError, ValueError, AttributeError:
+        return None
 
 
 def _picture(image, *, max_bytes: int):
@@ -389,16 +580,28 @@ def _picture(image, *, max_bytes: int):
 # Live reports and frames (§5.5, §5.6) ------------------------------------------------------
 
 
+VIDEO_STATES = ("starting", "live", "slow", "failed")
+
+
 def receive_live(agent: Agent, report: dict, now: datetime | None = None) -> dict:
-    """POST live/ every 5 s: the numbers go to the cache for 30 s; `last_seen_at` is written at
-    most once a minute. Answers what the box should do next."""
+    """POST live/ (every 5 s, every second while watched or `fast`): the numbers go to the cache
+    for 30 s; `last_seen_at` and the box's `health` are written at most once a minute, its
+    interruptions at once. Answers what the box should do next, with the video the budget
+    grants (§13.2)."""
     now = now or timezone.now()
     cameras = {camera.key: camera for camera in agent.cameras.all()}
     reports = {}
+    slow = False
     for row in report.get("cameras") or []:
         camera = cameras.get(row["key"])
         if camera is None:
             continue
+        states = {
+            q: state
+            for q, state in (row.get("video") or {}).items()
+            if q in video.QUALITIES and state in VIDEO_STATES
+        }
+        slow = slow or "slow" in states.values()
         reports[camera.pk] = {
             "online": bool(row.get("online")),
             "fps": row.get("fps"),
@@ -407,40 +610,56 @@ def receive_live(agent: Agent, report: dict, now: datetime | None = None) -> dic
             "staff": row.get("staff"),
             "wait_s": row.get("wait_s"),
             "error": row.get("error"),
+            "video": states,
             "at": queries.iso(now),
         }
     box = report.get("agent") or {}
+    can_video = bool(box.get("video"))
     live.put_reports(
         agent.pk,
         {
             "version": box.get("version"),
             "fps": box.get("fps"),
             "cpu": box.get("cpu"),
-            "video": bool(box.get("video")),
+            "video": can_video,
+            "video_v": int(box.get("video_v") or 0) if can_video else 0,
         },
         reports,
     )
+    health = clean_health(box.get("health"), now)
+    note_interruptions(agent, health, now)
     mark_seen(
         agent,
         version=box.get("version") or "",
         cameras={camera_id: values["online"] for camera_id, values in reports.items()},
+        health=health,
         now=now,
     )
+    if slow:
+        live.mark_slow(agent.pk)
     watched = live.watched(camera.pk for camera in cameras.values())
-    as_video = set()
-    if box.get("video") and video.enabled() and not agent.demo:
-        as_video = live.video_watched(camera.pk for camera in cameras.values())
+    granted: set[tuple[int, str]] = set()
+    if can_video and video.enabled() and not agent.demo:
+        granted = video.allocate(agent, [camera.pk for camera in cameras.values()]).granted
+    live.put_granted(agent.pk, granted)
+    qualities = int(box.get("video_v") or 0) >= 2
     body = queries.config(agent, now)
+    entries = []
+    for camera in sorted(cameras.values(), key=lambda camera: camera.key):
+        for q in video.QUALITIES:
+            if (camera.pk, q) not in granted:
+                continue
+            entry = {"key": camera.key, "url": video.publish_url(camera, q)}
+            if qualities:
+                entry["q"] = q
+            entries.append(entry)
     return {
         "config_version": body["config_version"],
         "watch": sorted(camera.key for camera in cameras.values() if camera.pk in watched),
         "jobs": queries.pending_jobs(agent, now, snapshots=body["snapshot_requested"]),
         "server_time": queries.iso(now),
-        "video": [
-            {"key": camera.key, "url": video.publish_url(camera)}
-            for camera in sorted(cameras.values(), key=lambda camera: camera.key)
-            if camera.pk in as_video
-        ],
+        "fast": live.branch_viewed(agent.branch_id, agent.company_id),
+        "video": entries,
     }
 
 

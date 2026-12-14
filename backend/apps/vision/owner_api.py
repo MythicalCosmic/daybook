@@ -5,7 +5,9 @@
     live/?branch=                      every camera's numbers now (polled every 5 s)
     cameras/ (+ {id}/)                 cameras; PATCH name, role, enabled, zones, register_id
     cameras/{id}/frame/                the live frame (vision.video); 204 until there is one
-    cameras/{id}/video/                the live video's link and boxes (vision.video, §13)
+    cameras/{id}/video/?q=hd|sd        the live video's link and boxes (vision.video, §13)
+    videos/                            the wall's videos in one call (vision.video, §13.4a)
+    cameras/suggest-roles/             roles from the cameras' names (vision.manage, §6.4)
     cameras/{id}/snapshot/             GET the JPEG (video or manage); POST ask for a fresh one
     alerts/ (+ {id}/)                  alerts, newest first, {count, results}; {id}/clip/
     clips/ (+ {id}/)                   video receipts (vision.video): ask for one, poll it
@@ -64,7 +66,11 @@ from apps.vision.serializers import (
     VisionSettingsSerializer,
     VisionSettingsWriteSerializer,
     VisionSnapshotRequestedSerializer,
+    VisionSuggestRolesRequestSerializer,
+    VisionSuggestRolesSerializer,
     VisionVideoSerializer,
+    VisionVideosRequestSerializer,
+    VisionVideosSerializer,
 )
 from apps.vision.zones import ZoneError
 
@@ -138,6 +144,59 @@ class Scope:
         return found
 
 
+def _video_for(camera: Camera, q: str, member_id: int, allocation=None):
+    """(the WHEP link, None) when the camera's box may send it in that quality now, else
+    (None, why: `offline`, `no_video` or `budget`, §13.2)."""
+    why = video.why_not(camera)
+    if why is not None:
+        return None, why
+    found = allocation if allocation is not None else video.allocate(camera.agent)
+    if (camera.pk, q) in found.granted:
+        return video.read_info(camera, member_id, q), None
+    return None, found.denied.get((camera.pk, q), "budget")
+
+
+class VideosView(VisionOn, OwnerAPIView):
+    """The wall's videos in one call (docs/KOZ.md §13.4a)."""
+
+    perm = VIDEO
+
+    @extend_schema(request=VisionVideosRequestSerializer, responses=VisionVideosSerializer)
+    def post(self, request, company_id):
+        serializer = VisionVideosRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        asked = [(pk, "hd") for pk in serializer.validated_data["hd"]]
+        asked += [(pk, "sd") for pk in serializer.validated_data["sd"]]
+        found = {
+            camera.pk: camera
+            for camera in queries.cameras(self.company, branch_ids=self.branch_scope).filter(
+                pk__in={pk for pk, _q in asked}, agent__removed_at__isnull=True
+            )
+        }
+        asked = [(pk, q) for pk, q in dict.fromkeys(asked) if pk in found]
+        for pk, q in asked:
+            live.watch_video(pk, q)
+        for pk in dict.fromkeys(pk for pk, _q in asked):
+            camera = found[pk]
+            if live.first_view(self.membership.pk, pk):
+                self.audit(VisionAction.LIVE_VIEWED, camera, camera=camera.name, video=True)
+        allocations = {}
+        videos: dict[str, dict] = {}
+        denied: dict[str, str] = {}
+        for pk, q in asked:
+            camera = found[pk]
+            if camera.agent_id not in allocations and video.why_not(camera) is None:
+                allocations[camera.agent_id] = video.allocate(camera.agent)
+            link, why = _video_for(camera, q, self.membership.pk, allocations.get(camera.agent_id))
+            if link is not None:
+                videos.setdefault(str(pk), {})[q] = link
+            elif str(pk) not in videos:
+                denied[str(pk)] = why
+        for key in videos:
+            denied.pop(key, None)
+        return Response({"videos": videos, "denied": denied})
+
+
 class OverviewView(VisionOn, Scope, OwnerAPIView):
     perm = READ
 
@@ -158,9 +217,20 @@ class OverviewView(VisionOn, Scope, OwnerAPIView):
 class LiveView(VisionOn, Scope, OwnerAPIView):
     perm = READ
 
-    @extend_schema(parameters=[BRANCH], responses=VisionLiveSerializer)
+    @extend_schema(
+        parameters=[BRANCH],
+        responses=VisionLiveSerializer,
+        description=(
+            "Every camera's numbers now (docs/KOZ.md §6.2). Each call marks the branch's boxes "
+            "as viewed for 15 s, so they report every second (§5.5 `fast`)."
+        ),
+    )
     def get(self, request, company_id):
         branch_ids, _branch = self.branch_filter()
+        if branch_ids is None:
+            live.view_branches((), company_id=self.company.pk)
+        else:
+            live.view_branches(branch_ids)
         return Response(queries.live_page(self.company, branch_ids=branch_ids, user=request.user))
 
 
@@ -168,7 +238,13 @@ class CameraViewSet(VisionOn, Scope, OwnerViewSet):
     lookup_value_regex = r"\d+"
     pagination_class = None
     perm = READ
-    perms_by_action = {"partial_update": MANAGE, "frame": VIDEO, "viewed": VIDEO, "video": VIDEO}
+    perms_by_action = {
+        "partial_update": MANAGE,
+        "frame": VIDEO,
+        "viewed": VIDEO,
+        "video": VIDEO,
+        "suggest_roles": MANAGE,
+    }
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
@@ -222,30 +298,61 @@ class CameraViewSet(VisionOn, Scope, OwnerViewSet):
         )
 
     @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "q", str, enum=["hd", "sd"], description="The quality; `hd` by default."
+            )
+        ],
         responses=VisionVideoSerializer,
         description=(
             "The camera as live video through Daybook's relay (docs/KOZ.md §13.4): every call "
-            "keeps it watched as video for 6 s and answers a fresh WHEP link (null when there "
-            "is no video) with the latest boxes. Polled every 500 ms while the video shows."
+            "keeps it watched as video in that quality for 6 s and answers a fresh WHEP link "
+            "(null when there is no video, with why in `denied`) with the latest boxes. Polled "
+            "every 2 s while the video shows (500 ms when the box draws no boxes in)."
         ),
     )
     @action(detail=True, methods=["get"])
     def video(self, request, company_id, pk=None):
         camera = self.camera(pk)
-        live.watch_video(camera.pk)
+        q = video.quality(request.query_params.get("q"))
+        live.watch_video(camera.pk, q)
         if live.first_view(self.membership.pk, camera.pk):
             self.audit(VisionAction.LIVE_VIEWED, camera, camera=camera.name, video=True)
-        link = video.read_info(camera, self.membership.pk) if video.offered(camera) else None
+        link, denied = _video_for(camera, q, self.membership.pk)
         boxes = live.meta(camera.pk) or {}
         return Response(
             {
                 "video": link,
+                "denied": denied,
                 "at": boxes.get("at"),
                 "w": boxes.get("w"),
                 "h": boxes.get("h"),
                 "people": boxes.get("people") or [],
             }
         )
+
+    @extend_schema(
+        request=VisionSuggestRolesRequestSerializer,
+        responses=VisionSuggestRolesSerializer,
+        description=(
+            "Cameras still `other` get the role their name suggests (docs/KOZ.md §4, §6.4); "
+            "the others are left alone."
+        ),
+    )
+    @action(detail=False, methods=["post"], url_path="suggest-roles")
+    def suggest_roles(self, request, company_id):
+        serializer = VisionSuggestRolesRequestSerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+        branch_ids = self.branch_scope
+        asked = serializer.validated_data.get("branch")
+        if asked is not None:
+            if branch_ids is not None and asked not in branch_ids:
+                raise NotFound
+            if not Branch.objects.filter(company=self.company, pk=asked).exists():
+                raise NotFound
+            branch_ids = [asked]
+        changed = services.suggest_roles(self.company, branch_ids=branch_ids, by=self.membership)
+        return Response({"changed": changed})
 
     @extend_schema(
         request=None,

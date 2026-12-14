@@ -370,7 +370,13 @@ def test_a_live_report_lives_in_the_cache(device, box, cameras):
     assert body["config_version"] == device.get(f"{DEVICE}config/").json()["config_version"]
     report = live.reports([cameras.counter.pk])[cameras.counter.pk]
     assert (report["people"], report["queue"], report["staff"], report["wait_s"]) == (3, 2, 1, 45)
-    assert live.agent_report(box.pk) == {"version": "0.1.0", "fps": 7.8, "cpu": 23, "video": False}
+    assert live.agent_report(box.pk) == {
+        "version": "0.1.0",
+        "fps": 7.8,
+        "cpu": 23,
+        "video": False,
+        "video_v": 0,
+    }
 
 
 def test_last_seen_is_written_at_most_once_a_minute(device, box, cameras, freeze):

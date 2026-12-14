@@ -64,6 +64,10 @@ class LiveAgentSerializer(serializers.Serializer):
     fps = serializers.FloatField(min_value=0, max_value=10000, required=False, allow_null=True)
     cpu = serializers.FloatField(min_value=0, max_value=10000, required=False, allow_null=True)
     video = serializers.BooleanField(required=False, default=False)  # it can publish video (§13)
+    # 2: both qualities with the boxes drawn in (box 0.4); absent: one quality, nothing drawn in
+    video_v = serializers.IntegerField(min_value=0, max_value=99, required=False, default=0)
+    # §14.5, cleaned by services.clean_health (unknown keys dropped, sizes capped)
+    health = serializers.DictField(required=False, allow_null=True, default=None)
 
 
 class LiveCameraSerializer(serializers.Serializer):
@@ -76,6 +80,10 @@ class LiveCameraSerializer(serializers.Serializer):
     wait_s = seconds(allow_null=True)
     error = serializers.CharField(
         max_length=200, required=False, allow_null=True, allow_blank=True, default=None
+    )
+    # §5.5: the state of each quality it publishes; unknown words are dropped, not refused
+    video = serializers.DictField(
+        child=serializers.CharField(max_length=16), required=False, default=dict
     )
 
 

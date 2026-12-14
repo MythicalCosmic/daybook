@@ -61,7 +61,13 @@ def test_watching_as_video_asks_the_box_for_it(relay, device, owner_api, people,
 
     answer = owner_api(people.manager).get(url).json()
     assert answer == {
-        "video": {"whep": f"/koz-video/koz/{counter.pk}/whep", "token": answer["video"]["token"]},
+        "video": {
+            "whep": f"/koz-video/koz/{counter.pk}/whep",
+            "token": answer["video"]["token"],
+            "q": "hd",
+            "boxes_drawn": False,  # a 0.3 box draws nothing into its video
+        },
+        "denied": None,
         "at": None,
         "w": None,
         "h": None,
@@ -70,6 +76,7 @@ def test_watching_as_video_asks_the_box_for_it(relay, device, owner_api, people,
     reply = report(device)
     assert reply["watch"] == []  # the pictures stay off
     [asked] = reply["video"]
+    assert "q" not in asked  # a 0.3 box gets hd only, as before
     parts = urlsplit(asked["url"])
     query = parse_qs(parts.query)
     kind, path, user, token = streamid(asked["url"])

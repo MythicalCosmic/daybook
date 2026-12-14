@@ -45,5 +45,5 @@ pathDefaults:
   srtPublishPassphrase: ""
 
 paths:
-  # One path per camera: koz/<camera id>.
-  "~^koz/[0-9]+$": {}
+  # One path per camera and quality (docs/KOZ.md §13.2): koz/<camera id> (hd) and koz/<id>/sd.
+  "~^koz/[0-9]+(/sd)?$": {}

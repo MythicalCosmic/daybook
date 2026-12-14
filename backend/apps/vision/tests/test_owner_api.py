@@ -319,6 +319,7 @@ def test_settings_have_their_defaults_ranges_and_audit(owner_api, people, camera
         "stats_keep_days": 400,
         "photos_keep_days": 30,
         "clips_keep_days": 30,
+        "video_kbps": 4000,
     }
     changed = owner_api(people.manager).patch(
         url, {"queue_people": 4, "privacy_blur": True}, format="json"

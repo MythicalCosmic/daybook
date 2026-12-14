@@ -32100,6 +32100,10 @@ msgid "Pick the main colour first."
 msgstr "Avval asosiy rangni tanlang."
 
 #: backend/apps/vision/serializers.py
+msgid "Ask for at most 30 cameras at once."
+msgstr "Bir yo‘la ko‘pi bilan 30 ta kamerani so‘rang."
+
+#: backend/apps/vision/serializers.py
 msgid "Pick a second colour other than the main one."
 msgstr "Asosiy rangdan boshqa ikkinchi rangni tanlang."
 

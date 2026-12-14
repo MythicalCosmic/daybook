@@ -55,6 +55,7 @@ class VisionSettings(TimeStampedModel):
         "stats_keep_days": (30, 800),
         "photos_keep_days": (1, 365),
         "clips_keep_days": (1, 365),
+        "video_kbps": (500, 50000),
     }
 
     company = models.OneToOneField(
@@ -91,6 +92,8 @@ class VisionSettings(TimeStampedModel):
     stats_keep_days = models.PositiveSmallIntegerField(default=400, validators=_between(30, 800))
     photos_keep_days = models.PositiveSmallIntegerField(default=30, validators=_between(1, 365))
     clips_keep_days = models.PositiveSmallIntegerField(default=30, validators=_between(1, 365))
+    # How much of the pharmacy's upload live video may use, per box, in kbit/s (§13.2).
+    video_kbps = models.PositiveIntegerField(default=4000, validators=_between(500, 50000))
 
     class Meta:
         verbose_name = _("Ko‘z settings")
@@ -118,6 +121,11 @@ class Agent(TenantModel):
     version = models.CharField(max_length=32, blank=True)
     # Written at most once a minute (the live reports themselves stay in the cache).
     last_seen_at = models.DateTimeField(null=True, blank=True)
+    # The box's own word on itself (§14.5), as last written, with "at"; null before box 0.4.
+    health = models.JSONField(null=True, blank=True)
+    # Its stops and pauses it told about after it ran again, newest first, at most 20 (§6.8):
+    # [{"from", "to", "why", "detail"}].
+    interruptions = models.JSONField(default=list, blank=True)
     removed_at = models.DateTimeField(null=True, blank=True)
     # Made by the demo builder: its live numbers come from the clock (apps.vision.demo_live).
     demo = models.BooleanField(default=False)

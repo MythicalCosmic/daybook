@@ -15,6 +15,7 @@ router.register("vision/agents", owner_api.AgentViewSet, basename="vision-agent"
 urlpatterns = [
     path("vision/overview/", owner_api.OverviewView.as_view(), name="vision-overview"),
     path("vision/live/", owner_api.LiveView.as_view(), name="vision-live"),
+    path("vision/videos/", owner_api.VideosView.as_view(), name="vision-videos"),
     path("vision/settings/", owner_api.SettingsView.as_view(), name="vision-settings"),
     path("vision/review/", owner_api.ReviewView.as_view(), name="vision-review"),
     *router.urls,

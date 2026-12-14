@@ -4,7 +4,9 @@ A Face ID terminal posts every scan to `/api/v1/devices/hik/<token>/`: the token
 credential, and gunicorn's access log (the request line, `%(r)s`), Django's "Not Found: <path>" and
 "Internal Server Error: <path>" would print it in full on every request. Telegram's launch data
 (`initData`, `tgWebAppData`, its `hash`) travels in request bodies here, but is cut too should it
-ever appear in a query string. `redact(text)` keeps the first 4 characters of each:
+ever appear in a query string, as are a query's `secret`, `token`, `passphrase` and `password`
+(the Ko‘z video relay's auth calls carry its secret so, docs/KOZ.md §13.5). `redact(text)` keeps
+the first 4 characters of each:
 
     redact("POST /api/v1/devices/hik/AbCdEfGhIjKlMnOpQrStUvWx/ HTTP/1.1")
         -> "POST /api/v1/devices/hik/AbCd…/ HTTP/1.1"
@@ -21,7 +23,8 @@ KEEP = 4
 CUT = "…"
 DEVICE_TOKEN = re.compile(r"(/devices/hik/)([^/?#\s\"']+)")
 QUERY_SECRET = re.compile(
-    r"(?i)((?:^|[?&;\s])(?:initData|init_data|tgWebAppData|hash)=)([^&#\s\"']+)"
+    r"(?i)((?:^|[?&;\s])(?:initData|init_data|tgWebAppData|hash|secret|token|passphrase|password)=)"
+    r"([^&#\s\"']+)"
 )
 
 

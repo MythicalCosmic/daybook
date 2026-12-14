@@ -32108,6 +32108,10 @@ msgid "Pick the main colour first."
 msgstr "Сначала выберите основной цвет."
 
 #: backend/apps/vision/serializers.py
+msgid "Ask for at most 30 cameras at once."
+msgstr "Запрашивайте не больше 30 камер за раз."
+
+#: backend/apps/vision/serializers.py
 msgid "Pick a second colour other than the main one."
 msgstr "Выберите второй цвет, отличный от основного."
 

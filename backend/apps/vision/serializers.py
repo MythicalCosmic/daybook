@@ -56,6 +56,60 @@ class VisionHostSerializer(serializers.Serializer):
     os = serializers.CharField()
 
 
+WHY_STOPPED = ["crash", "hang", "closed", "shutdown", "restarted", "stopped", "unknown"]
+WHY_INTERRUPTED = [*WHY_STOPPED, "paused", "offline"]
+
+
+class VisionExitSerializer(serializers.Serializer):
+    at = serializers.DateTimeField()
+    why = serializers.ChoiceField(WHY_STOPPED)
+    detail = serializers.CharField(allow_blank=True)
+
+
+class VisionPauseSerializer(serializers.Serializer):
+    def get_fields(self):  # `from` is a Python keyword
+        return {"from": serializers.DateTimeField(), "to": serializers.DateTimeField()}
+
+
+class VisionHealthSerializer(serializers.Serializer):
+    """The box's own word on itself (docs/KOZ.md §14.5), as it last wrote it; any key may be
+    missing when the box didn't send it."""
+
+    at = serializers.DateTimeField(help_text="When the box reported it.")
+    up_s = serializers.IntegerField(required=False, help_text="Since the box's supervisor started.")
+    worker_up_s = serializers.IntegerField(required=False)
+    restarts = serializers.IntegerField(required=False)
+    last_exit = VisionExitSerializer(required=False, allow_null=True)
+    paused = VisionPauseSerializer(many=True, required=False)
+    ram_mb = serializers.IntegerField(required=False, allow_null=True)
+    ram_free_mb = serializers.IntegerField(required=False, allow_null=True)
+    ram_total_mb = serializers.IntegerField(required=False, allow_null=True)
+    cpu_name = serializers.CharField(required=False, allow_null=True)
+    threads = serializers.IntegerField(required=False, allow_null=True)
+    engine = serializers.CharField(required=False, allow_null=True)
+    adapter = serializers.CharField(required=False, allow_null=True)
+    model = serializers.CharField(required=False, allow_null=True)
+    precise = serializers.CharField(required=False, allow_null=True)
+    measured = serializers.DictField(child=serializers.FloatField(), required=False)
+    budget = serializers.FloatField(required=False, allow_null=True)
+    analysed = serializers.IntegerField(required=False, allow_null=True)
+    decoding = serializers.IntegerField(required=False, allow_null=True)
+    cameras = serializers.IntegerField(required=False, allow_null=True)
+    os = serializers.CharField(required=False, allow_null=True)
+    background = serializers.BooleanField(required=False, allow_null=True)
+    awake = serializers.BooleanField(required=False, allow_null=True)
+
+
+class VisionInterruptionSerializer(serializers.Serializer):
+    def get_fields(self):  # `from` is a Python keyword
+        return {
+            "from": serializers.DateTimeField(),
+            "to": serializers.DateTimeField(allow_null=True),
+            "why": serializers.ChoiceField(WHY_INTERRUPTED),
+            "detail": serializers.CharField(allow_blank=True),
+        }
+
+
 class VisionAgentSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
@@ -67,6 +121,10 @@ class VisionAgentSerializer(serializers.Serializer):
     paired = serializers.BooleanField()
     cameras = serializers.IntegerField()
     created_at = serializers.DateTimeField()
+    health = VisionHealthSerializer(allow_null=True, help_text="Null from a box older than 0.4.")
+    interruptions = VisionInterruptionSerializer(
+        many=True, help_text="The last 20, newest first (docs/KOZ.md §6.8)."
+    )
 
 
 class VisionPairingSerializer(serializers.Serializer):
@@ -141,6 +199,7 @@ class VisionSettingsSerializer(serializers.ModelSerializer):
             "stats_keep_days",
             "photos_keep_days",
             "clips_keep_days",
+            "video_kbps",
         )
 
 
@@ -251,21 +310,73 @@ class VisionFrameSerializer(serializers.Serializer):
     image_b64 = serializers.CharField(help_text="The JPEG, base64.")
 
 
+VIDEO_DENIED = ["budget", "offline", "no_video"]
+
+
 class VisionVideoLinkSerializer(serializers.Serializer):
     whep = serializers.CharField(help_text="Where the browser posts its WHEP offer (§13.4).")
     token = serializers.CharField(help_text="`Authorization: Bearer <token>`, good for 60 s.")
+    q = serializers.ChoiceField(["hd", "sd"])
+    boxes_drawn = serializers.BooleanField(
+        help_text="The box drew the people's boxes into the video: draw none over it."
+    )
 
 
 class VisionVideoSerializer(serializers.Serializer):
     video = VisionVideoLinkSerializer(
         allow_null=True,
-        help_text="Null: no video now (no relay, a demo box, an older box or offline); keep to "
-        "`frame/`.",
+        help_text="Null: no video now (no relay, a demo box, an older box, offline or over the "
+        "budget); keep to `frame/`.",
     )
+    denied = serializers.ChoiceField(VIDEO_DENIED, allow_null=True)
     at = serializers.CharField(allow_null=True)
     w = serializers.IntegerField(allow_null=True)
     h = serializers.IntegerField(allow_null=True)
     people = VisionPersonSerializer(many=True)
+
+
+class VisionVideosRequestSerializer(serializers.Serializer):
+    hd = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), required=False, default=list
+    )
+    sd = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), required=False, default=list
+    )
+
+    def validate(self, data):
+        from django.utils.translation import gettext as _
+
+        if len(data["hd"]) + len(data["sd"]) > 30:
+            raise serializers.ValidationError(_("Ask for at most 30 cameras at once."))
+        return data
+
+
+class VisionVideoQualitiesSerializer(serializers.Serializer):
+    hd = VisionVideoLinkSerializer(required=False)
+    sd = VisionVideoLinkSerializer(required=False)
+
+
+class VisionVideosSerializer(serializers.Serializer):
+    videos = serializers.DictField(
+        child=VisionVideoQualitiesSerializer(), help_text="By camera id: the granted qualities."
+    )
+    denied = serializers.DictField(
+        child=serializers.ChoiceField(VIDEO_DENIED), help_text="By camera id: why not."
+    )
+
+
+class VisionRoleChangeSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    role = serializers.ChoiceField(Camera.Role.choices)
+
+
+class VisionSuggestRolesRequestSerializer(serializers.Serializer):
+    branch = serializers.IntegerField(required=False, allow_null=True, default=None)
+
+
+class VisionSuggestRolesSerializer(serializers.Serializer):
+    changed = VisionRoleChangeSerializer(many=True)
 
 
 class VisionSnapshotRequestedSerializer(serializers.Serializer):

@@ -36831,9 +36831,10 @@ paths:
     get:
       operationId: companies_vision_cameras_video_retrieve
       description: 'The camera as live video through Daybook''s relay (docs/KOZ.md
-        §13.4): every call keeps it watched as video for 6 s and answers a fresh WHEP
-        link (null when there is no video) with the latest boxes. Polled every 500
-        ms while the video shows.'
+        §13.4): every call keeps it watched as video in that quality for 6 s and answers
+        a fresh WHEP link (null when there is no video, with why in `denied`) with
+        the latest boxes. Polled every 2 s while the video shows (500 ms when the
+        box draws no boxes in).'
       parameters:
       - in: path
         name: company_id
@@ -36846,6 +36847,14 @@ paths:
           type: string
           pattern: ^\d+$
         required: true
+      - in: query
+        name: q
+        schema:
+          type: string
+          enum:
+          - hd
+          - sd
+        description: The quality; `hd` by default.
       tags:
       - companies
       security:
@@ -36883,6 +36892,39 @@ paths:
       responses:
         '204':
           description: Noted for the audit log.
+  /api/v1/owner/companies/{company_id}/vision/cameras/suggest-roles/:
+    post:
+      operationId: companies_vision_cameras_suggest_roles_create
+      description: Cameras still `other` get the role their name suggests (docs/KOZ.md
+        §4, §6.4); the others are left alone.
+      parameters:
+      - in: path
+        name: company_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - companies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisionSuggestRolesRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VisionSuggestRolesRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VisionSuggestRolesRequestRequest'
+      security:
+      - ownerJwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisionSuggestRoles'
+          description: ''
   /api/v1/owner/companies/{company_id}/vision/clips/:
     post:
       operationId: companies_vision_clips_create
@@ -36947,8 +36989,8 @@ paths:
   /api/v1/owner/companies/{company_id}/vision/live/:
     get:
       operationId: companies_vision_live_retrieve
-      description: 404 while the company's Ko‘z is off; Ko‘z's refusals as `{"detail",
-        "code"}`.
+      description: Every camera's numbers now (docs/KOZ.md §6.2). Each call marks
+        the branch's boxes as viewed for 15 s, so they report every second (§5.5 `fast`).
       parameters:
       - in: query
         name: branch
@@ -37090,6 +37132,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VisionSettings'
+          description: ''
+  /api/v1/owner/companies/{company_id}/vision/videos/:
+    post:
+      operationId: companies_vision_videos_create
+      description: The wall's videos in one call (docs/KOZ.md §13.4a).
+      parameters:
+      - in: path
+        name: company_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - companies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisionVideosRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VisionVideosRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VisionVideosRequestRequest'
+      security:
+      - ownerJwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisionVideos'
           description: ''
   /api/v1/owner/companies/new/:
     get:
@@ -46549,6 +46623,16 @@ components:
       - uz
       - ru
       - en
+    DeniedEnum:
+      enum:
+      - budget
+      - offline
+      - no_video
+      type: string
+      description: |-
+        * `budget` - budget
+        * `offline` - offline
+        * `no_video` - no_video
     Department:
       type: object
       properties:
@@ -72080,6 +72164,10 @@ components:
           type: integer
           maximum: 365
           minimum: 1
+        video_kbps:
+          type: integer
+          maximum: 50000
+          minimum: 500
     Payables:
       type: object
       properties:
@@ -76092,6 +76180,14 @@ components:
       required:
       - kept
       - later
+    QEnum:
+      enum:
+      - hd
+      - sd
+      type: string
+      description: |-
+        * `hd` - hd
+        * `sd` - sd
     QueueAction:
       type: object
       properties:
@@ -83637,12 +83733,24 @@ components:
         created_at:
           type: string
           format: date-time
+        health:
+          allOf:
+          - $ref: '#/components/schemas/VisionHealth'
+          nullable: true
+          description: Null from a box older than 0.4.
+        interruptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisionInterruption'
+          description: The last 20, newest first (docs/KOZ.md §6.8).
       required:
       - branch
       - cameras
       - created_at
+      - health
       - host
       - id
+      - interruptions
       - last_seen_at
       - name
       - online
@@ -84019,6 +84127,38 @@ components:
       - label
       - receipts
       - visitors
+    VisionExit:
+      type: object
+      properties:
+        at:
+          type: string
+          format: date-time
+        why:
+          $ref: '#/components/schemas/VisionExitWhyEnum'
+        detail:
+          type: string
+      required:
+      - at
+      - detail
+      - why
+    VisionExitWhyEnum:
+      enum:
+      - crash
+      - hang
+      - closed
+      - shutdown
+      - restarted
+      - stopped
+      - unknown
+      type: string
+      description: |-
+        * `crash` - crash
+        * `hang` - hang
+        * `closed` - closed
+        * `shutdown` - shutdown
+        * `restarted` - restarted
+        * `stopped` - stopped
+        * `unknown` - unknown
     VisionFrame:
       type: object
       properties:
@@ -84041,6 +84181,87 @@ components:
       - image_b64
       - people
       - w
+    VisionHealth:
+      type: object
+      description: |-
+        The box's own word on itself (docs/KOZ.md §14.5), as it last wrote it; any key may be
+        missing when the box didn't send it.
+      properties:
+        at:
+          type: string
+          format: date-time
+          description: When the box reported it.
+        up_s:
+          type: integer
+          description: Since the box's supervisor started.
+        worker_up_s:
+          type: integer
+        restarts:
+          type: integer
+        last_exit:
+          allOf:
+          - $ref: '#/components/schemas/VisionExit'
+          nullable: true
+        paused:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisionPause'
+        ram_mb:
+          type: integer
+          nullable: true
+        ram_free_mb:
+          type: integer
+          nullable: true
+        ram_total_mb:
+          type: integer
+          nullable: true
+        cpu_name:
+          type: string
+          nullable: true
+        threads:
+          type: integer
+          nullable: true
+        engine:
+          type: string
+          nullable: true
+        adapter:
+          type: string
+          nullable: true
+        model:
+          type: string
+          nullable: true
+        precise:
+          type: string
+          nullable: true
+        measured:
+          type: object
+          additionalProperties:
+            type: number
+            format: double
+        budget:
+          type: number
+          format: double
+          nullable: true
+        analysed:
+          type: integer
+          nullable: true
+        decoding:
+          type: integer
+          nullable: true
+        cameras:
+          type: integer
+          nullable: true
+        os:
+          type: string
+          nullable: true
+        background:
+          type: boolean
+          nullable: true
+        awake:
+          type: boolean
+          nullable: true
+      required:
+      - at
     VisionHost:
       type: object
       properties:
@@ -84129,6 +84350,47 @@ components:
         * `warn` - Warn
         * `bad` - Bad
         * `good` - Good
+    VisionInterruption:
+      type: object
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+          nullable: true
+        why:
+          $ref: '#/components/schemas/VisionInterruptionWhyEnum'
+        detail:
+          type: string
+      required:
+      - detail
+      - from
+      - to
+      - why
+    VisionInterruptionWhyEnum:
+      enum:
+      - crash
+      - hang
+      - closed
+      - shutdown
+      - restarted
+      - stopped
+      - unknown
+      - paused
+      - offline
+      type: string
+      description: |-
+        * `crash` - crash
+        * `hang` - hang
+        * `closed` - closed
+        * `shutdown` - shutdown
+        * `restarted` - restarted
+        * `stopped` - stopped
+        * `unknown` - unknown
+        * `paused` - paused
+        * `offline` - offline
     VisionLive:
       type: object
       properties:
@@ -84249,6 +84511,18 @@ components:
       - code
       - command
       - expires_at
+    VisionPause:
+      type: object
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+      required:
+      - from
+      - to
     VisionPerson:
       type: object
       properties:
@@ -84352,6 +84626,19 @@ components:
       description: |-
         * `void` - void
         * `payout` - payout
+    VisionRoleChange:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        role:
+          $ref: '#/components/schemas/VisionCameraRoleEnum'
+      required:
+      - id
+      - name
+      - role
     VisionSettings:
       type: object
       properties:
@@ -84417,6 +84704,10 @@ components:
           type: integer
           maximum: 365
           minimum: 1
+        video_kbps:
+          type: integer
+          maximum: 50000
+          minimum: 500
     VisionSetup:
       type: object
       properties:
@@ -84442,6 +84733,21 @@ components:
           format: date-time
       required:
       - snapshot_requested_at
+    VisionSuggestRoles:
+      type: object
+      properties:
+        changed:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisionRoleChange'
+      required:
+      - changed
+    VisionSuggestRolesRequestRequest:
+      type: object
+      properties:
+        branch:
+          type: integer
+          nullable: true
     VisionToday:
       type: object
       properties:
@@ -84524,8 +84830,13 @@ components:
           allOf:
           - $ref: '#/components/schemas/VisionVideoLink'
           nullable: true
-          description: 'Null: no video now (no relay, a demo box, an older box or
-            offline); keep to `frame/`.'
+          description: 'Null: no video now (no relay, a demo box, an older box, offline
+            or over the budget); keep to `frame/`.'
+        denied:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/DeniedEnum'
+          - $ref: '#/components/schemas/NullEnum'
         at:
           type: string
           nullable: true
@@ -84541,6 +84852,7 @@ components:
             $ref: '#/components/schemas/VisionPerson'
       required:
       - at
+      - denied
       - h
       - people
       - video
@@ -84554,9 +84866,61 @@ components:
         token:
           type: string
           description: '`Authorization: Bearer <token>`, good for 60 s.'
+        q:
+          $ref: '#/components/schemas/QEnum'
+        boxes_drawn:
+          type: boolean
+          description: 'The box drew the people''s boxes into the video: draw none
+            over it.'
       required:
+      - boxes_drawn
+      - q
       - token
       - whep
+    VisionVideoQualities:
+      type: object
+      properties:
+        hd:
+          $ref: '#/components/schemas/VisionVideoLink'
+        sd:
+          $ref: '#/components/schemas/VisionVideoLink'
+    VisionVideos:
+      type: object
+      properties:
+        videos:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/VisionVideoQualities'
+          description: 'By camera id: the granted qualities.'
+        denied:
+          type: object
+          additionalProperties:
+            enum:
+            - budget
+            - offline
+            - no_video
+            type: string
+            description: |-
+              * `budget` - budget
+              * `offline` - offline
+              * `no_video` - no_video
+          description: 'By camera id: why not.'
+      required:
+      - denied
+      - videos
+    VisionVideosRequestRequest:
+      type: object
+      properties:
+        hd:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+        sd:
+          type: array
+          items:
+            type: integer
+            minimum: 1
     VisionZone:
       type: object
       properties:

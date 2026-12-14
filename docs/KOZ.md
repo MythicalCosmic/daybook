@@ -98,13 +98,14 @@ are not counted as visitors. Only the colours of clothes are used: no faces, and
 identified.
 
 Roles of a camera: `counter`, `entrance`, `floor`, `storeroom`, `other`. A new camera starts with
-`enabled: false` and the role its name suggests (Uzbek, Russian or English, any case):
+`enabled: false` and the role its name suggests (Uzbek, Russian or English, any case; a word
+matches when it begins with one of these, and the first role in this order that matches wins):
+`storeroom` for "sklad", "ombor", "склад", "storeroom", "storage", "stock", "warehouse";
 `counter` for "kassa", "касс", "cash", "till", "counter", "prilavka", "прилав"; `entrance` for
 "kirish", "eshik", "vxod", "вход", "entr", "door"; `floor` for "zal", "sotuv", "savdo", "parf",
-"зал", "hall", "floor", "shop"; `storeroom` for "sklad", "ombor", "склад", "store", "stock";
-else `other` (the first match in that order wins, as whole words or word beginnings:
-"kassa 2" → counter, "sklad kirish" → storeroom). `POST cameras/suggest-roles/` (§6.4) does the
-same for cameras already there. The agent analyses only enabled cameras; it sends snapshots of
+"зал", "hall", "floor", "shop"; else `other`. So "kassa 2" is a counter and "sklad kirish" (the
+storeroom's door) a storeroom (`apps/vision/roles.py`). `POST cameras/suggest-roles/` (§6.4) does
+the same for cameras already there. The agent analyses only enabled cameras; it sends snapshots of
 every camera so the owner can set them up.
 
 ## 5. Device API (agent ↔ Daybook), mounted at `/api/v1/devices/koz/`
