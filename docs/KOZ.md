@@ -174,7 +174,8 @@ per camera, and soon after the key appears in `snapshot_requested` or `jobs.snap
 
 ```json
 → {"at": "2026-11-23T16:31:05Z",
-   "agent": {"version": "0.4.0", "fps": 7.8, "cpu": 23, "video": 2, "health": {…§14.5}},
+   "agent": {"version": "0.4.0", "fps": 7.8, "cpu": 23, "video": true, "video_v": 2,
+             "health": {…§14.5}},
    "cameras": [{"key": "nvr:3", "online": true, "fps": 2.0, "people": 3, "queue": 2,
                 "staff": 1, "wait_s": 45, "error": null,
                 "video": {"hd": "live", "sd": "starting"}}]}
@@ -184,22 +185,24 @@ per camera, and soon after the key appears in `snapshot_requested` or `jobs.snap
              {"key": "nvr:5", "q": "sd", "url": "srt://…"}]}
 ```
 
-`agent.video`: `true` (box 0.3) publishes one quality and draws nothing into it; `2` (box 0.4)
-publishes `hd` and `sd` with the boxes drawn in (§13.3). `cameras[].video`: the state of each
+`agent.video`: the box can publish video (§13.3). `video_v`: what kind; absent (box 0.3): one
+quality, nothing drawn in; `2` (box 0.4): `hd` and `sd`, with the boxes drawn in. (A separate
+field, so a 0.4 box still talks to a 0.10.0 server, which reads `video` as a boolean and ignores
+fields it doesn't know.) `cameras[].video`: the state of each
 quality it publishes for that camera (`starting`, `live`, `slow` when it can't keep its frame rate
 for 10 s, `failed`), absent when none. `health`: §14.5.
 
 `fast`: someone has the live page of this box's branch open (§6.2, in the last 15 s). While
 `fast` or anything is in `watch` or `video` the box calls `live/` every second, so a camera opened
-on that page starts within about a second. A `video: true` box gets only `hd` entries, without
-`q`, as before.
+on that page starts within about a second. A box without `video_v` gets only `hd` entries,
+without `q`, as before.
 
 `people`: persons in the frame outside masks; `queue`: persons in queue zones (someone in the
 staff uniform never is, §4); `staff`: persons in staff zones and, with `staff_uniform`, persons in
 the uniform anywhere in the picture (§4); someone hidden for a moment still counts in both (§12.5);
 `wait_s`: the longest current wait in a queue zone, whole seconds. Daybook keeps this in the cache for 30 s and updates `last_seen_at` at
 most once a minute. `watch` lists the cameras someone is watching live (5.6). `jobs > 0` tells the
-agent to call `jobs/` now. A box that can send video reports `"agent": {…, "video": true | 2}`;
+agent to call `jobs/` now. A box that can send video reports `"agent": {…, "video": true}`;
 then `video` lists the cameras someone watches as video and Daybook grants (`video/` or `videos/`
 in the last 6 s, per quality, within the budget of §13.2), each with its quality `q` and the
 address to publish it to (§13.3).
@@ -224,9 +227,9 @@ foot point is in, or null. `wait_s` only for a customer inside a queue zone. At 
 `rules.live_fps` frames a second per camera. Daybook keeps only the latest frame per camera, in
 the cache for 10 s, and never stores frames. 204.
 
-For a camera in `video` (§13.3) but not in `watch`, a `video: true` box sends `meta` alone,
+For a camera in `video` (§13.3) but not in `watch`, a box without `video_v` sends `meta` alone,
 without `image`, after each analysis and at most 4 times a second: the boxes drawn over the video.
-A `video: 2` box draws the boxes into the video itself and sends no meta-only frames.
+A `video_v: 2` box draws the boxes into the video itself and sends no meta-only frames.
 
 ### 5.7 `POST stats/` (every minute)
 
@@ -696,7 +699,7 @@ connection keeps going after its token expires.
 `hd` as 1000 and `sd` as 300 and grants what is asked in this order: every `hd`, then `sd` from
 the most recently asked; an ask that doesn't fit is `denied` with `budget` (its tile keeps the
 pictures). When a box reports a quality `slow` (§5.5), Daybook grants that box no new `sd` for
-60 s. A `video: true` box (0.3) gets only `hd`.
+60 s. A box without `video_v` (0.3) gets only `hd`.
 
 ### 13.3 The box
 
@@ -711,7 +714,7 @@ frame rate (the latest frame repeated when the camera gives fewer) and size (eve
 constant-ish rate (`hd` `-b:v 1000k -maxrate 1200k -bufsize 1200k`, `sd` `-b:v 300k -maxrate 360k
 -bufsize 400k`). Both qualities of a camera come from the same frames.
 
-**The boxes drawn in** (`video: 2`). Every frame has its people's boxes drawn where they are in
+**The boxes drawn in** (`video_v: 2`). Every frame has its people's boxes drawn where they are in
 that frame: between two analyses (1–3 a second) the box follows each person's box at the video's
 frame rate (sparse optical flow on the frames it already decodes) and puts it back on the
 detector's box at each analysis; a box it can't follow fades out within 1 s. The look matches the
@@ -739,7 +742,7 @@ doubling up to 30 s, with the latest `url`. A quality that can't keep 70 % of it
 minutes in the audit log. `video` is `null` when there is no relay (§13.1), on a demo box, when
 the camera's box doesn't report `video` (an older box, or offline), or when the budget is spent
 (`denied`: `"budget" | "offline" | "no_video"`, else null): the live view then keeps to
-`frame/`. `boxes_drawn` is true from a `video: 2` box: the live view then draws no boxes or pills
+`frame/`. `boxes_drawn` is true from a `video_v: 2` box: the live view then draws no boxes or pills
 of its own over the video, only the zones. `at`, `w`, `h` and `people` are the latest boxes (from
 a relay frame or a 0.3 box's `meta`), `null` and `[]` when none is fresh. The focus view polls it
 every 2 s (every 500 ms when `boxes_drawn` is false, for the boxes); each answer has a fresh token.
