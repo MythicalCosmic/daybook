@@ -97,8 +97,14 @@ as staff for `unattended` (nobody at the counter, §5.8), and their crossings of
 are not counted as visitors. Only the colours of clothes are used: no faces, and nobody is
 identified.
 
-Roles of a camera: `counter`, `entrance`, `floor`, `storeroom`, `other`. A new camera starts as
-`other` with `enabled: false`. The agent analyses only enabled cameras; it sends snapshots of
+Roles of a camera: `counter`, `entrance`, `floor`, `storeroom`, `other`. A new camera starts with
+`enabled: false` and the role its name suggests (Uzbek, Russian or English, any case):
+`counter` for "kassa", "касс", "cash", "till", "counter", "prilavka", "прилав"; `entrance` for
+"kirish", "eshik", "vxod", "вход", "entr", "door"; `floor` for "zal", "sotuv", "savdo", "parf",
+"зал", "hall", "floor", "shop"; `storeroom` for "sklad", "ombor", "склад", "store", "stock";
+else `other` (the first match in that order wins, as whole words or word beginnings:
+"kassa 2" → counter, "sklad kirish" → storeroom). `POST cameras/suggest-roles/` (§6.4) does the
+same for cameras already there. The agent analyses only enabled cameras; it sends snapshots of
 every camera so the owner can set them up.
 
 ## 5. Device API (agent ↔ Daybook), mounted at `/api/v1/devices/koz/`
@@ -164,26 +170,42 @@ Cameras missing from the list are marked offline, never deleted. `source`: `nvr`
 Multipart `image`: a full JPEG frame, masked, not annotated. 204. Sent at start, every 10 minutes
 per camera, and soon after the key appears in `snapshot_requested` or `jobs.snapshots`.
 
-### 5.5 `POST live/` (every 5 s)
+### 5.5 `POST live/` (every 5 s; every second while watched)
 
 ```json
 → {"at": "2026-11-23T16:31:05Z",
-   "agent": {"version": "0.1.0", "fps": 7.8, "cpu": 23},
+   "agent": {"version": "0.4.0", "fps": 7.8, "cpu": 23, "video": 2, "health": {…§14.5}},
    "cameras": [{"key": "nvr:3", "online": true, "fps": 2.0, "people": 3, "queue": 2,
-                "staff": 1, "wait_s": 45, "error": null}]}
+                "staff": 1, "wait_s": 45, "error": null,
+                "video": {"hd": "live", "sd": "starting"}}]}
 ← {"config_version": "9f2c1a", "watch": ["nvr:3"], "jobs": 0, "server_time": "…",
-   "video": [{"key": "nvr:3", "url": "srt://…"}]}
+   "fast": true,
+   "video": [{"key": "nvr:3", "q": "hd", "url": "srt://…"},
+             {"key": "nvr:5", "q": "sd", "url": "srt://…"}]}
 ```
+
+`agent.video`: `true` (box 0.3) publishes one quality and draws nothing into it; `2` (box 0.4)
+publishes `hd` and `sd` with the boxes drawn in (§13.3). `cameras[].video`: the state of each
+quality it publishes for that camera (`starting`, `live`, `slow` when it can't keep its frame rate
+for 10 s, `failed`), absent when none. `health`: §14.5.
+
+`fast`: someone has the live page of this box's branch open (§6.2, in the last 15 s). While
+`fast` or anything is in `watch` or `video` the box calls `live/` every second, so a camera opened
+on that page starts within about a second. A `video: true` box gets only `hd` entries, without
+`q`, as before.
 
 `people`: persons in the frame outside masks; `queue`: persons in queue zones (someone in the
 staff uniform never is, §4); `staff`: persons in staff zones and, with `staff_uniform`, persons in
 the uniform anywhere in the picture (§4); someone hidden for a moment still counts in both (§12.5);
 `wait_s`: the longest current wait in a queue zone, whole seconds. Daybook keeps this in the cache for 30 s and updates `last_seen_at` at
 most once a minute. `watch` lists the cameras someone is watching live (5.6). `jobs > 0` tells the
-agent to call `jobs/` now. A box that can send video reports `"agent": {…, "video": true}`; then
-`video` lists the cameras someone watches as video (`video/` in the last 6 s), each with the
+agent to call `jobs/` now. A box that can send video reports `"agent": {…, "video": true | 2}`;
+then `video` lists the cameras someone watches as video and Daybook grants (`video/` or `videos/`
+in the last 6 s, per quality, within the budget of §13.2), each with its quality `q` and the
 address to publish it to (§13.3).
-While any camera is in `watch` or `video` the box calls `live/` every 2 s instead of 5.
+
+Daybook writes `health` to the box's record when it changes and at least once a minute; a
+`last_exit` or `paused` it hasn't seen before also becomes one of the box's interruptions (§6.8).
 
 ### 5.6 `POST frames/<key>/` (only while watched)
 
@@ -202,8 +224,9 @@ foot point is in, or null. `wait_s` only for a customer inside a queue zone. At 
 `rules.live_fps` frames a second per camera. Daybook keeps only the latest frame per camera, in
 the cache for 10 s, and never stores frames. 204.
 
-For a camera in `video` (§13.3) but not in `watch`, the box sends `meta` alone, without `image`,
-after each analysis and at most 4 times a second: the boxes drawn over the video.
+For a camera in `video` (§13.3) but not in `watch`, a `video: true` box sends `meta` alone,
+without `image`, after each analysis and at most 4 times a second: the boxes drawn over the video.
+A `video: 2` box draws the boxes into the video itself and sends no meta-only frames.
 
 ### 5.7 `POST stats/` (every minute)
 
@@ -316,7 +339,8 @@ Lists are plain arrays unless they say `{count, results}` (`?page=N`).
  "open_alerts": [Alert]}
 ```
 
-`stale`: no live report for 30 s. Polled every 5 s by the dashboard.
+`stale`: no live report for 30 s. Polled every 5 s by the dashboard. Each call marks the branch's
+boxes as viewed for 15 s (§5.5 `fast`); `?branch=` empty marks every box of the company.
 
 ### 6.3 `GET cameras/<id>/frame/` (`vision.video`)
 
@@ -332,6 +356,10 @@ on. Polled every 500 ms by the live view.
 - `PATCH cameras/<id>/` (`vision.manage`): any of `name`, `role`, `enabled`, `zones`,
   `register_id`. Zones are validated as in §4.
 - `POST cameras/<id>/snapshot/` (`vision.manage`) → 202; the agent sends a fresh one soon.
+- `POST cameras/suggest-roles/` (`vision.manage`, optional `{"branch": <id>}`) → 200
+  `{"changed": [{"id", "name", "role"}]}`: every camera of the company (or the branch) whose role
+  is still `other` gets the role its name suggests (§4); the others are left alone. Audited as a
+  camera change.
 - `GET cameras/<id>/snapshot/` → the JPEG (`vision.video` or `vision.manage`).
 
 ### 6.5 Alerts
@@ -365,7 +393,9 @@ clear_after_s (5–120, 15), cooldown_s (0–3600, 120), analysis_fps (1–5, 2)
 privacy_blur (false), alert_photo (true), record_counter (true), record_hours (1–168, 24),
 staff_uniform ("" = off), staff_uniform_extra ("" = none),
 notify_on_shift (true), notify_managers (true), stats_keep_days (30–800, 400),
-photos_keep_days (1–365, 30), clips_keep_days (1–365, 30)}`
+photos_keep_days (1–365, 30), clips_keep_days (1–365, 30), video_kbps (500–50000, 4000)}`
+
+`video_kbps`: how much of the pharmacy's upload live video may use, in kbit/s, per box (§13.2).
 
 The uniform's colours: `white`, `beige`, `light_blue`, `blue`, `green`, `turquoise`, `pink`,
 `burgundy`. `staff_uniform_extra` needs a `staff_uniform` and differs from it, or the PATCH gets
@@ -375,7 +405,14 @@ will be saved. What they mean: §4.
 ### 6.8 Ko‘z boxes (`vision.manage`)
 
 - `GET agents/` → `[{id, name, branch: {id, name}, online, last_seen_at, version,
-  host: {hostname, os} | null, paired, cameras, created_at}]`
+  host: {hostname, os} | null, paired, cameras, created_at, health, interruptions}]`
+  - `health`: the box's last `health` (§14.5) with `at`, when it reported; `null` from a box
+    older than 0.4.
+  - `interruptions`: the last 20, newest first: `{"from", "to" | null, "why", "detail"}`, where
+    `why` is the box's own word for a stop it reports after it starts again (`crash`, `hang`,
+    `closed`, `shutdown`, `restarted`, `stopped`, `unknown`, §14.4) or for a pause (`paused`: the
+    PC slept or froze), or `offline` for a time Daybook heard nothing (an `agent_offline` alert,
+    §5.8) the box hasn't explained (yet). `to` is null while it lasts.
 - `POST agents/` `{name, branch_id}` → `{agent, pairing: {code, expires_at, command}}`, where
   `command` is the line to run on the PC: `koz-agent pair https://<host> KOZ-7F3K-92QD`.
 - `POST agents/<id>/pairing/` → a new `pairing`.
@@ -418,7 +455,8 @@ saw nobody at the counter (`queue_max == 0` on that camera and minute).
   (frames kept 10 s in the cache; the video relay passes video through and stores nothing, §13), alert photos (kept `photos_keep_days`), snapshots for setup, and clips
   someone asked for (kept `clips_keep_days`).
 - Masks black out areas on everything sent; with `privacy_blur`, heads are blurred on alert
-  photos and on every live picture (§5.6 and §12), so a wall TV can face the customers.
+  photos and on every live picture and video (§5.6, §12 and §13), so a wall TV can face the
+  customers. The boxes drawn into the video (§13.3) carry a role and a wait, never a name.
 - Camera and NVR passwords never leave the agent and are never logged.
 - The audit log records pairing and revoking boxes, settings and zone changes, every clip request
   and the first live view of a camera per member per 10 minutes.
@@ -440,8 +478,9 @@ koz-agent setup                                        # pairing, the NVR, start
 koz-agent pair https://daybook.example KOZ-7F3K-92QD   # once, stores the token locally
 koz-agent nvr set 192.168.0.250                        # asks for the NVR user and password
 koz-agent sources                                      # NVR channels, RTSP sources, scenes
-koz-agent run                                          # the service; status page on :8737
+koz-agent run                                          # the service (supervised, §14); status page on :8737
 koz-agent run --scene rush                             # the generated scene, no cameras needed
+koz-agent status | stop | restart                      # the running box (§14.1)
 koz-agent selftest                                     # model, speed, server reachability
 koz-agent speed                                        # this PC, and the detector run chooses
 koz-agent nvr record --channels 6,9 --minutes 5        # those channels to MP4 on this PC (tuning)
@@ -457,10 +496,11 @@ ffmpeg and the three YOLOX models, installed for one user without admin rights i
 `%LOCALAPPDATA%\Programs\Daybook Ko‘z`. Its shortcut runs `koz-agent` with no arguments: a box not
 paired or without cameras gets a setup in the console, in Uzbek with English in brackets (paste
 the pairing command of §6.8, or the address and the code; the NVR's address, user and password
-through `nvr set`; start with Windows), then it runs. Starting with Windows is a Task Scheduler
-task “Daybook Koz” at the user's log on (no admin, no password stored, never stopped on battery),
-which the uninstaller removes. A paired box with cameras just runs; when one already runs, its
-status page opens instead.
+through `nvr set`; start with Windows), then it starts the box in the background (`koz-box.exe`,
+§14.1) and opens the status page. Starting with Windows is a Task Scheduler task “Daybook Koz”
+(§14.3: at log on, every 5 minutes and on unlock; no admin, no password stored, never stopped on
+battery), which the uninstaller removes. A paired box with cameras just starts in the background;
+when one already runs, its status page opens instead.
 
 ## 11. Not in the first build
 
@@ -560,17 +600,21 @@ boxes and refreshes it every 10 s.
   each.
 - **The model for this PC (`--model auto`).** On a GPU the box loads YOLOX-tiny, YOLOX-s and
   YOLOX-m (the same Apache-2.0 release, each pinned by its SHA-256; m only when its file can be
-  had) and measures each. Its cameras (every source it has) at 2 analyses a second each need
-  `max(6, cameras × 2)` analyses a second. The main model is the most accurate of m, s and tiny
+  had) and measures each. Its enabled cameras (§14.7; every source when it can't tell, as with
+  `--sim-cameras`) at 2 analyses a second each need `max(6, cameras × 2)` analyses a second, and
+  the choice is made again when the number of enabled cameras changes. The main model is the most accurate of m, s and tiny
   that keeps up with that at 80 % of its measured rate, else YOLOX-tiny; the counter cameras get
   the next more accurate loaded model that runs at least 6 a second. So an RTX 3050 at full clocks
   (tiny 176, s 65, m 34 a second) with 25 cameras runs YOLOX-s, and YOLOX-m at the counters; an
   integrated GPU (tiny 40, s 12, m 6) with 25 cameras runs YOLOX-tiny, and YOLOX-s at the counters;
-  the same with 4 cameras runs YOLOX-s, and YOLOX-m at the counters. On the CPU it is YOLOX-tiny.
+  the same with 4 cameras runs YOLOX-s, and YOLOX-m at the counters. On the CPU (0.4) the same
+  rule with 60 % of the measured rates, since the CPU also decodes the streams: a 4-core laptop
+  CPU (tiny about 30 a second, s about 11) with 5 enabled cameras runs YOLOX-tiny, and YOLOX-s at
+  the counters when it keeps 6 a second.
   YOLOX-s finds smaller and half-hidden people, YOLOX-m more still (COCO AP 32.8, 40.5 and 46.9).
 - The total budget (`--budget`, inferences a second for all cameras) is measured when `run`
-  starts (80 % of the main model's measured rate on the GPU; 6 on the CPU), and `--max-fps` (the
-  cap of 12.2) is 12 on the GPU and 4 on the CPU. Under a short budget each camera gets a share in
+  starts (80 % of the main model's measured rate on the GPU; 60 % on the CPU, at least 4; 6 before
+  0.4), and `--max-fps` (the cap of 12.2) is 12 on the GPU and 4 on the CPU. Under a short budget each camera gets a share in
   proportion to its rate.
 - **The counter cameras.** The model for the counters stays loaded beside the main one for up to
   3 cameras: the `counter` ones first, then any with a queue zone (by key). In the crowd at a
@@ -615,14 +659,21 @@ age and their wait):
 
 ## 13. Live video through Daybook
 
-Opening a camera in the live view from anywhere plays real video: about 15 frames a second, under a
-second behind, instead of relay pictures twice a second (§6.3). The box encodes the camera's frames
-itself, masked and with heads blurred under `privacy_blur` like every picture it sends (§8), to
-H.264, and publishes them over SRT (UDP, AES-encrypted with a passphrase) to Daybook's video relay
-(MediaMTX on Daybook's server); the browser plays them over WebRTC. The relay only passes video
-through while someone watches and stores nothing. Without the relay configured, with an older box,
-or while the video can't connect, the live view shows the relay pictures as before. A pharmacy
-needs about 0.5–1 Mbit/s of upload per camera watched as video.
+Every camera on screen in the live view plays as real video from anywhere, the way camera apps do
+it (Hik-Connect, Verkada, Frigate): compressed H.264 from the pharmacy, played by the browser over
+WebRTC, instead of pictures. The box encodes the camera's frames itself, masked and with heads
+blurred under `privacy_blur` like every picture it sends (§8), with **the people's boxes drawn into
+the very frames they belong to** (§13.3), and publishes them over SRT (UDP, AES-encrypted with a
+passphrase) to Daybook's video relay (MediaMTX on Daybook's server). The relay only passes video
+through while someone watches and stores nothing. Without the relay configured, with a box older
+than 0.3, or while the video can't connect, the live view shows the relay pictures as before.
+
+Two qualities per camera:
+
+| | where | size | frames a second | about |
+|---|---|---|---|---|
+| `hd` | the camera in focus, the TV's big frame | ≤ 960 px wide | 15 | 1 Mbit/s |
+| `sd` | the wall's tiles, the focus view's rail, the TV's small frames | ≤ 480 px wide | 8 | 0.3 Mbit/s |
 
 ### 13.1 Server settings (environment)
 
@@ -633,59 +684,220 @@ needs about 0.5–1 Mbit/s of upload per camera watched as video.
 | `KOZ_VIDEO_PASSPHRASE` | The SRT passphrase (10–79 characters), the relay's `srtPublishPassphrase` too. |
 | `KOZ_VIDEO_AUTH_SECRET` | The relay's auth calls carry it (§13.5). |
 
-### 13.2 Paths and tokens
+### 13.2 Paths, tokens and the budget
 
-One relay path per camera: `koz/<camera id>`. Tokens are signed by Daybook (Django signing, its
-`SECRET_KEY`): a publish token names the camera and its box and is good for 10 minutes, a read
-token names the camera and the member and is good for 60 s. The relay checks a token once, when a
-connection starts; a connection keeps going after its token expires.
+One relay path per camera and quality: `koz/<camera id>` (`hd`) and `koz/<camera id>/sd`. Tokens
+are signed by Daybook (Django signing, its `SECRET_KEY`): a publish token names the camera, its
+box and the quality and is good for 10 minutes, a read token names the camera, the member and the
+quality and is good for 60 s. The relay checks a token once, when a connection starts; a
+connection keeps going after its token expires.
+
+**The budget.** Each box may use `video_kbps` of upload (§6.7, 4000 by default). Daybook counts
+`hd` as 1000 and `sd` as 300 and grants what is asked in this order: every `hd`, then `sd` from
+the most recently asked; an ask that doesn't fit is `denied` with `budget` (its tile keeps the
+pictures). When a box reports a quality `slow` (§5.5), Daybook grants that box no new `sd` for
+60 s. A `video: true` box (0.3) gets only `hd`.
 
 ### 13.3 The box
 
-For each camera in `live/`'s `video` (§5.5) the box publishes to its `url`:
+For each entry of `live/`'s `video` (§5.5) the box publishes to its `url`:
 
 ```
-srt://203.0.113.5:8890?streamid=publish:koz/11:box:<token>&passphrase=…&pbkeylen=32&latency=400000
+srt://203.0.113.5:8890?streamid=publish:koz/11/sd:box:<token>&passphrase=…&pbkeylen=32&latency=400000
 ```
 
-MPEG-TS with H.264 only: constrained baseline, no B-frames, a keyframe every second, 15 frames a
-second (the latest frame repeated when the camera gives fewer), at most 960 px wide, masked and
-blurred like the relay frames. It sends the boxes as `meta` without `image` (§5.6). It stops 8 s
-after the camera leaves `video`; a publish that fails starts again after 2 s, doubling up to 30 s,
-with the latest `url`. The status page shows each camera's video (`video`: `null`, or `{"fps",
-"error"}`).
+MPEG-TS with H.264 only: constrained baseline, no B-frames, a keyframe every second, the quality's
+frame rate (the latest frame repeated when the camera gives fewer) and size (even sides), a
+constant-ish rate (`hd` `-b:v 1000k -maxrate 1200k -bufsize 1200k`, `sd` `-b:v 300k -maxrate 360k
+-bufsize 400k`). Both qualities of a camera come from the same frames.
 
-### 13.4 `GET cameras/<id>/video/` (`vision.video`)
+**The boxes drawn in** (`video: 2`). Every frame has its people's boxes drawn where they are in
+that frame: between two analyses (1–3 a second) the box follows each person's box at the video's
+frame rate (sparse optical flow on the frames it already decodes) and puts it back on the
+detector's box at each analysis; a box it can't follow fades out within 1 s. The look matches the
+dashboard's (lib/look.ts): a customer's box in the customer colour, staff in mint without a word,
+a wait in a queue zone as a small pill above the box (`0:45`, amber from half the rule, red from
+the rule), nothing else written. Order: masks, then `privacy_blur` at the people's positions in
+that frame, then the boxes. Zones are not drawn in (the dashboard draws them, and its switches
+hide them). No meta-only frames (§5.6) for these.
+
+It stops a quality 8 s after it leaves `video`; a publish that fails starts again after 2 s,
+doubling up to 30 s, with the latest `url`. A quality that can't keep 70 % of its frame rate for
+10 s is reported `slow`. The status page shows each camera's video (`video`: `null`, or
+`{"hd": {"fps", "state", "error"}, "sd": {…}}`).
+
+### 13.4 `GET cameras/<id>/video/?q=hd|sd` (`vision.video`)
 
 ```json
-200 {"video": {"whep": "/koz-video/koz/11/whep", "token": "…"},
+200 {"video": {"whep": "/koz-video/koz/11/whep", "token": "…", "q": "hd", "boxes_drawn": true},
+     "denied": null,
      "at": "2026-11-23T16:31:05.400Z", "w": 640, "h": 360, "people": [{…as 5.6}]}
 ```
 
-Every call marks the camera as watched as video for 6 s (so the box sends it) and, as `frame/`,
-puts the first view per member and camera in 10 minutes in the audit log. `video` is `null` when
-there is no relay (§13.1), on a demo box, or when the camera's box doesn't report `video` (an
-older box, or offline): the live view then keeps to `frame/`. `at`, `w`, `h` and `people` are the
-latest boxes (from a relay frame or a video's `meta`), `null` and `[]` when none is fresh. The live
-view polls it every 500 ms while it shows the video; each answer has a fresh token.
+`q` is `hd` when left out. Every call marks the camera as watched as video in that quality for
+6 s (so the box sends it) and, as `frame/`, puts the first view per member and camera in 10
+minutes in the audit log. `video` is `null` when there is no relay (§13.1), on a demo box, when
+the camera's box doesn't report `video` (an older box, or offline), or when the budget is spent
+(`denied`: `"budget" | "offline" | "no_video"`, else null): the live view then keeps to
+`frame/`. `boxes_drawn` is true from a `video: 2` box: the live view then draws no boxes or pills
+of its own over the video, only the zones. `at`, `w`, `h` and `people` are the latest boxes (from
+a relay frame or a 0.3 box's `meta`), `null` and `[]` when none is fresh. The focus view polls it
+every 2 s (every 500 ms when `boxes_drawn` is false, for the boxes); each answer has a fresh token.
 
-The browser plays the video with WHEP: `POST <whep>` with `Authorization: Bearer <token>`,
-`Content-Type: application/sdp` and a receive-only offer whose ICE candidates are already gathered
-→ 201 with the answer. A 404 means the box hasn't started sending yet (it needs a few seconds
-after the first `video/`): the browser asks again every second for up to 15 s. It shows the relay
-pictures (`frame/`) until the video plays, and goes back to them when the video fails or stops,
-trying the video again after 5 s, then 10, 20, up to 60.
+### 13.4a `POST videos/` (`vision.video`): the wall
+
+```json
+→ {"sd": [12, 13, 14], "hd": [11]}
+← {"videos": {"11": {"hd": {"whep": "…/koz/11/whep", "token": "…", "boxes_drawn": true}},
+              "12": {"sd": {"whep": "…/koz/12/sd/whep", "token": "…", "boxes_drawn": true}}},
+   "denied": {"13": "budget", "14": "offline"}}
+```
+
+At most 30 ids in all, of the company's cameras (others are ignored). Marks and audits each as
+`video/` does. The wall calls it every 2 s for the tiles on screen: at most 12 on a big screen and
+6 on a phone, the largest first.
+
+**Playing.** The browser plays a video with WHEP: `POST <whep>` with `Authorization: Bearer
+<token>`, `Content-Type: application/sdp` and a receive-only offer whose ICE candidates are
+already gathered → 201 with the answer. A 404 means the box hasn't started sending yet (a second
+or two after the first ask, longer on a busy PC): the browser asks again every second for up to
+30 s, showing the pictures meanwhile with "Video starting". It shows the relay pictures (`frame/`)
+until the video plays, and goes back to them when the video fails or stops, trying the video
+again after 5 s, then 10, 20, up to 60. A video stays open 10 s after the last view that used it,
+so going from the wall to a camera and back doesn't start it again; the focus view shows the
+camera's `sd` at once (the tile's own stream) and changes to `hd` when that plays.
 
 ### 13.5 The relay's auth: `POST /api/v1/devices/koz/video-auth/?secret=<KOZ_VIDEO_AUTH_SECRET>`
 
 Called by the relay for every connection, with MediaMTX's JSON (`user`, `password`, `token`,
 `action`, `path`, `protocol`, `ip`, `id`, `query`). 200 allows; 401 refuses. Allowed: `publish`
-over `srt` with a publish token (as the `password`) for that path, whose camera still belongs to
-the same box, not revoked; `read` over `webrtc` with a read token (the `token`) for that path.
-Everything else is refused.
+over `srt` with a publish token (as the `password`) for that path and quality, whose camera still
+belongs to the same box, not revoked; `read` over `webrtc` with a read token (the `token`) for that
+path and quality. Everything else is refused. The access log keeps 4 characters of `secret`,
+`token`, `passphrase` and `password` values in a query (`apps.core.logredact`).
 
 ### 13.6 The relay
 
 `deploy/koz-video/`: MediaMTX (a pinned release) with only SRT (`:8890` UDP) and WebRTC (`:8889`
 HTTP behind Caddy at `/koz-video/`, ICE on `:8189` UDP and TCP), `webrtcAdditionalHosts` set to the
-server's public address, auth through §13.5. The firewall opens 8890/udp, 8189/udp and 8189/tcp.
+server's public address, auth through §13.5, the paths `~^koz/[0-9]+(/sd)?$`. The firewall opens
+8890/udp, 8189/udp and 8189/tcp. Its config file is bind-mounted, so a deploy that changes it
+restarts `koz-video` (docs/DEPLOY.md).
+
+## 14. Always on (the box, 0.4)
+
+A box is useful only while it runs. On 2026-12-11 the pharmacy's box stopped at 13:46 and nothing
+started it again for days. The box now keeps itself running, says why it stopped when it starts
+again, and Daybook shows it.
+
+### 14.1 In the background, watched
+
+- **Windows**: the box runs as `koz-box.exe run`, a program without a window (nothing to close by
+  mistake), from the same folder as `koz-agent.exe` (the console program for `setup` and every
+  other command). The installer starts it at the end; `koz-agent` with no arguments, on a box set
+  up, starts it in the background (if it isn't running) and opens the status page; the setup
+  ends the same way. Its log: `%LOCALAPPDATA%\Daybook\Koz\logs\koz.log` (5 files of 5 MB).
+- **The supervisor.** `run` is a small supervisor: it starts the real work, `koz-agent worker`,
+  as a child process and starts it again when it ends for any reason but a stop: at once, then
+  after 2, 5, 10, 30 and 60 s while it keeps failing within a minute of starting. A worker beats
+  every second while each of its loops (analysis workers, the network lanes, the status page) has
+  turned in the last 60 s; a worker without a beat for 90 s is dumped (its threads' stacks into the
+  log) and killed, then started again (`hang`). `run --no-supervisor` (tests, debugging) does the
+  work in one process.
+- **One at a time.** One `run` per user and data folder (a lock in the data folder; on Windows also
+  a named mutex `Local\DaybookKozBox`); a second one says "Ko‘z is already running" and exits 0.
+- **Commands.** `koz-agent status` (is it running, since when, its last stop), `koz-agent stop`
+  and `koz-agent restart`, through the status page's local API (§14.6). Start menu: "Ko‘z holati"
+  (the status page) and "Ko‘zni qayta ishga tushirish" (restart).
+
+### 14.2 Awake
+
+While it runs, the box asks Windows to keep the PC awake (`SetThreadExecutionState` with
+`ES_CONTINUOUS | ES_SYSTEM_REQUIRED`), as a video player does: the screen may still turn off, and
+closing a laptop's lid or pressing sleep still sleeps it (the lid's action is a Windows setting:
+the install guide says to set it to "Do nothing"). `keep_awake` in `settings.json` (default
+true) turns this off. On Linux the laptop launcher keeps its `systemd-inhibit`.
+
+### 14.3 Started again by Windows
+
+The Task Scheduler task "Daybook Koz" (§10, no admin) starts `koz-box.exe run`:
+
+- at the user's log on (after 30 s);
+- every 5 minutes, indefinitely (when the box runs this does nothing: the task's
+  `IgnoreNew` and the lock of §14.1);
+- when the user's session is unlocked.
+
+Never stopped on battery or after a time limit. A PC that restarts (Windows updates) and stays at
+the sign-in screen runs no box until someone signs in; the install guide says to turn on automatic
+sign-in for that Windows account (`netplwiz`) on a PC used only for Ko‘z.
+
+### 14.4 Why it stopped
+
+The supervisor writes every start and end of the worker to `runs.jsonl` in the data folder (kept to
+200 lines) and keeps a `running` mark with the boot time of Windows while it runs. The next start
+tells the stop apart:
+
+| `why` | when |
+|---|---|
+| `crash` | the worker ended with an error (`detail`: the error's last line, no paths or addresses) |
+| `hang` | the worker stopped beating and was killed (`detail`: the loop that stopped) |
+| `closed` | its console was closed or Ctrl+C pressed (a console `run`) |
+| `shutdown` | Windows was shutting down or the user logged off |
+| `restarted` | the PC started again: the mark was left with an older boot time (power cut, reset, an update) |
+| `stopped` | `koz-agent stop`, the uninstaller or an update stopped it |
+| `unknown` | the mark was left, same boot (killed from outside, say) |
+
+**Pauses.** The supervisor's 1-second clock: a gap over 30 s between two of its turns means the
+PC slept or froze; it keeps `{"from", "to"}` (wall clock) for each.
+
+The worker sends the last stop and the pauses in `health` (§14.5) until a `live/` reply is 200,
+then drops the pauses it sent (it keeps reporting `last_exit`).
+
+### 14.5 `health` (in `live/`'s `agent`)
+
+```json
+{"up_s": 3600, "worker_up_s": 3500, "restarts": 1,
+ "last_exit": {"at": "2026-12-11T08:46:13Z", "why": "crash", "detail": "MemoryError"} ,
+ "paused": [{"from": "2026-12-11T08:36:25Z", "to": "2026-12-11T08:45:52Z"}],
+ "ram_mb": 812, "ram_free_mb": 2100, "ram_total_mb": 12000,
+ "cpu_name": "11th Gen Intel(R) Core(TM) i5-1135G7", "threads": 8,
+ "engine": "dml", "adapter": "Intel(R) Iris(R) Xe Graphics",
+ "model": "yolox_s", "precise": "yolox_m", "measured": {"yolox_tiny": 41.0, "yolox_s": 13.1},
+ "budget": 9.6, "analysed": 5, "decoding": 6, "cameras": 25,
+ "os": "Windows 10 (19045)", "background": true, "awake": true}
+```
+
+`up_s`: since the supervisor started; `worker_up_s`: since this worker started; `restarts`:
+worker starts after the first, since the supervisor started; `last_exit`: the last stop before
+this worker (null when there was none or it was a `stopped`); `paused`: at most 10; `engine` …
+`budget`: §12.4's `hardware`; `analysed`: enabled cameras; `decoding`: streams open now (§14.7);
+`background`: run by the background program; `awake`: §14.2 holds.
+
+### 14.6 The status page's local API
+
+`POST /api/stop` and `POST /api/restart` on `127.0.0.1:<status_port>` with the header
+`X-Koz-Local: <the contents of local.key in the data folder>` (a random key written at the first
+start, readable by that user only), so no web page can stop the box. 202. The worker ends with
+code 0 (stop: the supervisor ends too) or 75 (restart: the supervisor starts it again at once).
+
+### 14.7 Only the streams it needs
+
+The box keeps a camera's stream open only while it is enabled (analysed), watched (frames or
+video), recorded (`record_counter`) or cut for a clip; a camera that is none of these is closed
+after 20 s, and its snapshot comes from the NVR's own picture
+(`/ISAPI/Streaming/channels/<n>01/picture`) every 10 minutes. A closed camera that is asked for
+opens at once (a second or two; meanwhile its tile keeps the snapshot). On the pharmacy's 25
+cameras with 5 enabled this decodes 5 streams instead of 25.
+
+### 14.8 The network lanes
+
+The box talks to Daybook on three threads, each with its own turn, so one slow thing never holds
+the others:
+
+- **control**: `cameras/` (inventory), `config/`, `live/`, `jobs/` and starting and stopping the
+  video; never anything big;
+- **pictures**: `frames/` (pictures of watched cameras, only the latest per camera: a picture not
+  sent within 1 s gives way to the next);
+- **bulk**: snapshots (with the NVR's picture fetch), `events/`, `stats/` and clips.
+
+An `OfflineError` pauses only its own lane (the others find out by themselves).
