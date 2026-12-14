@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { WhepError, playWhep, sessionUrl, type WhepEnd } from "../lib/whep";
+import { WhepError, createWhepPlayer, playWhep, sessionUrl, type WhepEnd } from "../lib/whep";
 
 type Outcome = "connected" | "failed" | "never";
 
@@ -262,12 +262,19 @@ describe("the WHEP player", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("reports the video's end once: the connection dropped or failed, or the track ended", async () => {
+  it("reports the video's end once: the connection failed, stayed dropped for 4 s, or the track ended", async () => {
     const ends: WhepEnd[] = [];
     const first = start("/koz-video/koz/11/whep", { onEnd: (reason) => ends.push(reason) });
     await vi.advanceTimersByTimeAsync(100);
     await first.done;
+    // A drop that comes back (a phone between Wi-Fi and mobile data) is not an end.
     peers[0]!.become("disconnected");
+    await vi.advanceTimersByTimeAsync(3_000);
+    peers[0]!.become("connected");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(ends).toEqual([]);
+    peers[0]!.become("disconnected");
+    await vi.advanceTimersByTimeAsync(4_100);
     peers[0]!.become("failed");
     expect(ends).toEqual(["disconnected"]);
 
@@ -276,6 +283,12 @@ describe("the WHEP player", () => {
     await second.done;
     peers[1]!.track.dispatchEvent(new Event("ended"));
     expect(ends).toEqual(["disconnected", "ended"]);
+
+    const third = start("/koz-video/koz/11/whep", { onEnd: (reason) => ends.push(reason) });
+    await vi.advanceTimersByTimeAsync(100);
+    await third.done;
+    peers[2]!.become("failed");
+    expect(ends).toEqual(["disconnected", "ended", "failed"]);
   });
 
   it("says nothing of an end it caused itself", async () => {
@@ -287,5 +300,49 @@ describe("the WHEP player", () => {
     peers[0]!.become("failed");
     peers[0]!.track.dispatchEvent(new Event("ended"));
     expect(onEnd).not.toHaveBeenCalled();
+  });
+
+  it("keeps one peer while the box hasn't started sending: the same offer again, with the latest token", async () => {
+    relay = { status: 404 };
+    const player = createWhepPlayer("/koz-video/koz/11/whep");
+    const outcome: Array<string> = [];
+    const attempt = (token: string) =>
+      player.connect(token).then(
+        () => outcome.push("connected"),
+        (error: WhepError) => outcome.push(String(error.status)),
+      );
+    let done = attempt("t1");
+    await vi.advanceTimersByTimeAsync(100);
+    await done;
+    done = attempt("t2");
+    await vi.advanceTimersByTimeAsync(100);
+    await done;
+    relay = { status: 201, location: "/koz/11/whep/7f3c" };
+    done = attempt("t3");
+    await vi.advanceTimersByTimeAsync(100);
+    await done;
+    expect(outcome).toEqual(["404", "404", "connected"]);
+    expect(peers).toHaveLength(1);
+    expect(calls.map((call) => call.headers.Authorization)).toEqual(["Bearer t1", "Bearer t2", "Bearer t3"]);
+    // The very same offer each time: gathered once.
+    expect(new Set(calls.map((call) => call.body)).size).toBe(1);
+    expect(peers[0]!.remoteDescription).toEqual({ type: "answer", sdp: "v=0\r\na=answer\r\n" });
+    player.close();
+    expect(peers[0]!.closed).toBe(true);
+    expect(calls.at(-1)).toMatchObject({ method: "DELETE", headers: { Authorization: "Bearer t3" } });
+  });
+
+  it("cancels a connect in flight when closed", async () => {
+    relay = "hang";
+    const player = createWhepPlayer("/koz-video/koz/11/whep");
+    let error: unknown;
+    const done = player.connect("t1").catch((caught: unknown) => (error = caught));
+    await vi.advanceTimersByTimeAsync(100);
+    player.close();
+    await done;
+    expect((error as WhepError).message).toBe("closed");
+    expect(calls[0]!.signal?.aborted).toBe(true);
+    expect(peers[0]!.closed).toBe(true);
+    await expect(player.connect("t2")).rejects.toThrow("closed");
   });
 });
