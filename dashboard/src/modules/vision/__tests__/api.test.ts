@@ -3,7 +3,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { json } from "@/test/fixtures";
 
-import { createAgent, createClip, deleteAgent, getFrame, getLive, getOverview, getReview, getVideo, listAlerts, listCameras, newPairing, requestSnapshot, saveSettings, updateCamera } from "../api";
+import {
+  askVideos,
+  createAgent,
+  createClip,
+  deleteAgent,
+  getFrame,
+  getLive,
+  getOverview,
+  getReview,
+  getVideo,
+  listAlerts,
+  listCameras,
+  newPairing,
+  requestSnapshot,
+  saveSettings,
+  suggestRoles,
+  updateCamera,
+} from "../api";
 import { FIXTURES } from "../mode";
 
 let calls: Array<{ url: string; method: string; body: unknown }>;
@@ -56,11 +73,23 @@ describe("the Ko‘z API", () => {
     expect(calls[0]!.url).toBe(`${base}cameras/11/frame/`);
   });
 
-  it("asks a camera's video with its boxes (§13.4)", async () => {
-    const feed = { video: { whep: "/koz-video/koz/11/whep", token: "t1" }, at: "2026-11-23T16:31:05.400Z", w: 640, h: 360, people: [] };
+  it("asks a camera's video in a quality with its boxes (§13.4), hd unless told", async () => {
+    const feed = { video: { whep: "/koz-video/koz/11/whep", token: "t1", q: "hd", boxes_drawn: true }, denied: null, at: "2026-11-23T16:31:05.400Z", w: 640, h: 360, people: [] };
     reply = json(feed);
     expect(await getVideo(1, 11)).toEqual(feed);
-    expect(calls[0]).toMatchObject({ url: `${base}cameras/11/video/`, method: "GET" });
+    await getVideo(1, 11, "sd");
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([`GET ${base}cameras/11/video/?q=hd`, `GET ${base}cameras/11/video/?q=sd`]);
+  });
+
+  it("asks the wall's cameras in one POST (§13.4a) and roles from names (§6.4)", async () => {
+    const answer = { videos: { "12": { sd: { whep: "/koz-video/koz/12/sd/whep", token: "t2", q: "sd", boxes_drawn: true } } }, denied: { "13": "budget" } };
+    reply = json(answer);
+    expect(await askVideos(1, { sd: [12, 13] })).toEqual(answer);
+    reply = json({ changed: [{ id: 12, name: "kassa 2", role: "counter" }] });
+    expect(await suggestRoles(1)).toEqual({ changed: [{ id: 12, name: "kassa 2", role: "counter" }] });
+    await suggestRoles(1, 2);
+    expect(calls.map((call) => `${call.method} ${call.url.slice(base.length)}`)).toEqual(["POST videos/", "POST cameras/suggest-roles/", "POST cameras/suggest-roles/"]);
+    expect(calls.map((call) => call.body)).toEqual([{ sd: [12, 13] }, {}, { branch: 2 }]);
   });
 
   it("writes cameras, zones, snapshots, settings and boxes", async () => {

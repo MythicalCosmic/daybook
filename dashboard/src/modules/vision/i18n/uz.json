@@ -448,5 +448,14 @@
   "vision.cameras.enableAllTitle": "{n} ta kamera yoqilsinmi? | {n} ta kamera yoqilsinmi? | {n} ta kamera yoqilsinmi?",
   "vision.cameras.enableAllBody": "Ko‘z ularda odamlarni topa boshlaydi. Keyin har biriga vazifa va zonalarini bering, shunda navbat va kirishni ham sanaydi.",
   "vision.cameras.enableAllDone": "{n} ta kamera yoqildi | {n} ta kamera yoqildi | {n} ta kamera yoqildi",
-  "vision.cameras.enableAllSome": "{n} tasini yoqib bo‘lmadi, yana urinib ko‘ring"
+  "vision.cameras.enableAllSome": "{n} tasini yoqib bo‘lmadi, yana urinib ko‘ring",
+  "vision.live.videoStarting": "Video ishga tushmoqda",
+  "vision.live.zones": "Zonalar",
+  "vision.live.trailsHint": "Odamlar so‘nggi soniyalarda qayerdan yurgani (suratlarda; video ramkalarni o‘zi chizadi)",
+  "vision.video.why.budget": "Hozircha suratlar: dorixona interneti boshqa videolar bilan band",
+  "vision.video.why.offline": "Hozircha suratlar: Ko‘z qutisi aloqada emas",
+  "vision.video.why.no_video": "Suratlar: bu Ko‘z qutisi bu yerga video yubormaydi. Kompyuteridagi Ko‘zni yangilang",
+  "vision.video.why.limit": "Suratlar: video ekrandagi eng katta kameralarda ko‘rsatiladi",
+  "vision.settings.video_kbps": "Jonli video uchun internet",
+  "vision.settings.video_kbps.hint": "Jonli video dorixona internetining yuborish tezligidan qanchasini ishlatishi mumkin, har bir Ko‘z qutisi uchun."
 }

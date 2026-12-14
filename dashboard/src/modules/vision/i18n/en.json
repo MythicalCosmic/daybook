@@ -448,5 +448,14 @@
   "vision.cameras.enableAllTitle": "Turn on {n} cameras? | Turn on {n} camera? | Turn on {n} cameras?",
   "vision.cameras.enableAllBody": "Ko‘z starts finding people on them. Give each one its role and zones afterwards, so it can also count the queue and the entrance.",
   "vision.cameras.enableAllDone": "{n} cameras turned on | {n} camera turned on | {n} cameras turned on",
-  "vision.cameras.enableAllSome": "{n} could not be turned on; try again"
+  "vision.cameras.enableAllSome": "{n} could not be turned on; try again",
+  "vision.live.videoStarting": "Video starting",
+  "vision.live.zones": "Zones",
+  "vision.live.trailsHint": "Where people walked in the last few seconds (on pictures; a video draws its own boxes)",
+  "vision.video.why.budget": "Pictures for now: the pharmacy’s upload is taken by other videos",
+  "vision.video.why.offline": "Pictures for now: the Ko‘z box is offline",
+  "vision.video.why.no_video": "Pictures: this Ko‘z box doesn’t send video here. Updating Ko‘z on its PC adds it",
+  "vision.video.why.limit": "Pictures: video plays on the largest cameras on screen",
+  "vision.settings.video_kbps": "Live video upload",
+  "vision.settings.video_kbps.hint": "How much of the pharmacy’s internet upload live video may use, for each Ko‘z box."
 }

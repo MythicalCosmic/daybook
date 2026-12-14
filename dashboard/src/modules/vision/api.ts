@@ -14,7 +14,7 @@ import { moduleKey, qk } from "@/api/keys";
 import type { Page } from "@/api/types";
 import { useCompanyId } from "@/stores/company";
 
-import type { Agent, Alert, AlertParams, Camera, CameraPatch, Clip, ClipRequest, Frame, Live, Overview, Pairing, ReviewItem, VideoFeed, VisionSettings } from "./types";
+import type { Agent, Alert, AlertParams, Camera, CameraPatch, Clip, ClipRequest, Frame, Live, Overview, Pairing, ReviewItem, SuggestedRoles, VideoFeed, VideoQuality, VideosAnswer, VideosAsk, VisionSettings } from "./types";
 
 export const MODULE = "vision";
 
@@ -62,12 +62,21 @@ export const noteDirectView = (companyId: number, cameraId: number) =>
   call<void>(companyId, `cameras/${cameraId}/viewed/`, { method: "POST", toast: false });
 /** The latest picture of a camera with its people, or null while there is no fresh one (204). */
 export const getFrame = async (companyId: number, cameraId: number, signal?: AbortSignal) => (await call<Frame | undefined>(companyId, `cameras/${cameraId}/frame/`, { signal })) ?? null;
-/** Where to play a camera's video from (null without one) and its latest boxes (§13.4). Each call
- * keeps the camera watched as video for 15 s and brings a fresh token. */
-export const getVideo = (companyId: number, cameraId: number, signal?: AbortSignal) => call<VideoFeed>(companyId, `cameras/${cameraId}/video/`, { signal });
+/** Where to play one quality of a camera's video from (null without one, with why) and its latest
+ * boxes (§13.4). Each call keeps the camera watched as video in that quality for 6 s and brings a
+ * fresh token. */
+export const getVideo = (companyId: number, cameraId: number, q: VideoQuality = "hd", signal?: AbortSignal) =>
+  call<VideoFeed>(companyId, `cameras/${cameraId}/video/`, { query: { q }, signal });
+/** The wall's cameras on screen in one ask (§13.4a): each one given, or why not. Never toasts: it
+ * runs every 2 s and the tiles keep their pictures when it fails. */
+export const askVideos = (companyId: number, ask: VideosAsk, signal?: AbortSignal) =>
+  call<VideosAnswer>(companyId, "videos/", { method: "POST", json: ask, signal, toast: false });
 export const listCameras = (companyId: number, branch: number | null, signal?: AbortSignal) => call<Camera[]>(companyId, "cameras/", { query: { branch: branch ?? undefined }, signal });
 export const updateCamera = (companyId: number, id: number, patch: CameraPatch, toast = true) => call<Camera>(companyId, `cameras/${id}/`, { method: "PATCH", json: patch, toast });
 export const requestSnapshot = (companyId: number, id: number) => call<void>(companyId, `cameras/${id}/snapshot/`, { method: "POST", json: {} });
+/** Every camera still without a role gets the one its name suggests (§4, §6.4); the others stay. */
+export const suggestRoles = (companyId: number, branch: number | null = null) =>
+  call<SuggestedRoles>(companyId, "cameras/suggest-roles/", { method: "POST", json: branch ? { branch } : {} });
 export const listAlerts = (companyId: number, params: AlertParams, signal?: AbortSignal) => call<Page<Alert>>(companyId, "alerts/", { query: { ...params }, signal });
 export const getAlert = (companyId: number, id: number, signal?: AbortSignal) => call<Alert>(companyId, `alerts/${id}/`, { signal });
 export const getClip = (companyId: number, id: number, signal?: AbortSignal) => call<Clip>(companyId, `clips/${id}/`, { signal });

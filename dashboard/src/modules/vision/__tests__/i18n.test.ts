@@ -13,7 +13,7 @@ import en from "../i18n/en.json";
 import ru from "../i18n/ru.json";
 import uz from "../i18n/uz.json";
 import { DEFAULT_RULES } from "../lib/rules";
-import { ALERT_KINDS, CAMERA_ROLES, CLIP_FAILURES, UNIFORM_COLORS, ZONE_KINDS } from "../types";
+import { ALERT_KINDS, CAMERA_ROLES, CLIP_FAILURES, UNIFORM_COLORS, VIDEO_DENIALS, ZONE_KINDS } from "../types";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DICTIONARIES: Record<string, Record<string, string>> = { en, ru, uz };
@@ -61,6 +61,7 @@ const FAMILIES: string[] = [
   ...["point1", "point2", "point3"].flatMap((point) => [`vision.pitch.${point}.title`, `vision.pitch.${point}.body`]),
   ...[1, 2, 3].map((n) => `vision.pitch.step${n}`),
   ...["too_many", "kind", "id_format", "id_duplicate", "polygon_few", "polygon_many", "line_points", "line_side", "range"].map((code) => `vision.zones.problem.${code}`),
+  ...[...VIDEO_DENIALS, "limit"].map((why) => `vision.video.why.${why}`),
 ];
 
 /** Strings that look like keys but name something else (permissions, routes). */

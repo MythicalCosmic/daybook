@@ -448,5 +448,14 @@
   "vision.cameras.enableAllTitle": "Включить {n} камеру? | Включить {n} камеры? | Включить {n} камер?",
   "vision.cameras.enableAllBody": "Ko‘z начнёт находить на них людей. Потом задайте каждой роль и зоны, чтобы считать ещё очередь и вход.",
   "vision.cameras.enableAllDone": "Включена {n} камера | Включены {n} камеры | Включено {n} камер",
-  "vision.cameras.enableAllSome": "Не удалось включить: {n}. Попробуйте ещё раз"
+  "vision.cameras.enableAllSome": "Не удалось включить: {n}. Попробуйте ещё раз",
+  "vision.live.videoStarting": "Видео запускается",
+  "vision.live.zones": "Зоны",
+  "vision.live.trailsHint": "Где люди прошли за последние секунды (на снимках; видео рисует свои рамки само)",
+  "vision.video.why.budget": "Пока снимки: канал аптеки занят другими видео",
+  "vision.video.why.offline": "Пока снимки: Ko‘z-бокс не на связи",
+  "vision.video.why.no_video": "Снимки: этот Ko‘z-бокс не передаёт сюда видео. Обновите Ko‘z на его компьютере",
+  "vision.video.why.limit": "Снимки: видео идёт на самых крупных камерах на экране",
+  "vision.settings.video_kbps": "Канал для живого видео",
+  "vision.settings.video_kbps.hint": "Сколько исходящего интернета аптеки может занимать живое видео, на каждый Ko‘z-бокс."
 }
