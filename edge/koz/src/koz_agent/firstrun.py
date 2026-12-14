@@ -5,10 +5,13 @@ Windows installer's “Daybook Ko‘z” shortcut starts it (contract §10).
   with English in brackets: pair with Daybook (paste the command the dashboard shows, or its
   address and the code), the NVR's address and login (``nvr set``: the password is typed, never
   shown, and kept only in the secret store), and on Windows “start with Windows” (a Task
-  Scheduler task at log on, no admin needed). Then it runs.
-- A paired box with cameras just runs and says where its status page is; when one already runs,
-  its status page opens instead.
-- ``koz-agent setup`` asks it all again (the Start menu's “Ko‘z sozlash”).
+  Scheduler task, no admin needed: at log on, every 5 minutes and when the session is unlocked,
+  §14.3). Then it starts the box in the background (``koz-box.exe``, §14.1).
+- A paired box with cameras just starts the box in the background, waits for its status page and
+  opens it; when one already runs, its status page opens. The console window may then be closed:
+  the box keeps running.
+- ``koz-agent setup`` asks it all again (the Start menu's “Ko‘z sozlash”) and restarts a box
+  that runs, so it takes the new settings.
 
 The window stays open at the end until Enter, so a double-click never flashes an error away.
 """
@@ -28,6 +31,9 @@ from xml.sax.saxutils import escape
 
 TASK_NAME = "Daybook Koz"  # the Task Scheduler task (ASCII: schtasks quoting stays simple)
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+START_WAIT_S = 20.0  # for the background box's status page to answer
+TASK_START = "2026-01-01T00:00:00"  # the 5-minute trigger's start (local time, in the past)
+DESCRIPTION = "Daybook Ko‘z: the pharmacy's cameras, kept running (log on, every 5 min, unlock)."
 EXAMPLE_SERVER = "https://daybook.example"
 EXAMPLE_CODE = "KOZ-7F3K-92QD"
 YES = {"h", "ha", "yes", "1", "+"}
@@ -290,10 +296,11 @@ def _autostart_step(total: int) -> None:
     _step(3, total, "Windows bilan ishga tushirish", "start with Windows")
     installed = autostart_installed()
     if installed:
-        _say("Yoqilgan (on): Ko‘z siz kompyuterga kirganingizda o‘zi ishga tushadi.")
-    else:
-        _say("Ko‘z siz kompyuterga kirganingizda o‘zi ishga tushadi (Ko‘z starts by itself when")
-        _say("you log on to this PC).")
+        _say("Yoqilgan (on): Ko‘z kompyuterga kirganingizda o‘zi ishga tushadi va to‘xtasa,")
+        _say("5 daqiqada qayta ishga tushadi.")
+    _say("Ko‘z kompyuterga kirganingizda o‘zi ishga tushadi, to‘xtab qolsa 5 daqiqada qayta")
+    _say("ishga tushadi (Ko‘z starts by itself when you log on, and again within 5 minutes")
+    _say("if it stops).")
     if _yes("Yoqilsinmi? (Turn it on?)", default=True):
         ok, said = install_autostart()
         if ok:
@@ -306,33 +313,60 @@ def _autostart_step(total: int) -> None:
 
 
 def _running(url: str) -> bool:
-    import httpx
+    """Whether the box's status page answers at ``url``."""
+    from .control import page
 
     try:
-        return httpx.get(f"{url}/api/status", timeout=1.5).status_code == 200
-    except Exception:  # nothing there
+        return page(int(url.rsplit(":", 1)[1])) is not None
+    except (IndexError, ValueError):
         return False
 
 
-def _run(settings) -> int:
-    from .cli import build_parser, cmd_run
+def _open(url: str) -> None:
+    with contextlib.suppress(Exception):  # no browser: the address is printed
+        webbrowser.open(url)
 
-    url = f"http://127.0.0.1:{settings.status_port}"
-    if _running(url):
-        _say(f"Ko‘z allaqachon ishlayapti (Ko‘z is already running): {url}")
-        _say("Yangi sozlamalar uchun uning oynasini yoping va «Daybook Ko‘z»ni qayta oching")
-        _say("(for new settings close its window and open Daybook Ko‘z again).")
-        with contextlib.suppress(Exception):  # no browser: the address is printed above
-            webbrowser.open(url)
+
+def _run(settings, *, restart: bool = False) -> int:
+    """Start the box in the background (§14.1) unless it runs, wait for its status page (at most
+    20 s) and open it. ``restart``: a box that runs is restarted (new settings)."""
+    from . import control
+    from .instance import running
+    from .paths import data_dir
+
+    port = settings.status_port
+    url = control.status_url(port)
+    if running(data_dir()) or _running(url):
+        if restart:
+            _say()
+            _say("Ko‘z yangi sozlamalar bilan qayta ishga tushmoqda (Ko‘z restarts with the new")
+            _say("settings)…")
+            control.restart_box(data_dir(), port)
+        else:
+            _say(f"Ko‘z allaqachon ishlayapti (Ko‘z is already running): {url}")
+        _say("U fonda ishlaydi: bu oynani yopishingiz mumkin (it runs in the background: you can")
+        _say("close this window).")
+        _open(url)
         return 0
+    if sys.platform == "win32":
+        refresh_autostart()  # a task from an older box gets its 5-minute and unlock triggers
     _say()
-    _say("Ko‘z ishga tushmoqda (Ko‘z is starting).")
+    _say("Ko‘z ishga tushmoqda (Ko‘z is starting)…")
+    try:
+        control.start_background()
+    except OSError as exc:
+        _say(f"Ko‘zni ishga tushirib bo‘lmadi (could not start Ko‘z): {exc}")
+        return 1
+    if control.wait(lambda: _running(url), START_WAIT_S):
+        _say("Ko‘z endi fonda ishlaydi (Ko‘z now runs in the background).")
+    else:
+        _say("Ko‘z fonda ishga tushmoqda, holat sahifasi birozdan keyin ochiladi (Ko‘z is")
+        _say("starting in the background; its status page opens in a moment).")
     _say(f"Holat sahifasi (status page): {url}")
-    _say(
-        "Bu oynani yopmang: yopilsa, Ko‘z to‘xtaydi (keep this window open: closing it stops Ko‘z)."
-    )
-    _say()
-    return cmd_run(build_parser().parse_args(["run"]))
+    _say("Bu oynani yopishingiz mumkin: Ko‘z ishlashda davom etadi (you can close this window:")
+    _say("Ko‘z keeps running).")
+    _open(url)
+    return 0
 
 
 def setup(*, again: bool = True) -> int:
@@ -353,7 +387,7 @@ def setup(*, again: bool = True) -> int:
         _say("Hali kamera yo‘q: registratorni «Ko‘z sozlash» bilan qo‘shing.")
         _say("(No cameras yet: add the NVR with “Ko‘z sozlash”.)")
         return 2
-    return _run(settings)
+    return _run(settings, restart=again)
 
 
 def _guarded(work) -> int:
@@ -391,11 +425,13 @@ def run_setup() -> int:
 
 
 def autostart_command() -> tuple[str, str, str]:
-    """(program, arguments, working folder) for the log-on task: the installed exe, or this
-    Python with the agent's module when it runs from source."""
+    """(program, arguments, working folder) for the task: the background program beside this
+    one (``koz-box.exe run``, no window, §14.1), or this Python with the agent's module when it
+    runs from source."""
     if getattr(sys, "frozen", False):
         exe = Path(sys.executable).resolve()
-        return str(exe), "run", str(exe.parent)
+        box = exe.with_name("koz-box.exe")
+        return str(box if box.exists() else exe), "run", str(exe.parent)
     return str(Path(sys.executable).resolve()), "-m koz_agent run", str(Path.cwd())
 
 
@@ -404,16 +440,28 @@ def windows_user() -> str:
     return f"{domain}\\{user}" if domain and user else getpass.getuser()
 
 
-def task_xml(program: str, arguments: str, folder: str, user: str) -> str:
-    """A task that starts Ko‘z 30 s after this user logs on, as this user without a password
-    (``InteractiveToken``, least privilege), never stopped for the battery or after 72 hours,
-    started again a minute after it fails. A log-on trigger limited to one's own user is what a
-    user without admin rights may register."""
+def task_xml(program: str, arguments: str, folder: str, user: str, *, unlock: bool = True) -> str:
+    """The task “Daybook Koz” (§14.3), as this user without a password (``InteractiveToken``,
+    least privilege), which a user without admin rights may register. It starts the box 30 s
+    after this user logs on, every 5 minutes indefinitely (with ``IgnoreNew`` and the box's own
+    lock nothing happens while it runs), and when this user's session is unlocked
+    (``unlock``); never stopped for the battery or after a time limit, started again a minute
+    after it fails."""
     user = escape(user)
+    session = (
+        f"""
+    <SessionStateChangeTrigger>
+      <Enabled>true</Enabled>
+      <StateChange>SessionUnlock</StateChange>
+      <UserId>{user}</UserId>
+    </SessionStateChangeTrigger>"""
+        if unlock
+        else ""
+    )
     return f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Daybook Ko‘z: the camera analysis of this pharmacy (koz-agent run).</Description>
+    <Description>{DESCRIPTION}</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>
@@ -421,6 +469,14 @@ def task_xml(program: str, arguments: str, folder: str, user: str) -> str:
       <UserId>{user}</UserId>
       <Delay>PT30S</Delay>
     </LogonTrigger>
+    <TimeTrigger>
+      <Repetition>
+        <Interval>PT5M</Interval>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
+      <StartBoundary>{TASK_START}</StartBoundary>
+      <Enabled>true</Enabled>
+    </TimeTrigger>{session}
   </Triggers>
   <Principals>
     <Principal id="Author">
@@ -480,17 +536,33 @@ def _schtasks(*args: str) -> tuple[int, str]:
 
 
 def install_autostart() -> tuple[bool, str]:
+    """Register (or replace) the task. A Windows that refuses the unlock trigger to a user
+    without admin rights gets the task without it."""
     from .paths import data_dir
 
     folder = data_dir()
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "autostart-task.xml"
-    path.write_text(task_xml(*autostart_command(), windows_user()), encoding="utf-16")
+    said = ""
     try:
-        code, said = _schtasks("/Create", "/TN", TASK_NAME, "/XML", str(path), "/F")
+        for unlock in (True, False):
+            xml = task_xml(*autostart_command(), windows_user(), unlock=unlock)
+            path.write_text(xml, encoding="utf-16")
+            code, said = _schtasks("/Create", "/TN", TASK_NAME, "/XML", str(path), "/F")
+            if code == 0:
+                return True, said if unlock else f"{said} (without the unlock trigger)"
     finally:
         path.unlink(missing_ok=True)
-    return code == 0, said
+    return False, said
+
+
+def refresh_autostart() -> tuple[bool, str] | None:
+    """The task, when there is one, in this box's form (an older box's had only the log-on
+    trigger and the console program); None when there is none (the setup asked, and was told
+    no)."""
+    if not autostart_installed():
+        return None
+    return install_autostart()
 
 
 def remove_autostart() -> tuple[bool, str]:
