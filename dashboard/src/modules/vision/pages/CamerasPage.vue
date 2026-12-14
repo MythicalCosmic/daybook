@@ -120,12 +120,12 @@ function done(): void {
 
     <section :aria-label="t('vision.boxes.section')" class="flex flex-col gap-3">
       <h2 class="px-1 text-base font-semibold text-fg">{{ t("vision.boxes.section") }}</h2>
-      <div v-if="pairing.isPending.value" class="grid gap-3 md:grid-cols-2 xl:grid-cols-3"><SkeletonBlock v-for="n in 2" :key="n" height="112px" radius="12px" /></div>
+      <div v-if="pairing.isPending.value" class="grid gap-3 lg:grid-cols-2"><SkeletonBlock v-for="n in 2" :key="n" height="260px" radius="12px" /></div>
       <ErrorState v-else-if="pairing.isError.value" class="ui-card" :error="pairing.error.value" :retry="() => pairing.refetch()" />
       <EmptyState v-else-if="!agents.length" class="ui-card py-10" :icon="Cctv" :title="t('vision.boxes.emptyTitle')" :description="t('vision.boxes.emptyBody')">
         <UiButton variant="primary" :icon="Plus" @click="pair = true">{{ t("vision.pitch.cta") }}</UiButton>
       </EmptyState>
-      <div v-else class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div v-else class="grid items-start gap-3 lg:grid-cols-2">
         <BoxCard v-for="agent in agents" :key="agent.id" :agent="agent" @repair="repair" @remove="remove" />
       </div>
     </section>

@@ -80,6 +80,8 @@ const props = withDefaults(
     dense?: boolean;
     /** Play the camera as video through Daybook (§13): "sd" small, "hd" big; false: pictures only. */
     video?: false | VideoQuality;
+    /** The small "Video" mark when it plays (not on the TV's wall, where every frame plays). */
+    mark?: boolean;
   }>(),
   {
     zones: () => [],
@@ -98,6 +100,7 @@ const props = withDefaults(
     heat: false,
     dense: false,
     video: false,
+    mark: true,
   },
 );
 
@@ -962,7 +965,7 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
     <!-- The one mark that this is real video, out of the pills' way; or that it is on its way. -->
     <Transition name="koz-swap" mode="out-in">
       <span
-        v-if="labels && videoPlaying"
+        v-if="labels && mark && videoPlaying"
         key="video"
         :class="['koz-chip pointer-events-none absolute inline-flex items-center rounded-full font-bold uppercase tracking-[0.06em] text-white/80', markPlace]"
         aria-hidden="true"

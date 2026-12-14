@@ -210,6 +210,7 @@ onBeforeUnmount(() => {
               compact
               trails
               video="sd"
+              :mark="false"
               rounded="14px"
             >
               <div class="pointer-events-none absolute left-0 top-0 p-2">

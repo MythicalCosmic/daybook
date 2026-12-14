@@ -373,7 +373,7 @@ const empty = computed(() => !loading.value && !live.isError.value && !(allCamer
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--c-muted);
-  box-shadow: inset 0 0 0 1px var(--c-line);
+  box-shadow: inset 0 0 0 1px var(--c-border);
   transition:
     color 0.15s ease,
     background 0.15s ease,
