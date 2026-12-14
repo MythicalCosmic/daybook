@@ -6,6 +6,8 @@
 - Other 4xx raise ``DaybookError`` at once.
 - A 401 means the token is wrong or revoked: ``RevokedError``, and from then on one try every
   ``revoked_retry_s`` (10 minutes); calls in between fail without touching the network.
+- One client is shared by the box's network lanes (§14.8): calls run at the same time on
+  connections of their own; only the client's few counters are taken under a lock.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import random
+import threading
 from urllib.parse import quote
 
 import httpx
@@ -73,6 +76,7 @@ class DaybookClient:
         self.backoff_cap_s = backoff_cap_s
         self.revoked_retry_s = revoked_retry_s
         self.rng = rng or random.Random()
+        self._lock = threading.Lock()  # the counters below; never held over a request
         self.revoked_at: float | None = None
         self.last_ok_at: float | None = None
         self.last_error: str | None = None
@@ -110,8 +114,10 @@ class DaybookClient:
         if auth:
             if not self.token:
                 raise RevokedError(401, "not_paired", "this box is not paired")
-            if self.revoked_at is not None:
-                wait = self.revoked_retry_s - (self.clock.time() - self.revoked_at)
+            with self._lock:
+                revoked_at = self.revoked_at
+            if revoked_at is not None:
+                wait = self.revoked_retry_s - (self.clock.time() - revoked_at)
                 if wait > 0:
                     raise RevokedError(401, "revoked", f"next try in {int(wait)} s")
         headers = {"Authorization": f"Bearer {self.token}"} if auth else {}
@@ -127,38 +133,46 @@ class DaybookClient:
 
         for attempt in range(self.retries):
             last = attempt + 1 >= self.retries
-            self.calls += 1
+            with self._lock:
+                self.calls += 1
             try:
                 response = self._http.request(method, path, **kwargs)
             except httpx.TransportError as exc:
-                self.last_error = f"{type(exc).__name__}: {exc}"
+                said = f"{type(exc).__name__}: {exc}"
+                self._said(said)
                 if last:
-                    raise OfflineError(0, "offline", self.last_error) from exc
+                    raise OfflineError(0, "offline", said) from exc
                 self.clock.sleep(self.backoff(attempt))
                 continue
             status = response.status_code
             if status == 401 and auth:
                 code, detail = _error_of(response)
-                self.revoked_at = self.clock.time()
-                self.last_error = f"401 {code or 'revoked'}"
+                with self._lock:
+                    self.revoked_at = self.clock.time()
+                    self.last_error = f"401 {code or 'revoked'}"
                 log.warning("Daybook refused the token (%s); trying again in 10 minutes", code)
                 raise RevokedError(401, code or "revoked", detail)
             if status >= 500 or status == 429:
-                self.last_error = f"HTTP {status}"
+                self._said(f"HTTP {status}")
                 if last:
                     raise OfflineError(status, "server_error", f"HTTP {status}")
                 self.clock.sleep(self.backoff(attempt))
                 continue
             if status >= 400:
                 code, detail = _error_of(response)
-                self.last_error = f"HTTP {status} {code or ''}".strip()
+                self._said(f"HTTP {status} {code or ''}".strip())
                 raise DaybookError(status, code, detail)
-            if auth:
-                self.revoked_at = None
-            self.last_ok_at = self.clock.time()
-            self.last_error = None
+            with self._lock:
+                if auth:
+                    self.revoked_at = None
+                self.last_ok_at = self.clock.time()
+                self.last_error = None
             return response
         raise OfflineError(0, "offline", "no try left")  # not reached
+
+    def _said(self, error: str) -> None:
+        with self._lock:
+            self.last_error = error
 
     @staticmethod
     def _json(response: httpx.Response) -> dict:

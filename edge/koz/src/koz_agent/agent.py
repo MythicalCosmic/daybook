@@ -2,7 +2,9 @@
 
 Work is split into steps that a test can drive with a ``FakeClock`` (``tick``, ``record_tick``,
 ``net_tick``, ``clip_tick``); a real run calls each step in a loop on a thread of its own, so a
-slow network never holds up the analysis.
+slow network never holds up the analysis. The network itself is three lanes (§14.8:
+``control_tick``, ``pictures_tick``, ``bulk_tick``), each on its own thread in a real run, so a
+slow snapshot or upload never holds up ``live/``; ``net_tick`` runs the three once, in order.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from .detectors import Detector
 from .frames import Frame
 from .heat import Heatmaps
 from .incidents import IncidentEngine
+from .lanes import LANES, Lane, Stopper, Turns, pushes_in
 from .local import LiveHub, LiveState
 from .outbox import Outbox
 from .recorder import Clip, ClipError, Recorder
@@ -39,7 +42,9 @@ from .zones import ZoneSet
 log = logging.getLogger(__name__)
 
 LIVE_EVERY_S = 5.0
-LIVE_WATCHED_S = 2.0  # while someone watches a camera (§5.5): a new viewer's video starts sooner
+# while the live page is open (``fast``) or someone watches a camera (§5.5): a camera opened on
+# that page starts within about a second
+LIVE_WATCHED_S = 1.0
 BOXES_EVERY_S = 0.25  # the boxes over a live video (§5.6): at most 4 a second
 INVENTORY_EVERY_S = 600.0
 CONFIG_EVERY_S = 600.0
@@ -56,6 +61,7 @@ PRECISE_MAX_FPS = 2.5
 CLIP_GRACE_S = 2.0
 FRAME_MAX_BYTES = 400_000
 FRAME_MAX_WIDTH = 960
+FRAME_MAX_AGE_S = 1.0  # a picture not sent within 1 s gives way to the next (§14.8)
 SNAPSHOT_MAX_BYTES = 1_500_000
 START_STAGGER_S = 0.15
 PREDICT_MAX_S = 1.0  # predicted frames (§12.2 ``predict=1``) at most this long after analysis
@@ -213,6 +219,10 @@ class Agent:
         self.started_at = clock.time()
         self.net_state = "unpaired" if client is None else "starting"
         self.net_error: str | None = None
+        self.lanes = {name: Lane(name) for name in LANES}  # §14.8
+        self.fast = False  # live/ said someone has this branch's live page open (§5.5)
+        self.turns = Turns()  # when each loop last turned, for the heartbeat (§14.1)
+        self._stopper: Stopper | None = None  # a real run stops video pushes off the control lane
         self.counters = {
             "frames_sent": 0,
             "snapshots_sent": 0,
@@ -237,7 +247,7 @@ class Agent:
         }
         self._need_inventory = True
         self._need_config = True
-        self._offline_until = 0.0
+        self._inventory_sent = False  # pictures and bulk wait for Daybook to know the cameras
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
 
@@ -370,11 +380,12 @@ class Agent:
             self.housekeeping(now)
         return self.scheduler.wait_hint(self.clock.time())
 
-    def analysis_worker(self) -> None:
+    def analysis_worker(self, name: str = "analysis") -> None:
         """One of ``workers`` analysis threads of a real run. Workers share the scheduler and
         its budget; a camera is never analysed by two of them at once, so its frames stay in
         order. Unlike ``tick`` (tests), a worker never sleeps while something is due."""
         while not self._stop.is_set():
+            self.turns.turned(name)
             now = self.clock.time()
 
             def ready(key: str) -> bool:
@@ -523,41 +534,85 @@ class Agent:
     # --- the network ----------------------------------------------------------------------
 
     def net_tick(self) -> float:
-        """Talk to Daybook: inventory, config, live, jobs, frames, snapshots, events, stats."""
+        """Talk to Daybook: the three lanes once each, in order (§14.8). A real run gives each lane
+        a thread of its own (``start``); tests drive them together with a ``FakeClock``."""
         if self.client is None:
             return 1.0
+        return min(self.control_tick(), self.pictures_tick(), self.bulk_tick())
+
+    def control_tick(self) -> float:
+        """``cameras/``, ``config/``, ``live/``, ``jobs/`` and starting or stopping the video."""
+        return self._lane("control", self._control)
+
+    def pictures_tick(self) -> float:
+        """``frames/`` of the watched cameras (and the boxes over a live video)."""
+        return self._lane("pictures", self._pictures)
+
+    def bulk_tick(self) -> float:
+        """Snapshots (with the NVR's picture), ``events/`` and ``stats/``."""
+        return self._lane("bulk", self._bulk)
+
+    def _lane(self, name: str, work: Callable[[float], float]) -> float:
+        if self.client is None:
+            return 1.0
+        lane = self.lanes[name]
         now = self.clock.time()
-        if now < self._offline_until:
-            return min(1.0, self._offline_until - now)
+        if now < lane.offline_until:  # an OfflineError pauses only its own lane
+            return min(1.0, lane.offline_until - now)
         try:
-            due = self._need_inventory or now >= self._next["inventory"]
-            if due and not self._send_inventory(now):
-                return 0.5
-            if self._need_config or now >= self._next["config"]:
-                self._fetch_config(now)
-            if now >= self._next["live"]:
-                self._send_live(now)
-                if self._need_config:
-                    self._fetch_config(now)
-            if self.jobs_flag:
-                self._fetch_jobs(now)
-            self._update_video(now)
-            self._send_frames(now)
-            self._send_snapshots(now)
-            self._flush_events(now)
-            if now >= self._next["stats"]:
-                self._flush_stats(now)
-            self.net_state, self.net_error = "ok", None
+            wait = work(now)
+            lane.state, lane.error, lane.last_ok = "ok", None, self.clock.time()
         except RevokedError as exc:
-            self.net_state = "not_paired" if exc.code == "not_paired" else "revoked"
-            self.net_error = exc.detail or exc.code
+            lane.state = "not_paired" if exc.code == "not_paired" else "revoked"
+            lane.error = exc.detail or exc.code
+            wait = 1.0
         except OfflineError as exc:
-            self.net_state, self.net_error = "offline", exc.detail or exc.code
-            self._offline_until = self.clock.time() + OFFLINE_PAUSE_S
+            lane.state, lane.error = "offline", exc.detail or exc.code
+            lane.offline_until = self.clock.time() + OFFLINE_PAUSE_S
+            wait = 1.0
         except DaybookError as exc:
-            self.net_state, self.net_error = "error", str(exc)
-            log.warning("Daybook said %s", exc)
-        return 0.1 if self.watch or self.video else 0.5
+            lane.state, lane.error = "error", str(exc)
+            log.warning("Daybook said %s (%s lane)", exc, name)
+            wait = 0.5
+        if name == "control":
+            self.net_state, self.net_error = lane.state, lane.error
+        return wait
+
+    def _control(self, now: float) -> float:
+        due = self._need_inventory or now >= self._next["inventory"]
+        if due and not self._send_inventory(now):
+            return 0.5
+        if self._need_config or now >= self._next["config"]:
+            self._fetch_config(now)
+        if now >= self._next["live"]:
+            self._send_live(now)
+            if self._need_config:
+                self._fetch_config(now)
+        if self.jobs_flag:
+            self._fetch_jobs(now)
+        self._update_video(now)
+        if self._stopper is not None:  # a push that stops waits for its ffmpeg: never here
+            with self.lock:
+                pushes = pushes_in(self.video)
+            self._stopper.adopt_all(pushes)
+        return max(0.05, min(0.5, self._next["live"] - self.clock.time()))
+
+    def _pictures(self, now: float) -> float:
+        if not self._inventory_sent:
+            return 0.5
+        self._send_frames(now)
+        with self.lock:
+            busy = bool(self.watch or self.video)
+        return 0.1 if busy else 0.5
+
+    def _bulk(self, now: float) -> float:
+        if not self._inventory_sent:
+            return 0.5
+        self._send_snapshots(now)
+        self._flush_events(now)
+        if now >= self._next["stats"]:
+            self._flush_stats(now)
+        return 0.5
 
     def _send_inventory(self, now: float) -> bool:
         if (
@@ -573,6 +628,7 @@ class Agent:
                 if cam is not None and item.get("id") is not None:
                     cam.cfg.id = item["id"]
         self._need_inventory = False
+        self._inventory_sent = True
         self._next["inventory"] = now + INVENTORY_EVERY_S
         return True
 
@@ -645,6 +701,13 @@ class Agent:
                     log.warning("this PC's clock is %+.0f s off Daybook's", -self.server_skew_s)
             except ValueError:
                 pass
+        self._after_live(reply, now)
+
+    def _after_live(self, reply: dict, now: float) -> None:
+        """``fast`` (§5.5): the branch's live page is open, so ``live/`` every second."""
+        self.fast = bool(reply.get("fast"))
+        if self.fast:
+            self._next["live"] = min(self._next["live"], now + LIVE_WATCHED_S)
 
     def _fetch_jobs(self, now: float) -> None:
         jobs = self.client.jobs()
@@ -765,6 +828,8 @@ class Agent:
                         continue
                 zones = cam.zones
                 blur = self.rules.privacy_blur
+            if self.clock.time() - frame.t > FRAME_MAX_AGE_S:
+                continue  # too old to show live: the next one goes instead
             jpeg, w, h = self._jpeg(
                 outgoing(frame.image, zones, people, privacy_blur=blur),
                 FRAME_MAX_BYTES,
@@ -814,20 +879,30 @@ class Agent:
         )
 
     def _send_snapshots(self, now: float) -> None:
-        for cam in self.cams.values():
-            if cam.snapshot_due_at is None or now < cam.snapshot_due_at:
+        for cam in list(self.cams.values()):
+            with self.lock:  # the control lane may ask for one meanwhile (config/, jobs/)
+                due = cam.snapshot_due_at
+            if due is None or now < due:
                 continue
             jpeg = self._snapshot_jpeg(cam)
-            if jpeg is None:  # each try is a request to the NVR, on the network thread
+            self.turns.turned("bulk")  # each picture is a request to the NVR: still turning
+            if jpeg is None:
                 wait = min(SNAPSHOT_RETRY_S, SNAPSHOT_SOON_S * 2**cam.snapshot_misses)
                 cam.snapshot_misses += 1
-                cam.snapshot_due_at = now + wait
+                self._snapshot_next(cam, due, now + wait)
                 continue
             cam.snapshot_misses = 0
             self.client.snapshot(cam.key, jpeg)
+            self.turns.turned("bulk")
             cam.last_snapshot_at = now
-            cam.snapshot_due_at = now + SNAPSHOT_EVERY_S
+            self._snapshot_next(cam, due, now + SNAPSHOT_EVERY_S)
             self.counters["snapshots_sent"] += 1
+
+    def _snapshot_next(self, cam: Cam, was: float, then: float) -> None:
+        """The next snapshot at ``then``, unless one was asked for while this one was made."""
+        with self.lock:
+            if cam.snapshot_due_at == was:
+                cam.snapshot_due_at = then
 
     def _flush_events(self, now: float) -> None:
         if self.outbox is None:
@@ -843,6 +918,7 @@ class Agent:
                 )
             self.outbox.delete([item_id])
             self.counters["events_sent"] += 1
+            self.turns.turned("bulk")
 
     def _flush_stats(self, now: float) -> None:
         self._next["stats"] = now + STATS_FLUSH_EVERY_S
@@ -997,6 +1073,8 @@ class Agent:
                         "events": self.outbox.count("event") if self.outbox else 0,
                     },
                     "counters": dict(self.counters),
+                    "lanes": {name: lane.as_json() for name, lane in self.lanes.items()},
+                    "fast": self.fast,
                 },
                 "detector": self.detector_name,
                 "precise_detector": _name_of(self.precise_detector),
@@ -1139,18 +1217,20 @@ class Agent:
                 self._stop.wait(START_STAGGER_S)
             captures += cam.source.kind in ("nvr", "rtsp", "file")
             cam.source.start()
-        for index in range(self.workers):
-            thread = threading.Thread(
-                target=self.analysis_worker, name=f"koz-analysis-{index}", daemon=True
-            )
-            thread.start()
-            self._threads.append(thread)
+        self._stopper = Stopper()
+        for _index in range(self.workers):
+            self._start_analysis_worker()
         loops = [
             ("housekeeping", self.housekeeping_tick, 1.0),
             ("recorder", self.record_tick, 0.5),
-            ("network", self.net_tick, 1.0),
             ("clips", self.clip_tick, 1.0),
         ]
+        if self.client is not None:  # §14.8: each lane on a thread of its own
+            loops[2:2] = [
+                ("control", self.control_tick, 1.0),
+                ("pictures", self.pictures_tick, 0.5),
+                ("bulk", self.bulk_tick, 1.0),
+            ]
         for name, step, cap in loops:
             thread = threading.Thread(
                 target=self._loop, args=(name, step, cap), name=f"koz-{name}", daemon=True
@@ -1158,8 +1238,29 @@ class Agent:
             thread.start()
             self._threads.append(thread)
 
+    def _start_analysis_worker(self) -> None:
+        name = f"analysis-{sum(t.name.startswith('koz-analysis-') for t in self._threads)}"
+        thread = threading.Thread(
+            target=self.analysis_worker, args=(name,), name=f"koz-{name}", daemon=True
+        )
+        thread.start()
+        self._threads.append(thread)
+
+    # Loops whose turns the heartbeat watches (§14.1): a clip may take minutes, so not ``clips``.
+    WATCHED_LOOPS = ("housekeeping", "recorder", "control", "pictures", "bulk")
+
+    def loop_turns(self) -> dict[str, float]:
+        """When each watched loop of a real run last turned (``time.monotonic``)."""
+        turns = self.turns.snapshot()
+        return {
+            name: at
+            for name, at in turns.items()
+            if name in self.WATCHED_LOOPS or name.startswith("analysis-")
+        }
+
     def _loop(self, name: str, step: Callable[[], float | int | None], cap: float) -> None:
         while not self._stop.is_set():
+            self.turns.turned(name)
             try:
                 wait = step()
             except Exception:  # keep the service up; the next turn tries again
@@ -1179,6 +1280,8 @@ class Agent:
             self.video.clear()
         for push in pushes:
             push.stop()
+        if self._stopper is not None:
+            self._stopper.join(timeout=10)
         for cam in self.cams.values():
             cam.source.stop()
         if self.recorder is not None:
