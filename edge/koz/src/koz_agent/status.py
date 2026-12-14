@@ -39,6 +39,19 @@ def page_html() -> str:
     return resources.files("koz_agent").joinpath("status_page.html").read_text(encoding="utf-8")
 
 
+class _Server(ThreadingHTTPServer):
+    """The status page's server; each turn of its loop is stamped for the heartbeat (§14.1)."""
+
+    daemon_threads = True
+
+    def __init__(self, address, handler, owner: StatusServer) -> None:
+        super().__init__(address, handler)
+        self.owner = owner
+
+    def service_actions(self) -> None:
+        self.owner.turned_at = time.monotonic()
+
+
 class StatusServer:
     def __init__(
         self,
@@ -56,6 +69,7 @@ class StatusServer:
         self.hardware = hardware  # this PC and the detector plan, for /api/status (``run``)
         self._server: ThreadingHTTPServer | None = None
         self._stop = threading.Event()
+        self.turned_at = time.monotonic()
 
     def start(self) -> int:
         status = self
@@ -263,12 +277,18 @@ class StatusServer:
                         self.wfile.flush()
                     status._stop.wait(max(0.02, period - (time.monotonic() - started)))
 
-        self._server = ThreadingHTTPServer((self.host, self.port), Handler)
-        self._server.daemon_threads = True
+        self._server = _Server((self.host, self.port), Handler, self)
         self.port = self._server.server_address[1]
-        threading.Thread(target=self._server.serve_forever, name="status-page", daemon=True).start()
+        self.turned_at = time.monotonic()
+        threading.Thread(
+            target=self._server.serve_forever, args=(0.5,), name="status-page", daemon=True
+        ).start()
         log.info("status page on http://%s:%d", self.host, self.port)
         return self.port
+
+    def loop_turns(self) -> dict[str, float]:
+        """For the heartbeat: when the status page's loop last turned."""
+        return {"status-page": self.turned_at} if self._server is not None else {}
 
     def server_origin(self) -> str | None:
         client = getattr(self.agent, "client", None)

@@ -54,6 +54,7 @@ class Settings:
     record_fps: float = 6.0
     allow_webcam: bool = False
     legacy_norm: bool = False
+    keep_awake: bool = True  # §14.2: the PC stays awake while the box runs (Windows)
 
     @classmethod
     def load(cls, path: Path) -> Settings:

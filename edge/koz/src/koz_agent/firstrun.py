@@ -158,8 +158,13 @@ def _paired(settings) -> bool:
     return bool(settings.server and _store().get("token"))
 
 
-def _has_cameras(settings) -> bool:
+def has_cameras(settings) -> bool:
+    """Whether this box has cameras to read: an NVR's channels (its login not refused) or a
+    source of its own."""
     return any(n.channels and not n.auth_failed_at for n in settings.nvrs) or bool(settings.sources)
+
+
+_has_cameras = has_cameras
 
 
 def _pair_step(again: bool, total: int) -> None:

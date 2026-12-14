@@ -14,9 +14,11 @@ koz-agent speed                                        # this PC and the detecto
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
 import json
 import logging
+import os
 import platform
 import socket
 import sys
@@ -448,19 +450,154 @@ def _build_sources(settings, clock, store, args, settings_path: Path):
     return sources, links
 
 
+class CannotRun(Exception):
+    """The box can't run here as it is set up (no cameras, no detector, the port taken)."""
+
+
+EXIT_STOP, EXIT_RESTART = 0, 75  # the worker's exit codes (§14.1, §14.6)
+
+
 def cmd_run(args) -> int:
-    return run_box(args)
+    """``run``: one box per user and data folder (§14.1); the supervisor that runs the worker, or
+    with ``--no-supervisor`` (tests, debugging) the box itself in this process."""
+    from .control import local_key
+    from .instance import InstanceLock
+    from .settings import Settings
+
+    paths = _paths()
+    settings = Settings.load(paths["settings"])
+    lock = InstanceLock(paths["root"])
+    if not lock.acquire():
+        port = args.port or settings.status_port
+        _print(f"Ko‘z is already running (Ko‘z allaqachon ishlayapti): http://127.0.0.1:{port}")
+        return 0
+    try:
+        local_key(paths["root"], create=True)
+        if args.no_supervisor:
+            return _run_here(args, settings)
+        return _supervise(args, settings)
+    finally:
+        lock.release()
+
+
+def _supervise(args, settings) -> int:
+    from .firstrun import has_cameras
+    from .logutil import setup_logging
+    from .supervisor import Supervisor, worker_command
+
+    if not (args.scene or has_cameras(settings)):  # nothing to run: no worker to start again
+        _print(NO_CAMERAS)
+        return 2
+    paths = _paths()
+    setup_logging(paths["logs"], verbose=args.verbose, shared=True)
+    rest = [arg for arg in getattr(args, "argv", ["run"])[1:] if arg != "--no-supervisor"]
+    if not BACKGROUND:
+        _print(f"Ko‘z {__version__}: the box starts (Ctrl+C or closing this window stops it).")
+    supervisor = Supervisor(
+        worker_command(rest),
+        paths["root"],
+        keep_awake=settings.keep_awake,
+        background=BACKGROUND,
+    )
+    code = supervisor.run()
+    if not BACKGROUND:
+        _print("Ko‘z stopped (Ko‘z to‘xtadi).")
+    return code
+
+
+def _run_here(args, settings) -> int:
+    """``run --no-supervisor``: the box in this process (it keeps the PC awake too)."""
+    from .health import Supervision
+    from .power import KeepAwake
+
+    awake = KeepAwake(settings.keep_awake)
+    awake.hold()
+    try:
+        return run_box(args, supervision=Supervision(background=BACKGROUND, awake=awake.held))
+    except CannotRun as exc:
+        _print(str(exc))
+        return 2
+    finally:
+        awake.release()
+
+
+def cmd_worker(args) -> int:
+    """``worker`` (hidden): the box under its supervisor (§14.1). It beats over the supervisor's
+    pipe, stops when told (or when the supervisor is gone) and ends with 0 (stop), 75 (restart),
+    1 (an error, told to the supervisor) or 2 (it can't run as it is set up)."""
+    import signal
+
+    from .health import Supervision
+    from .heartbeat import STARTUP_S, Heart, WorkerLink, clean_detail, crash_detail
+
+    link = WorkerLink.from_env()
+    if link is None:  # started by hand: one process, as `run --no-supervisor`
+        args.no_supervisor = True
+        return cmd_run(args)
+    supervision = Supervision.from_info(link.info)
+    stop = threading.Event()
+    heart = Heart(link, frozen_file=_paths()["logs"] / "koz-hang.txt")
+    heart.stamp("startup", STARTUP_S)
+    heart.start()
+
+    def on_message(message: dict) -> None:
+        if message.get("eof"):
+            log.warning("the supervisor is gone: the worker stops")
+            stop.set()
+        elif message.get("stop"):
+            stop.set()
+        elif message.get("pause"):
+            supervision.add_pause(message["pause"])
+        elif "awake" in message:
+            supervision.awake = bool(message["awake"])
+
+    link.listen(on_message)
+    with contextlib.suppress(ValueError):  # Ctrl+C is the supervisor's: it stops the worker
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        if hasattr(signal, "SIGTERM"):
+            signal.signal(signal.SIGTERM, lambda *_args: stop.set())
+    exit_code = [EXIT_STOP]
+    try:
+        code = run_box(args, stop=stop, heart=heart, supervision=supervision, exit_code=exit_code)
+    except CannotRun as exc:
+        log.error("%s", exc)
+        link.send(crash=clean_detail(str(exc)))
+        code = 2
+    except BaseException as exc:  # the error's last line goes to runs.jsonl and Daybook
+        log.exception("the worker failed")
+        link.send(crash=crash_detail(exc))
+        code = 1
+    heart.stop()
+    link.close()
+    logging.shutdown()
+    with contextlib.suppress(Exception):
+        sys.stdout.flush()
+        sys.stderr.flush()
+    os._exit(code)  # no waiting for threads still on a camera or the network
 
 
 REPLAN_AFTER_S = 30.0  # the enabled cameras changed and stayed so this long: models again (§12.4)
+NO_CAMERAS = (
+    "No cameras. Add an NVR (`koz-agent nvr set <host>`) or a source, or try "
+    "`koz-agent run --scene demo`."
+)
 
 
-def run_box(args, *, stop: threading.Event | None = None, on_ready=None) -> int:
+def run_box(
+    args,
+    *,
+    stop: threading.Event | None = None,
+    heart=None,
+    supervision=None,
+    exit_code: list[int] | None = None,
+) -> int:
     """The box itself, in this process: the cameras, the detector, Daybook and the status page,
-    until ``stop`` is set (or Ctrl+C, or ``--duration``). Returns the exit code."""
+    until ``stop`` is set (or Ctrl+C, or ``--duration``). Returns the exit code: 0, or 75 when the
+    local API asked for a restart. Raises ``CannotRun``."""
     from .agent import Agent, CameraConfig
     from .client import DaybookClient
     from .detectors import MIN_BUDGET, DetectorError, Replanner, SimDetector, plan_detectors
+    from .heartbeat import STARTUP_S
     from .logutil import setup_logging
     from .model import ModelError, ensure_model
     from .outbox import Outbox
@@ -483,11 +620,13 @@ def run_box(args, *, stop: threading.Event | None = None, on_ready=None) -> int:
     clock = SystemClock()
     sources, nvr_of = _build_sources(settings, clock, store, args, paths["settings"])
     if not sources:
-        _print(
-            "No cameras. Add an NVR (`koz-agent nvr set <host>`) or a source, or try "
-            "`koz-agent run --scene demo`."
-        )
-        return 2
+        raise CannotRun(NO_CAMERAS)
+    stop = stop or threading.Event()
+    exit_code = exit_code if exit_code is not None else [EXIT_STOP]
+
+    def stamp() -> None:  # the start is slow (streams, the detector): it still turns
+        if heart is not None:
+            heart.stamp("startup", STARTUP_S)
 
     detector_name = args.detector or ("sim" if args.scene else settings.detector)
     sim = SimDetector()
@@ -540,12 +679,14 @@ def run_box(args, *, stop: threading.Event | None = None, on_ready=None) -> int:
     )
     if client is not None and agent.agent_info is None:
         agent.agent_info = settings.agent  # until the first config/ (the box's id for §12.1)
+    agent.supervision = supervision
+    stamp()
     status = StatusServer(agent, host=args.host, port=args.port or settings.status_port)
     try:
         port = status.start()
     except OSError as exc:
-        _print(f"The status page cannot start on port {args.port or settings.status_port}: {exc}")
-        return 2
+        port = args.port or settings.status_port
+        raise CannotRun(f"The status page cannot start on port {port}: {exc}") from exc
 
     detectors = None
     if detector_name == "yolox":
@@ -562,11 +703,15 @@ def run_box(args, *, stop: threading.Event | None = None, on_ready=None) -> int:
                 analysis_fps=ANALYSIS_FPS,
             )
         except (ModelError, OSError, DetectorError, ValueError) as exc:
-            _print(f"The detector cannot start: {exc}")
             status.stop()
-            return 2
+            raise CannotRun(f"The detector cannot start: {exc}") from exc
+    stamp()
     plan = _use_plan(agent, status, args, settings, detectors, sim)
     agent.start()
+    if heart is not None:  # from now on each loop of the box is watched (§14.1)
+        heart.watch(agent.loop_turns)
+        heart.watch(status.loop_turns)
+        heart.forget("startup")
     what = f"scene {args.scene}" if args.scene else f"{len(sources)} cameras"
     server = settings.server if client else "not paired (local only)"
     label = detectors.note if detectors is not None else detector_name
@@ -584,10 +729,7 @@ def run_box(args, *, stop: threading.Event | None = None, on_ready=None) -> int:
     )
     _print(f"Daybook: {server}")
     _print(f"Status page: http://{args.host}:{port}   (Ctrl+C to stop)")
-    if on_ready is not None:
-        on_ready(agent, status)
     replanner = Replanner(detectors, REPLAN_AFTER_S) if detectors is not None else None
-    stop = stop or threading.Event()
     started = time.monotonic()
     try:
         while not stop.wait(1.0):
@@ -607,7 +749,7 @@ def run_box(args, *, stop: threading.Event | None = None, on_ready=None) -> int:
         client.close()
     if outbox:
         outbox.close()
-    return 0
+    return exit_code[0]
 
 
 def _use_plan(agent, status, args, settings, detectors, sim) -> dict:
@@ -1016,7 +1158,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     parser = argparse.ArgumentParser(prog="koz-agent", description="Daybook Ko‘z box")
     parser.add_argument("--version", action="version", version=f"koz-agent {__version__}")
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = parser.add_subparsers(dest="command", required=True, metavar=COMMANDS)
 
     p = sub.add_parser("pair", help="pair this PC with Daybook (once)")
     p.add_argument("server", help="Daybook's address, e.g. https://daybook.example")
@@ -1078,8 +1220,60 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("key")
     p.set_defaults(func=cmd_sources)
 
-    p = sub.add_parser("run", help="the service, with the status page on :8737")
-    p.add_argument("--scene", choices=SCENES, help="the generated scene instead of cameras")
+    p = sub.add_parser("run", help="the box (supervised, §14), with the status page on :8737")
+    _run_options(p, SCENES)
+    p.add_argument(
+        "--no-supervisor",
+        action="store_true",
+        help="run the box in this one process (tests, debugging): nothing starts it again",
+    )
+    p.set_defaults(func=cmd_run)
+
+    p = sub.add_parser("worker")  # the supervisor's child (§14.1): not for people, no help line
+    _run_options(p, SCENES)
+    p.set_defaults(func=cmd_worker, no_supervisor=False)
+
+    p = sub.add_parser("selftest", help="model, inference speed, encoder, server reachability")
+    p.add_argument("--no-download", action="store_true")
+    p.add_argument("--runs", type=int, default=20)
+    p.set_defaults(func=cmd_selftest)
+
+    p = sub.add_parser(
+        "speed", help="this PC's CPU, RAM and GPU, and the detector run chooses on it"
+    )
+    p.add_argument("--no-download", action="store_true", help="use only models already here")
+    p.add_argument(
+        "--cameras",
+        type=int,
+        metavar="N",
+        help="plan for N cameras (default: the cameras this box knows)",
+    )
+    _detector_options(p)
+    p.set_defaults(func=cmd_speed)
+
+    p = sub.add_parser(
+        "setup", help="pair, the NVR's login and starting with Windows, asked step by step"
+    )
+    p.set_defaults(func=cmd_setup)
+
+    p = sub.add_parser("devserver", help="a fake Daybook for trying a box locally")
+    p.add_argument("--port", type=int, default=8780)
+    p.add_argument(
+        "--auto-setup",
+        action="store_true",
+        help="enable scene cameras with their suggested zones as they arrive",
+    )
+    p.add_argument(
+        "--enable-all", action="store_true", help="enable every camera as it arrives (NVR too)"
+    )
+    p.add_argument("--duration", type=float, default=0, help=argparse.SUPPRESS)
+    p.set_defaults(func=cmd_devserver)
+    return parser
+
+
+def _run_options(p: argparse.ArgumentParser, scenes) -> None:
+    """``run``'s options, which the supervisor passes on to its worker as they were typed."""
+    p.add_argument("--scene", choices=scenes, help="the generated scene instead of cameras")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument(
         "--at",
@@ -1137,44 +1331,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--duration", type=float, default=0, help=argparse.SUPPRESS)
     p.add_argument("-v", "--verbose", action="store_true")
-    p.set_defaults(func=cmd_run)
-
-    p = sub.add_parser("selftest", help="model, inference speed, encoder, server reachability")
-    p.add_argument("--no-download", action="store_true")
-    p.add_argument("--runs", type=int, default=20)
-    p.set_defaults(func=cmd_selftest)
-
-    p = sub.add_parser(
-        "speed", help="this PC's CPU, RAM and GPU, and the detector run chooses on it"
-    )
-    p.add_argument("--no-download", action="store_true", help="use only models already here")
-    p.add_argument(
-        "--cameras",
-        type=int,
-        metavar="N",
-        help="plan for N cameras (default: the cameras this box knows)",
-    )
-    _detector_options(p)
-    p.set_defaults(func=cmd_speed)
-
-    p = sub.add_parser(
-        "setup", help="pair, the NVR's login and starting with Windows, asked step by step"
-    )
-    p.set_defaults(func=cmd_setup)
-
-    p = sub.add_parser("devserver", help="a fake Daybook for trying a box locally")
-    p.add_argument("--port", type=int, default=8780)
-    p.add_argument(
-        "--auto-setup",
-        action="store_true",
-        help="enable scene cameras with their suggested zones as they arrive",
-    )
-    p.add_argument(
-        "--enable-all", action="store_true", help="enable every camera as it arrives (NVR too)"
-    )
-    p.add_argument("--duration", type=float, default=0, help=argparse.SUPPRESS)
-    p.set_defaults(func=cmd_devserver)
-    return parser
 
 
 def _detector_options(p: argparse.ArgumentParser) -> None:
@@ -1221,7 +1377,27 @@ def zones_json(suggestion: dict) -> str:
     return "\n".join(lines)
 
 
+COMMANDS = "{pair,nvr,sources,run,status,stop,restart,selftest,speed,setup,devserver}"
+BACKGROUND = False  # this process is the box's background program (no window, §14.1)
+
+
+def _windowless() -> bool:
+    """``koz-box.exe`` (PyInstaller's windowed build), or Python started without a console."""
+    return sys.stdout is None or Path(sys.executable).stem.lower() == "koz-box"
+
+
+def _ensure_streams() -> None:
+    """A program without a console has no stdout or stderr: print and log into nothing."""
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
+
+
 def main(argv: list[str] | None = None) -> int:
+    global BACKGROUND
+    BACKGROUND = _windowless() or os.environ.get("KOZ_BACKGROUND") == "1"
+    _ensure_streams()
     _utf8_output()
     argv = sys.argv[1:] if argv is None else argv
     if not argv:  # a double-click (the installer's shortcut): set up what is missing, then run
@@ -1231,7 +1407,8 @@ def main(argv: list[str] | None = None) -> int:
         return first_run()
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command != "run":
+    args.argv = list(argv)
+    if args.command not in ("run", "worker"):
         logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
     return int(args.func(args) or 0)
 
