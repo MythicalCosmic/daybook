@@ -239,6 +239,7 @@ class Agent:
             "boxes_sent": 0,
         }
         self.server_skew_s: float | None = None
+        self.hardware: dict | None = None  # this PC and the detector plan (§12.4), from ``run``
         self.cpu = CpuMeter()
         self._cpu_value = 0
         self._cpu_at = -1e9
@@ -274,6 +275,8 @@ class Agent:
             for key, cfg in self.defaults.items():
                 if key in self.cams:
                     self._set_cam_config(self.cams[key], cfg, clock.time())
+        # whether the box knows which cameras are enabled (a config, or the scene's own)
+        self.config_known = cached or any(key in self.cams for key in self.defaults)
         self._apply_rules()
 
     # --- configuration --------------------------------------------------------------------
@@ -296,6 +299,7 @@ class Agent:
             for key in cfg.get("snapshot_requested") or []:
                 self._snapshot_soon(key, now)
             self.config_version = cfg.get("config_version")
+            self.config_known = True
             self._apply_rules()
         self.streams_tick(now)
         if not from_cache and self.config_cache is not None:
@@ -362,6 +366,43 @@ class Agent:
         with self.lock:
             self._apply_rules()
         self.streams_tick()
+
+    def planned_cameras(self) -> int:
+        """The cameras the detector plan is made for (§12.4): the enabled ones, or every camera
+        while the box can't tell (no config yet)."""
+        with self.lock:
+            if not self.config_known:
+                return len(self.cams)
+            return sum(1 for cam in self.cams.values() if cam.cfg.enabled)
+
+    def set_detectors(
+        self,
+        detector_for: Callable[[Source], Detector],
+        *,
+        precise: Detector | None = None,
+        precise_cost: float = 1.0,
+        budget: float | None = None,
+        workers: int | None = None,
+        name: str | None = None,
+    ) -> None:
+        """A new detector plan (§12.4: measured at the start, chosen again when the number of
+        enabled cameras changes). Each camera's next analysis uses it."""
+        with self.lock:
+            for cam in self.cams.values():
+                cam.base_detector = detector_for(cam.source)
+            self.precise_detector = precise
+            self.precise_cost = max(1.0, float(precise_cost))
+            if budget:
+                self.scheduler.max_per_s = max(0.1, float(budget))
+            if name:
+                self.detector_name = name
+            self._apply_rules()
+        if workers and workers > self.workers:
+            running = sum(t.name.startswith("koz-analysis-") for t in self._threads)
+            self.workers = int(workers)
+            if running:  # started already: the new plan's extra workers start now
+                for _ in range(self.workers - running):
+                    self._start_analysis_worker()
 
     # --- only the streams it needs (§14.7) -------------------------------------------------
 

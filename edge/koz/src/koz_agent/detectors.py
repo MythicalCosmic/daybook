@@ -26,7 +26,7 @@ import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Protocol
@@ -466,11 +466,22 @@ class DetectorPlan:
     cameras: int = 0  # the cameras the plan was made for…
     analysis_fps: float = 2.0  # …each analysed this often
     tried: list[str] = field(default_factory=list)  # GPU engines that did not work here, and why
+    model: str = "auto"  # what was asked; only ``auto`` is chosen again for other cameras
+    main: str = "tiny"  # the main model (tiny, s or m)…
+    precise_name: str | None = None  # …and the counters' one
+    helpers: list = field(default_factory=list)  # CPU sessions of YOLOX-tiny beside the main one
+    loaded: dict = field(default_factory=dict, repr=False)  # the sessions in use, by model
+    load: Callable[[str], YoloxDetector] | None = field(default=None, repr=False)  # another one
 
     @property
     def need(self) -> float:
         """Analyses a second the cameras ask for, at least the CPU's quiet ``MIN_BUDGET``."""
         return max(MIN_BUDGET, self.cameras * self.analysis_fps)
+
+    @property
+    def headroom(self) -> float:
+        """The share of a model's measured rate the plan counts on (§12.4)."""
+        return CPU_HEADROOM if self.engine == "cpu" else HEADROOM
 
     def rates(self) -> dict[str, float]:
         """Pictures a second per model on the main engine, least accurate first."""
@@ -482,8 +493,11 @@ class DetectorPlan:
 
 
 ORDER = ("tiny", "s", "m")  # least to most accurate: COCO AP 32.8, 40.5 and 46.9
-MIN_BUDGET = 6.0  # analyses a second: the CPU's quiet budget, and the least any plan asks for
-HEADROOM = 0.8  # a model keeps up when 80 % of its measured rate covers what the cameras need
+MIN_BUDGET = 6.0  # analyses a second: the least any plan asks for (and the CPU's, unmeasured)
+HEADROOM = 0.8  # on a GPU a model keeps up when 80 % of its measured rate covers the need
+# On the CPU 60 %, since the CPU also decodes the streams (0.4); its budget never goes below 4.
+CPU_HEADROOM = 0.6
+CPU_MIN_BUDGET = 4.0
 PRECISE_MIN = 6.0  # pictures a second the counters' model must reach beside the main one
 GPU_MIN = 6.0  # a GPU slower than this at YOLOX-tiny is no better than the CPU's quiet budget
 # The box keeps faint detections too: they only continue someone already tracked (tracker.py),
@@ -511,20 +525,35 @@ def gpu_name(engine: str, device_id: int = 0) -> str | None:
         return None
 
 
-def choose_models(rates: dict[str, float], need: float) -> tuple[str, str | None]:
-    """``model="auto"`` on a GPU (§12.4), from the pictures a second each loaded model ran here.
+def choose_models(
+    rates: dict[str, float], need: float, headroom: float = HEADROOM
+) -> tuple[str, str | None]:
+    """``model="auto"`` (§12.4), from the pictures a second each loaded model ran here.
 
     The main model is the most accurate one (m, then s, then tiny) that keeps up with ``need``
-    analyses a second at 80 % of its rate; when none does, YOLOX-tiny. The counters get the next
-    more accurate loaded model that runs at least ``PRECISE_MIN`` a second, or none.
+    analyses a second at ``headroom`` of its rate (80 % on a GPU, 60 % on the CPU); when none
+    does, YOLOX-tiny. The counters get the next more accurate loaded model that runs at least
+    ``PRECISE_MIN`` a second, or none.
     """
     loaded = [name for name in ORDER if name in rates]
     if not loaded:
         raise ValueError("no model was measured")
-    main = next((n for n in reversed(loaded) if rates[n] * HEADROOM >= need), loaded[0])
+    main = next((n for n in reversed(loaded) if rates[n] * headroom >= need), loaded[0])
     above = loaded[loaded.index(main) + 1 :]
     precise = next((n for n in above if rates[n] >= PRECISE_MIN), None)
     return main, precise
+
+
+def plan_budget(engine: str, measured: dict[str, float], main: str, helpers: int = 0) -> float:
+    """Analyses a second for all cameras (§12.4): 80 % of the main model's measured rate on a
+    GPU (with its CPU helpers), 60 % on the CPU and at least 4; 6 when nothing was measured."""
+    rate = measured.get(f"{engine}-{main}", 0.0)
+    if engine == "cpu":
+        if not rate:
+            return MIN_BUDGET
+        return float(max(CPU_MIN_BUDGET, round(rate * (1 + helpers) * CPU_HEADROOM)))
+    total = rate + helpers * measured.get(f"cpu-{main}", 0.0)
+    return float(max(MIN_BUDGET, round(total * HEADROOM)))
 
 
 def _open_gpu(make, name: str, engine: str, measure: bool) -> tuple[YoloxDetector, float, int]:
@@ -565,26 +594,28 @@ def plan_detectors(
     cameras: int = 0,
     analysis_fps: float = 2.0,
 ) -> DetectorPlan:
-    """The detectors for ``run`` (§12.4), measured on this PC for ``cameras`` cameras each analysed
-    ``analysis_fps`` times a second.
+    """The detectors for ``run`` (§12.4), measured on this PC for ``cameras`` cameras (the enabled
+    ones) each analysed ``analysis_fps`` times a second.
 
-    - ``cpu``: one YOLOX-tiny session, the pharmacy PC's quiet default (``cpu_helpers`` adds
-      sessions for a stronger PC).
-    - A GPU: ``cuda``, ``dml``, or ``auto``, which tries CUDA, then DirectML. The engine is the
-      first on which the first model runs a test picture; DirectML on a PC with two adapters (an
-      integrated GPU and a discrete one) measures both and keeps the faster. ``auto`` falls back to
-      the CPU when no GPU works, or when it runs YOLOX-tiny under ``GPU_MIN`` a second.
-    - ``model="auto"`` on a GPU knows the PC: it loads and measures YOLOX-tiny, -s and -m (m only
-      when its file can be had) and ``choose_models`` takes, for the ``max(6, cameras ×
-      analysis_fps)`` analyses a second the cameras need, the most accurate model that keeps up on
-      every camera and the next more accurate one for the counters (its cost counted in the
-      budget). When YOLOX-tiny is chosen, ``cpu_helpers`` CPU sessions of it take the overflow
+    - The engine: ``cuda``, ``dml``, or ``auto``, which tries CUDA, then DirectML, then the CPU;
+      a GPU is the first on which the first model runs a test picture; DirectML on a PC with two
+      adapters (an integrated GPU and a discrete one) measures both and keeps the faster. ``auto``
+      falls back to the CPU when no GPU works, or when it runs YOLOX-tiny under ``GPU_MIN`` a
+      second. ``cpu`` never asks a GPU.
+    - ``model="auto"`` knows the PC: it loads and measures YOLOX-tiny and -s (and -m on a GPU, or
+      on a CPU that runs -s for every camera; m only when its file can be had) and
+      ``choose_models`` takes, for the ``max(6, cameras × analysis_fps)`` analyses a second the
+      cameras need, the most accurate model that keeps up on every camera (80 % of its rate on a
+      GPU, 60 % on the CPU, which also decodes the streams) and the next more accurate one for the
+      counters (its cost counted in the budget). ``replan`` chooses again for another number of
+      cameras. When YOLOX-tiny is chosen, ``cpu_helpers`` CPU sessions of it take the overflow
       (none by default: on the i5-13420H a helper adds about a quarter more and heats the CPU past
       90 °C). One session per device and model: several callers on one GPU session were measured
       slower than one.
     - ``max`` (a laptop on its charger): YOLOX-s on every camera and YOLOX-m, the most accurate,
-      on the counter cameras (YOLOX-s there when YOLOX-m is missing or too slow). ``tiny`` and
-      ``s``: that model alone.
+      on the counter cameras (YOLOX-s there when YOLOX-m is missing or too slow); on the CPU,
+      YOLOX-tiny. ``tiny`` and ``s``: that model alone.
+    - The budget: ``plan_budget``.
     """
     if device not in DEVICES:
         raise ValueError(f"device is auto, cpu, cuda or dml, not {device!r}")
@@ -639,73 +670,182 @@ def plan_detectors(
         gpu[first], engine, device_id = detector, dev, number
         break
 
-    if gpu:
-        rates = {first: measured[f"{engine}-{first}"]} if measure else {}
-
-        def load(extra: str, *, optional: bool = False) -> None:
+    sessions = gpu
+    if not gpu:
+        if model == "max":
+            first = "tiny"  # the CPU keeps its quiet model whatever was asked for the GPU
+        sessions = {first: make(first, "cpu")}
+        if measure:  # 0.4: the CPU is measured too (it was a fixed 6 a second)
             try:
-                gpu[extra] = make(extra, engine, device_id)
-                if measure:
-                    rates[extra] = measured[f"{engine}-{extra}"] = _rate(gpu[extra])
-            except Exception as exc:  # missing or failing: the plan goes on without it
-                gpu.pop(extra, None)
-                say = log.info if optional else log.warning
-                say("%s cannot run on %s (%s)", MODELS[extra].label, ENGINES[engine], _short(exc))
+                measured[f"cpu-{first}"] = _rate(sessions[first])
+            except Exception as exc:  # unmeasured: the quiet budget of 6 a second
+                log.warning("could not measure %s on the CPU (%s)", MODELS[first].label, exc)
+    rates = {first: measured[f"{engine}-{first}"]} if f"{engine}-{first}" in measured else {}
 
-        name, precise_name = first, None
-        if model == "auto" and measure:
-            load("s")
+    def load(extra: str, *, optional: bool = False) -> None:
+        try:
+            sessions[extra] = make(extra, engine, device_id)
+            if measure:
+                rates[extra] = measured[f"{engine}-{extra}"] = _rate(sessions[extra])
+        except Exception as exc:  # missing or failing: the plan goes on without it
+            sessions.pop(extra, None)
+            say = log.info if optional else log.warning
+            say("%s cannot run on %s (%s)", MODELS[extra].label, ENGINES[engine], _short(exc))
+
+    headroom = HEADROOM if gpu else CPU_HEADROOM
+    name, precise_name = first, None
+    if model == "auto" and rates:
+        load("s")
+        if gpu:
             load("m", optional=True)  # 101 MB: a box that cannot fetch it goes on without it
-            name, precise_name = choose_models(rates, need)
-        elif model == "max":
-            load("m")
-            if "m" in gpu and rates.get("m", 0.0) >= PRECISE_MIN:
-                # The most accurate model where the queue is: 46.9 COCO AP against 40.5.
-                precise_name = "m"
-        chosen = [gpu[name]]
-        helpers = max(0, cpu_helpers or 0) if name == "tiny" else 0
-        for _ in range(helpers):
-            chosen.append(make(name, "cpu"))
-        if helpers and measure:
-            measured[f"cpu-{name}"] = _rate(chosen[1])
-        total = measured.get(f"{engine}-{name}", 0.0) + helpers * measured.get(f"cpu-{name}", 0.0)
-        extra = f" + {helpers} CPU helper{'s' if helpers > 1 else ''}" if helpers else ""
-        note = f"{MODELS[name].label} on {ENGINES[engine]}{extra}"
-        precise, cost = None, 1.0
-        if precise_name is not None:
-            # In the crowd at a counter a more accurate model finds more people (YOLOX-s about a
-            # third more than tiny on a pharmacy's stills): it takes the counter cameras, its cost
-            # counted in the budget.
-            precise = DetectorPool([gpu[precise_name]])
-            cost = measured[f"{engine}-{name}"] / measured[f"{engine}-{precise_name}"]
-            note += f", {MODELS[precise_name].label} for the counters"
-        log.info("detector: %s (%s)", note, _rates(measured))
-        budget = float(max(MIN_BUDGET, round(total * HEADROOM)))
-        return DetectorPlan(
-            DetectorPool(chosen),
-            budget,
-            measured,
-            note,
-            precise,
-            cost,
-            engine=engine,
-            adapter=gpu_name(engine, device_id),
-            device_id=device_id,
-            tried=tried,
-            **asked,
-        )
+        name, precise_name = choose_models(rates, need, headroom)
+        if not gpu and name == "s":  # a CPU strong enough for YOLOX-s everywhere: try m
+            load("m", optional=True)
+            name, precise_name = choose_models(rates, need, headroom)
+    elif model == "max" and gpu:
+        load("m")
+        if "m" in sessions and rates.get("m", 0.0) >= PRECISE_MIN:
+            # The most accurate model where the queue is: 46.9 COCO AP against 40.5.
+            precise_name = "m"
+    helpers = []
+    if name == "tiny" or not gpu:  # CPU sessions of the main model take the overflow
+        helpers = [make(name, "cpu") for _ in range(max(0, cpu_helpers or 0))]
+        if helpers and measure and gpu:
+            measured[f"cpu-{name}"] = _rate(helpers[0])
+    return _plan(
+        engine=engine,
+        device_id=device_id,
+        adapter=gpu_name(engine, device_id) if gpu else None,
+        sessions=sessions,
+        main=name,
+        precise_name=precise_name,
+        helpers=helpers,
+        measured=measured,
+        tried=tried,
+        model=model,
+        load=lambda extra: make(extra, engine, device_id),
+        asked=asked,
+    )
 
-    if model == "max":
-        first = "tiny"  # the CPU keeps its quiet model whatever was asked for the GPU
-    helpers = max(0, cpu_helpers or 0)
-    chosen = [make(first, "cpu") for _ in range(1 + helpers)]
-    budget = MIN_BUDGET
-    if helpers and measure:
-        measured[f"cpu-{first}"] = _rate(chosen[0])
-        budget = float(max(MIN_BUDGET, round(measured[f"cpu-{first}"] * (1 + helpers) * HEADROOM)))
-    note = f"{MODELS[first].label} on the CPU" + (f" ×{1 + helpers}" if helpers else "")
-    log.info("detector: %s", note)
-    return DetectorPlan(DetectorPool(chosen), budget, measured, note, tried=tried, **asked)
+
+def _plan(
+    *,
+    engine: str,
+    device_id: int,
+    adapter: str | None,
+    sessions: dict,
+    main: str,
+    precise_name: str | None,
+    helpers: list,
+    measured: dict[str, float],
+    tried: list[str],
+    model: str,
+    load,
+    asked: dict,
+) -> DetectorPlan:
+    from .model import MODELS
+
+    where = "the CPU" if engine == "cpu" else ENGINES[engine]
+    note = f"{MODELS[main].label} on {where}"
+    if helpers and engine == "cpu":
+        note += f" ×{1 + len(helpers)}"
+    elif helpers:
+        note += f" + {len(helpers)} CPU helper{'s' if len(helpers) > 1 else ''}"
+    precise, cost = None, 1.0
+    if precise_name is not None:
+        # In the crowd at a counter a more accurate model finds more people (YOLOX-s about a
+        # third more than tiny on a pharmacy's stills): it takes the counter cameras, its cost
+        # counted in the budget.
+        precise = DetectorPool([sessions[precise_name]])
+        main_rate = measured.get(f"{engine}-{main}")
+        precise_rate = measured.get(f"{engine}-{precise_name}")
+        cost = main_rate / precise_rate if main_rate and precise_rate else 1.0
+        note += f", {MODELS[precise_name].label} for the counters"
+    log.info("detector: %s (%s)", note, _rates(measured))
+    in_use = {n: sessions[n] for n in (main, precise_name) if n is not None}  # others let go
+    return DetectorPlan(
+        DetectorPool([sessions[main], *helpers]),
+        plan_budget(engine, measured, main, len(helpers)),
+        measured,
+        note,
+        precise,
+        cost,
+        engine=engine,
+        adapter=adapter,
+        device_id=device_id,
+        tried=tried,
+        model=model,
+        main=main,
+        precise_name=precise_name,
+        helpers=helpers,
+        loaded=in_use,
+        load=load,
+        **asked,
+    )
+
+
+def replan(plan: DetectorPlan, cameras: int) -> DetectorPlan:
+    """The plan for another number of enabled cameras (§12.4): the same measurements, the models
+    chosen again (``auto`` only), a model not loaded yet loaded now. ``plan`` itself when the
+    number is the same; the same models for the new number when the choice stays (or a model can't
+    be loaded)."""
+    cameras = max(0, int(cameras))
+    if cameras == plan.cameras:
+        return plan
+    again = replace(plan, cameras=cameras)
+    rates = plan.rates()
+    if plan.model != "auto" or not rates or plan.load is None:
+        return again
+    main, precise_name = choose_models(rates, again.need, plan.headroom)
+    if (main, precise_name) == (plan.main, plan.precise_name):
+        return again
+    sessions = dict(plan.loaded)
+    try:
+        for name in (main, precise_name):
+            if name is not None and name not in sessions:
+                sessions[name] = plan.load(name)
+    except Exception as exc:
+        log.warning("cannot load another model (%s); keeping %s", _short(exc), plan.note)
+        return again
+    return _plan(
+        engine=plan.engine,
+        device_id=plan.device_id,
+        adapter=plan.adapter,
+        sessions=sessions,
+        main=main,
+        precise_name=precise_name,
+        helpers=plan.helpers if main == "tiny" or plan.engine == "cpu" else [],
+        measured=plan.measured,
+        tried=plan.tried,
+        model=plan.model,
+        load=plan.load,
+        asked={"cameras": cameras, "analysis_fps": plan.analysis_fps},
+    )
+
+
+class Replanner:
+    """Chooses the models again when the number of enabled cameras changes (§12.4), once the new
+    number has held for ``after_s`` (an owner switching several cameras on in a row)."""
+
+    def __init__(self, plan: DetectorPlan, after_s: float = 30.0) -> None:
+        self.plan = plan
+        self.after_s = after_s
+        self._pending: int | None = None
+        self._since = 0.0
+
+    def tick(self, now: float, cameras: int) -> DetectorPlan | None:
+        """The new plan when it is time for one, else None."""
+        if cameras == self.plan.cameras:
+            self._pending = None
+            return None
+        if cameras != self._pending:
+            self._pending, self._since = cameras, now
+            return None
+        if now - self._since < self.after_s:
+            return None
+        self._pending = None
+        self.plan = replan(self.plan, cameras)
+        return self.plan
 
 
 def _rates(measured: dict[str, float]) -> str:
