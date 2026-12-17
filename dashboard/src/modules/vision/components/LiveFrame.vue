@@ -987,16 +987,18 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
       </span>
     </Transition>
 
-    <!-- What stands in for the picture: never a spinner on black without words. -->
-    <div v-if="state" class="koz-state absolute inset-0 grid place-items-center p-3 text-center" :data-kind="state">
+    <!-- What stands in for the picture: never a spinner on black without words. A small tile of the
+         wall on one screen (about 100 px high) has room for the words alone, between its name at
+         the top and its numbers at the bottom: with the icon they ran under the numbers. -->
+    <div v-if="state" :class="['koz-state absolute inset-0 grid place-items-center text-center', dense ? 'px-2 py-1' : 'p-3']" :data-kind="state">
       <div class="flex max-w-[22rem] flex-col items-center gap-2">
-        <span :class="['grid place-items-center rounded-full bg-white/8 text-white/80', compact ? 'size-8' : 'size-11']">
+        <span v-if="!dense" :class="['grid place-items-center rounded-full bg-white/8 text-white/80', compact ? 'size-8' : 'size-11']" data-state-icon>
           <CameraOff v-if="state === 'offline'" :size="compact ? 16 : 20" />
           <Lock v-else-if="state === 'denied'" :size="compact ? 16 : 20" />
           <RefreshCw v-else-if="state === 'error'" :size="compact ? 16 : 20" />
           <Cctv v-else :size="compact ? 16 : 20" class="koz-breathe" />
         </span>
-        <p :class="['font-medium text-white/85', compact ? 'text-xs' : 'text-sm']">{{ t(`vision.camera.${state}`) }}</p>
+        <p :class="['font-medium text-white/85', dense ? 'text-[11px] leading-snug' : compact ? 'text-xs' : 'text-sm']">{{ t(`vision.camera.${state}`) }}</p>
       </div>
     </div>
 

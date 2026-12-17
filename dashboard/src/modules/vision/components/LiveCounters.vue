@@ -14,7 +14,7 @@ import { useFormat } from "@/lib/useFormat";
 import { useTween } from "@/lib/useTween";
 
 import { useSecondClock } from "../lib/clock";
-import { formatClock, tickingWait, waitLevel } from "../lib/tracks";
+import { cameraWait, formatClock, waitLevel } from "../lib/tracks";
 import type { Live } from "../types";
 
 const props = withDefaults(
@@ -50,7 +50,7 @@ const longest = computed(() => {
   return waits.length ? Math.max(...waits) : hasCounter.value ? 0 : null;
 });
 // 0: nobody waits. Below zero: a wait that began after the report came (read from the pictures).
-const wait = computed(() => (longest.value === null ? null : longest.value !== 0 ? tickingWait(longest.value, props.liveAt, clock.value) : 0));
+const wait = computed(() => cameraWait(longest.value, props.liveAt, clock.value));
 const level = computed(() => waitLevel(wait.value, props.queueWaitS));
 const visitors = computed(() => props.live?.today.visitors ?? null);
 const receipts = computed(() => props.live?.today.receipts ?? null);

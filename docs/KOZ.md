@@ -270,6 +270,12 @@ zones, waiting times, heads blurred when `privacy_blur`, masks applied).
   waiting. With `staff_uniform`, someone in the uniform counts as staff here too (§4).
 - Only `counter` cameras with the zones a rule needs raise alerts.
 - An `end` or `update` for an unknown incident returns `{"alert_id": null}` and does nothing.
+- A box has at most one incident of a kind per camera, and forgets its incidents when it starts
+  again (§14). So a `start` while that box's alert of the same kind on the same camera is still
+  open (its incident forgotten) continues that alert when it had news within the rule's time
+  (`queue_wait_s` or `unattended_s`) plus 10 minutes: the alert takes the new `incident_id`, keeps
+  its `started_at`, and nobody is told again. An older one closes as stale at its last news, and
+  the `start` opens a new alert.
 
 ### 5.9 `GET jobs/`
 

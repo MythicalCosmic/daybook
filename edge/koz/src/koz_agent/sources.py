@@ -55,6 +55,9 @@ class Source:
         self.known_size: tuple[int, int] | None = None  # the last size seen, frame or picture
         self.closed = False  # closed on purpose: nobody needs this camera now (§14.7)
         self.known_online = False  # while closed: it worked when closed, or its picture came
+        # Opened again after a close, its first frame not here yet: it keeps `known_online`
+        # meanwhile (§14.7), as opening takes a second or two, longer when many open at once.
+        self.reopening = False
         self.picture_ok: bool | None = None  # whether the NVR's last picture of it came
         self._frame: Frame | None = None
         self._seq = 0
@@ -83,6 +86,10 @@ class Source:
         if self.closed:
             return self.known_online
         frame = self._frame
+        if frame is None and self.reopening and self.error is None:
+            # Asked for again: the state it had while closed until its stream gives a frame or
+            # fails to open, so its tile keeps its picture instead of going dark (§14.7).
+            return self.known_online
         return frame is not None and self.clock.time() - frame.t < 10.0 and self.error is None
 
     @property
@@ -125,6 +132,7 @@ class Source:
         }
 
     def _publish(self, image, t: float) -> None:
+        self.reopening = False
         self._seq += 1
         previous = self._frame
         self._frame = Frame(image=image, t=t, seq=self._seq)
@@ -191,6 +199,7 @@ class CaptureSource(Source):
     def open(self) -> None:
         if not self.closed:
             return
+        self.reopening = True
         self.closed = False
         self._wake.set()
 
