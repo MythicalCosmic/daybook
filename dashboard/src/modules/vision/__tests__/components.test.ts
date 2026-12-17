@@ -103,6 +103,18 @@ describe("a camera tile", () => {
     expect(waiting.text()).toContain("1:05");
     waiting.unmount();
   });
+
+  it("says what stands in for the picture in words alone on a small tile of the wall, clear of its numbers", async () => {
+    const small = await tile({ dense: true });
+    const state = small.find(".koz-state");
+    expect(state.text()).toContain("Live pictures need the right to watch cameras");
+    expect(state.find("[data-state-icon]").exists()).toBe(false);
+    small.unmount();
+    // A bigger tile keeps its icon above the words.
+    const big = await tile({ dense: false });
+    expect(big.find(".koz-state [data-state-icon]").exists()).toBe(true);
+    big.unmount();
+  });
 });
 
 describe("the alert banner", () => {
