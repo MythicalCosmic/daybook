@@ -45,13 +45,15 @@ _ARC = 7  # points per rounded corner
 
 @dataclass(frozen=True)
 class Look:
-    """Sizes for a picture ``width`` pixels wide."""
+    """Sizes for a picture ``width`` pixels wide: the dashboard's at 960 px (the camera in
+    focus), its compact ones at 480 (a tile), and in between for a camera whose own picture is
+    narrower than 960 (a 640 px sub-stream)."""
 
     width: int
 
     @property
-    def unit(self) -> float:  # 1.0 at 960 px
-        return self.width / 960
+    def k(self) -> float:  # 0 at 480 px, 1 at 960
+        return min(1.0, max(0.0, (self.width - 480) / 480))
 
     @property
     def stroke(self) -> int:
@@ -59,19 +61,20 @@ class Look:
 
     @property
     def stroke_alpha(self) -> float:
-        # A 2 px line at 960; at 480 a 2 px line a little lighter reads as the dashboard's 1.5.
-        return 1.0 if self.width >= 720 else 0.8
+        # A 2 px line at 960; at 480 a 2 px line a little lighter reads as the dashboard's 1.5
+        # (a 1 px coloured line would lose its colour to H.264's half-size chroma).
+        return 0.8 + 0.2 * self.k
 
     @property
     def edge(self) -> int:
-        return 5 if self.width >= 720 else 4
+        return round(4 + self.k)
 
     def radius(self, box_w: float) -> float:
         return min(12 * self.width / 1000, box_w * 0.14)
 
     @property
     def font(self) -> int:
-        return 13 if self.width >= 720 else 10 if self.width >= 400 else 9
+        return 9 if self.width < 400 else round(10 + 3 * self.k)
 
     @property
     def weight(self) -> int:
@@ -79,15 +82,15 @@ class Look:
 
     @property
     def pill_h(self) -> int:
-        return 19 if self.width >= 720 else 14
+        return round(14 + 5 * self.k)
 
     @property
     def gap(self) -> int:
-        return 3 if self.width >= 720 else 2
+        return round(2 + self.k)
 
     @property
     def margin(self) -> int:
-        return 3 if self.width >= 720 else 2
+        return round(2 + self.k)
 
 
 def wait_text(seconds: float) -> str:
