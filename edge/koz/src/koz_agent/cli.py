@@ -796,27 +796,17 @@ def _use_plan(agent, status, args, settings, detectors, sim) -> dict:
 # --- status, stop, restart (§14.1, §14.6) ------------------------------------------------------
 
 
-def _own_console() -> bool:
-    """Windows: this console window was opened for this command alone (a Start-menu shortcut),
-    so it closes the moment the command ends."""
-    if sys.platform != "win32":
-        return False
-    try:
-        import ctypes
-
-        processes = (ctypes.c_uint32 * 4)()
-        return ctypes.windll.kernel32.GetConsoleProcessList(processes, 4) == 1  # type: ignore[attr-defined]
-    except (OSError, AttributeError):
-        return False
-
-
-def _hold() -> None:
-    """Keep a window opened for this command until Enter, so its answer can be read."""
+def _hold(args) -> None:
+    """``--pause`` (the Start menu's restart shortcut): keep the window, opened for this command
+    alone, until Enter, so its answer can be read. Never without it: the installer runs ``stop``
+    and ``restart`` in a hidden window and waits for them."""
+    if not getattr(args, "pause", False):
+        return
     try:
         interactive = sys.stdin is not None and sys.stdin.isatty()
     except (AttributeError, ValueError):
         interactive = False
-    if interactive and _own_console():
+    if interactive:
         with contextlib.suppress(EOFError, KeyboardInterrupt):
             input("\nOynani yopish uchun Enter bosing (press Enter to close)… ")
 
@@ -841,11 +831,11 @@ def cmd_status(args) -> int:
     else:
         for line in state_lines(found):
             _print(line)
-        _hold()
+        _hold(args)
     return 0 if found["running"] else 3
 
 
-def cmd_stop(_args) -> int:
+def cmd_stop(args) -> int:
     from .control import stop_box
 
     root, port, _settings = _box_port()
@@ -858,11 +848,11 @@ def cmd_stop(_args) -> int:
             "failed": "Ko‘zni to‘xtatib bo‘lmadi (could not stop Ko‘z).",
         }[said]
     )
-    _hold()
+    _hold(args)
     return 1 if said == "failed" else 0
 
 
-def cmd_restart(_args) -> int:
+def cmd_restart(args) -> int:
     from .control import restart_box, status_url
     from .firstrun import has_cameras
     from .instance import running
@@ -870,7 +860,7 @@ def cmd_restart(_args) -> int:
     root, port, settings = _box_port()
     if not running(root) and not has_cameras(settings):
         _print("Hali sozlanmagan (not set up yet): «Ko‘z sozlash» (koz-agent setup).")
-        _hold()
+        _hold(args)
         return 2
     _print("Ko‘z qayta ishga tushirilmoqda (restarting Ko‘z)…")
     said = restart_box(root, port)
@@ -884,7 +874,7 @@ def cmd_restart(_args) -> int:
     )
     if said != "failed":
         _print(f"Holat sahifasi (status page): {status_url(port)}")
-    _hold()
+    _hold(args)
     return 1 if said == "failed" else 0
 
 
@@ -1342,12 +1332,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("status", help="is the box running, since when, and its last stop")
     p.add_argument("--json", action="store_true", help="as JSON")
+    p.add_argument("--pause", action="store_true", help=argparse.SUPPRESS)
     p.set_defaults(func=cmd_status)
 
     p = sub.add_parser("stop", help="stop the running box")
+    p.add_argument("--pause", action="store_true", help=argparse.SUPPRESS)
     p.set_defaults(func=cmd_stop)
 
     p = sub.add_parser("restart", help="restart the box (start it when it isn't running)")
+    p.add_argument("--pause", action="store_true", help=argparse.SUPPRESS)  # the shortcut's
     p.set_defaults(func=cmd_restart)
 
     p = sub.add_parser("worker")  # the supervisor's child (§14.1): not for people, no help line
