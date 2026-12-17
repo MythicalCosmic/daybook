@@ -542,5 +542,6 @@
   "vision.cameras.next.zones.staff": "Kassa ortidagi zonani chizing",
   "vision.cameras.next.zones.line": "Kirish chizig‘ini chizing",
   "vision.snapshot.fresh": "Yangi surat keldi",
-  "vision.snapshot.slow": "Quti hali yangi surat yubormadi. U 10 daqiqa ichida keladi."
+  "vision.snapshot.slow": "Quti hali yangi surat yubormadi. U 10 daqiqa ichida keladi.",
+  "vision.zones.hint.selectTouch": "Siljitish uchun burchak yoki zonani torting. Burchak qo‘shish uchun chetiga teging."
 }

@@ -542,5 +542,6 @@
   "vision.cameras.next.zones.staff": "Разметьте зону за кассой",
   "vision.cameras.next.zones.line": "Проведите линию входа",
   "vision.snapshot.fresh": "Новый снимок",
-  "vision.snapshot.slow": "Бокс ещё не прислал новый снимок. Он придёт в течение 10 минут."
+  "vision.snapshot.slow": "Бокс ещё не прислал новый снимок. Он придёт в течение 10 минут.",
+  "vision.zones.hint.selectTouch": "Тяните угол или зону, чтобы сдвинуть. Коснитесь края, чтобы добавить угол."
 }

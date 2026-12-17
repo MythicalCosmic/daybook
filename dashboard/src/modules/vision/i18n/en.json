@@ -542,5 +542,6 @@
   "vision.cameras.next.zones.staff": "Draw the zone behind the counter",
   "vision.cameras.next.zones.line": "Draw the entrance line",
   "vision.snapshot.fresh": "New picture",
-  "vision.snapshot.slow": "The box hasn’t sent the new picture yet. It will come within 10 minutes."
+  "vision.snapshot.slow": "The box hasn’t sent the new picture yet. It will come within 10 minutes.",
+  "vision.zones.hint.selectTouch": "Drag a corner or a zone to move it. Tap an edge to add a corner."
 }
