@@ -1,6 +1,8 @@
-# PyInstaller spec of the Ko‘z box for Windows (packaging/windows/README.md): one folder (onedir),
-# a console program, with ONNX Runtime (DirectML), OpenCV, imageio-ffmpeg's ffmpeg binary and the
-# three YOLOX models. From edge/koz, with the dml and build groups installed:
+# PyInstaller spec of the Ko‘z box for Windows (packaging/windows/README.md): one folder (onedir)
+# with two programs, koz-agent.exe (a console program: the setup and every command) and koz-box.exe
+# (the same without a window: the box in the background, docs/KOZ.md §14.1), sharing ONNX Runtime
+# (DirectML), OpenCV, imageio-ffmpeg's ffmpeg binary and the three YOLOX models. From edge/koz,
+# with the dml and build groups installed:
 #
 #   uv run --no-sync pyinstaller packaging/windows/koz-agent.spec --noconfirm
 #
@@ -38,8 +40,10 @@ a = Analysis(  # noqa: F821
     noarchive=False,
 )
 
-version = None
-if sys.platform == "win32":
+def version_info(name: str, description: str):
+    """The program's version resource (Windows only)."""
+    if sys.platform != "win32":
+        return None
     from PyInstaller.utils.win32.versioninfo import (
         FixedFileInfo,
         StringFileInfo,
@@ -51,7 +55,7 @@ if sys.platform == "win32":
     )
 
     numbers = (*(int(part) for part in VERSION.split(".")[:3]), 0)
-    version = VSVersionInfo(
+    return VSVersionInfo(
         ffi=FixedFileInfo(filevers=numbers, prodvers=numbers),
         kids=[
             StringFileInfo(
@@ -60,10 +64,10 @@ if sys.platform == "win32":
                         "040904B0",
                         [
                             StringStruct("CompanyName", "Daybook"),
-                            StringStruct("FileDescription", "Daybook Ko‘z camera analysis"),
+                            StringStruct("FileDescription", description),
                             StringStruct("FileVersion", VERSION),
-                            StringStruct("InternalName", "koz-agent"),
-                            StringStruct("OriginalFilename", "koz-agent.exe"),
+                            StringStruct("InternalName", name),
+                            StringStruct("OriginalFilename", f"{name}.exe"),
                             StringStruct("ProductName", "Daybook Ko‘z"),
                             StringStruct("ProductVersion", VERSION),
                         ],
@@ -74,6 +78,7 @@ if sys.platform == "win32":
         ],
     )
 
+
 pyz = PYZ(a.pure)  # noqa: F821
 exe = EXE(  # noqa: F821
     pyz,
@@ -83,7 +88,20 @@ exe = EXE(  # noqa: F821
     name="koz-agent",
     console=True,
     icon=str(icon) if sys.platform == "win32" else None,
-    version=version,
+    version=version_info("koz-agent", "Daybook Ko‘z camera analysis"),
     upx=False,
 )
-coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="koz-agent")  # noqa: F821
+# The background program: the same code without a console window, so nothing can close it by
+# mistake (its output goes to logs\koz.log in the data folder).
+box = EXE(  # noqa: F821
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name="koz-box",
+    console=False,
+    icon=str(icon) if sys.platform == "win32" else None,
+    version=version_info("koz-box", "Daybook Ko‘z camera analysis (background)"),
+    upx=False,
+)
+coll = COLLECT(exe, box, a.binaries, a.datas, strip=False, upx=False, name="koz-agent")  # noqa: F821

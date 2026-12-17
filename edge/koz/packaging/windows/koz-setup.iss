@@ -1,10 +1,12 @@
 ﻿; Inno Setup script of the Ko‘z box for Windows (packaging/windows/README.md): a per-user install
-; (no admin) of the PyInstaller folder into %LOCALAPPDATA%\Programs\Daybook Ko‘z, with the
-; shortcuts "Daybook Ko‘z" (Start menu and desktop), "Ko‘z sozlash" (setup again) and "Ko‘z holati"
-; (the status page). The uninstaller stops Ko‘z and removes its start-with-Windows task.
+; (no admin) of the PyInstaller folder (koz-agent.exe, the console program, and koz-box.exe, the
+; box in the background) into %LOCALAPPDATA%\Programs\Daybook Ko‘z, with the shortcuts
+; "Daybook Ko‘z" (Start menu and desktop), "Ko‘z sozlash" (setup again), "Ko‘z holati" (the status
+; page) and "Ko‘zni qayta ishga tushirish" (restart). Setup and the uninstaller stop a Ko‘z that
+; runs (koz-agent stop, then taskkill); the uninstaller removes its start-with-Windows task.
 ; Saved as UTF-8 with a BOM, so Inno Setup reads the ‘ in Ko‘z. From edge/koz:
 ;
-;   ISCC /DAppVersion=0.3.0 packaging\windows\koz-setup.iss   -> dist\DaybookKoz-Setup-0.3.0.exe
+;   ISCC /DAppVersion=0.4.0 packaging\windows\koz-setup.iss   -> dist\DaybookKoz-Setup-0.4.0.exe
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -20,6 +22,8 @@
 #endif
 #define AppName "Daybook Ko‘z"
 #define ExeName "koz-agent.exe"
+; the background program (docs/KOZ.md §14.1)
+#define BoxName "koz-box.exe"
 ; The Task Scheduler task "koz-agent setup" creates (koz_agent/firstrun.py, TASK_NAME)
 #define TaskName "Daybook Koz"
 #define StatusUrl "http://127.0.0.1:8737"
@@ -62,6 +66,8 @@ en.DeleteData=Also delete Ko‘z’s data on this PC: the pairing with Daybook, 
 ru.DeleteData=Удалить и данные Ko‘z на этом компьютере: подключение к Daybook, вход в регистратор, настройки и записи?
 en.StatusPage=The status page of Ko‘z on this PC
 ru.StatusPage=Страница состояния Ko‘z на этом компьютере
+en.Restart=Restart Ko‘z (start it when it isn't running)
+ru.Restart=Перезапустить Ko‘z (запустить, если он не работает)
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -76,15 +82,22 @@ Filename: "{app}\koz-holati.url"; Section: "InternetShortcut"; Key: "URL"; Strin
 Name: "{autoprograms}\{#AppName}\{#AppName}"; Filename: "{app}\{#ExeName}"; WorkingDir: "{app}"
 Name: "{autoprograms}\{#AppName}\Ko‘z sozlash"; Filename: "{app}\{#ExeName}"; Parameters: "setup"; WorkingDir: "{app}"
 Name: "{autoprograms}\{#AppName}\Ko‘z holati"; Filename: "{app}\koz-holati.url"; IconFilename: "{app}\{#ExeName}"; Comment: "{cm:StatusPage}"
+Name: "{autoprograms}\{#AppName}\Ko‘zni qayta ishga tushirish"; Filename: "{app}\{#ExeName}"; Parameters: "restart --pause"; WorkingDir: "{app}"; Comment: "{cm:Restart}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#ExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 Name: "{autodesktop}\Ko‘z holati"; Filename: "{app}\koz-holati.url"; IconFilename: "{app}\{#ExeName}"; Comment: "{cm:StatusPage}"; Tasks: desktopicon
 
 [Run]
-; No arguments: the setup in the console when the box is new, else it just runs
+; No arguments: the setup in the console when the box is new, else it starts the box in the
+; background and opens its status page
 Filename: "{app}\{#ExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+; A silent install (an update): the box starts again in the background when it is set up
+Filename: "{app}\{#ExeName}"; Parameters: "restart"; WorkingDir: "{app}"; Flags: runhidden nowait; Check: WizardSilent
 
 [UninstallRun]
-Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#ExeName}"; Flags: runhidden; RunOnceId: "StopKoz"
+; In order first (runs.jsonl then says "stopped"), then whatever still runs
+Filename: "{app}\{#ExeName}"; Parameters: "stop"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated; RunOnceId: "StopKozInOrder"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#BoxName}"; Flags: runhidden waituntilterminated; RunOnceId: "StopKozBox"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#ExeName}"; Flags: runhidden waituntilterminated; RunOnceId: "StopKoz"
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""{#TaskName}"" /F"; Flags: runhidden; RunOnceId: "RemoveTask"
 
 [UninstallDelete]
@@ -95,7 +108,12 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
 begin
-  { A Ko‘z already running (an update) holds its files: stop it; it starts again at log on. }
+  { A Ko‘z already running (an update) holds its files: stop it, in order when it can (0.4 and
+    later: runs.jsonl then says "stopped"), then whatever still runs. It starts again at the end
+    of the setup, and the task starts it within 5 minutes anyway. }
+  if FileExists(ExpandConstant('{app}\{#ExeName}')) then
+    Exec(ExpandConstant('{app}\{#ExeName}'), 'stop', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#BoxName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#ExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Result := '';
 end;
