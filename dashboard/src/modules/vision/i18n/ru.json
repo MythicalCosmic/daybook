@@ -502,5 +502,12 @@
   "vision.health.check.awake": "Компьютер включён и не спит? Сон или закрытая крышка ноутбука останавливают Ko‘z.",
   "vision.health.check.running": "Ko‘z работает? На этом компьютере откройте «Ko‘z holati» в меню «Пуск».",
   "vision.health.check.restart": "Если завис, перезапустите его ярлыком «Ko‘zni qayta ishga tushirish».",
-  "vision.health.check.internet": "Есть ли в аптеке интернет?"
+  "vision.health.check.internet": "Есть ли в аптеке интернет?",
+  "vision.settings.live.title": "Живой просмотр",
+  "vision.settings.live.body": "Что камеры передают, пока кто-то смотрит их вживую. Это идёт через интернет аптеки.",
+  "vision.settings.video_kbps.fits": "Хватит на камеру крупным планом и ещё {n} маленькое видео | Хватит на камеру крупным планом и ещё {n} маленьких видео | Хватит на камеру крупным планом и ещё {n} маленьких видео",
+  "vision.settings.video_kbps.fitsFocus": "Хватит только на камеру крупным планом",
+  "vision.settings.video_kbps.fitsSmall": "Хватит на {n} маленькое видео, но не на крупный план | Хватит на {n} маленьких видео, но не на крупный план | Хватит на {n} маленьких видео, но не на крупный план",
+  "vision.unit.mbits": "{n} Мбит/с",
+  "vision.unit.mbitsShort": "Мбит/с"
 }

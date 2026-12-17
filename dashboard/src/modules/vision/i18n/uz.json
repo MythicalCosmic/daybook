@@ -502,5 +502,12 @@
   "vision.health.check.awake": "Kompyuter yoqilganmi va uyg‘oqmi? Uyqu rejimi yoki yopilgan noutbuk qopqog‘i Ko‘zni to‘xtatadi.",
   "vision.health.check.running": "Ko‘z ishlayaptimi? O‘sha kompyuterda Pusk menyusidan «Ko‘z holati»ni oching.",
   "vision.health.check.restart": "Qotib qolgan bo‘lsa, «Ko‘zni qayta ishga tushirish» bilan qayta ishga tushiring.",
-  "vision.health.check.internet": "Dorixonada internet bormi?"
+  "vision.health.check.internet": "Dorixonada internet bormi?",
+  "vision.settings.live.title": "Jonli ko‘rinish",
+  "vision.settings.live.body": "Kimdir jonli ko‘rib turganda kameralar nima yuboradi. Bu dorixona interneti orqali ketadi.",
+  "vision.settings.video_kbps.fits": "Yaqindan ko‘rilayotgan kamera va yana {n} ta kichik video uchun yetadi | Yaqindan ko‘rilayotgan kamera va yana {n} ta kichik video uchun yetadi | Yaqindan ko‘rilayotgan kamera va yana {n} ta kichik video uchun yetadi",
+  "vision.settings.video_kbps.fitsFocus": "Faqat yaqindan ko‘rilayotgan kamera uchun yetadi",
+  "vision.settings.video_kbps.fitsSmall": "{n} ta kichik video uchun yetadi, yaqindan ko‘rish uchun emas | {n} ta kichik video uchun yetadi, yaqindan ko‘rish uchun emas | {n} ta kichik video uchun yetadi, yaqindan ko‘rish uchun emas",
+  "vision.unit.mbits": "{n} Mbit/s",
+  "vision.unit.mbitsShort": "Mbit/s"
 }

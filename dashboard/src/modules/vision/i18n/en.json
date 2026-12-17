@@ -502,5 +502,12 @@
   "vision.health.check.awake": "Is the PC on and awake? Sleep or a closed laptop lid stops Ko‘z.",
   "vision.health.check.running": "Is Ko‘z running? On that PC open “Ko‘z holati” from the Start menu.",
   "vision.health.check.restart": "If it is stuck, restart it with “Ko‘zni qayta ishga tushirish”.",
-  "vision.health.check.internet": "Does the pharmacy have internet?"
+  "vision.health.check.internet": "Does the pharmacy have internet?",
+  "vision.settings.live.title": "Live view",
+  "vision.settings.live.body": "What the cameras send while someone watches them live. It goes over the pharmacy’s internet.",
+  "vision.settings.video_kbps.fits": "Enough for the camera in focus and {n} small videos at once | Enough for the camera in focus and {n} small video at once | Enough for the camera in focus and {n} small videos at once",
+  "vision.settings.video_kbps.fitsFocus": "Enough for the camera in focus only",
+  "vision.settings.video_kbps.fitsSmall": "Enough for {n} small videos, not for the camera in focus | Enough for {n} small video, not for the camera in focus | Enough for {n} small videos, not for the camera in focus",
+  "vision.unit.mbits": "{n} Mbit/s",
+  "vision.unit.mbitsShort": "Mbit/s"
 }
