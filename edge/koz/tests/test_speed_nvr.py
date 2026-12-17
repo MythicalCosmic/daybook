@@ -130,6 +130,62 @@ def test_plan_knows_the_pc_and_the_cameras(fake_plan):
     assert plan(True, cameras=25, measure=False).note == "YOLOX-tiny on CUDA"  # nothing to compare
 
 
+def test_the_cpu_is_measured_and_chooses_with_60_percent_of_its_rates(fake_plan):
+    """0.4 (§12.4): a 4-core laptop CPU (tiny about 30 a second, s about 11) with 5 enabled
+    cameras runs YOLOX-tiny, YOLOX-s at the counters; its budget is 60 % of tiny's rate."""
+    rates, plan = fake_plan
+    rates.update({"cpu-tiny": 30.0, "cpu-s": 11.0})
+    five = plan(False, cameras=5)
+    assert five.note == "YOLOX-tiny on the CPU, YOLOX-s for the counters"
+    assert five.budget == 18.0 and five.headroom == 0.6 and five.need == 10.0
+    assert five.precise_cost == pytest.approx(30 / 11)
+    two = plan(False, cameras=2)  # 6 a second: YOLOX-s keeps up on its own (11 × 0.6 = 6.6)
+    assert two.note == "YOLOX-s on the CPU" and two.budget == 7.0 and two.precise is None
+    rates.update({"cpu-tiny": 5.0})  # a slow PC: never under 4 a second
+    assert plan(False, cameras=5).budget == 4.0
+    rates.clear()  # the measurement failed: the quiet 6 a second of 0.3
+    quiet = plan(False, cameras=5)
+    assert quiet.budget == 6.0 and quiet.rates() == {} and quiet.note == "YOLOX-tiny on the CPU"
+
+
+def test_the_models_are_chosen_again_when_the_enabled_cameras_change(fake_plan):
+    rates, plan = fake_plan
+    rates.update({"cuda-tiny": 40.0, "cuda-s": 12.0, "cuda-m": 6.0})  # an integrated GPU
+    wall = plan(True, cameras=25)
+    assert (wall.main, wall.precise_name) == ("tiny", "s") and set(wall.loaded) == {"tiny", "s"}
+    assert detectors.replan(wall, 25) is wall
+    few = detectors.replan(wall, 4)  # 8 a second: YOLOX-s everywhere, YOLOX-m at the counters
+    assert few.note == "YOLOX-s on CUDA, YOLOX-m for the counters" and few.cameras == 4
+    assert few.pool.detectors[0] is wall.precise.detectors[0]  # the s session kept, m loaded
+    assert few.budget == round(12 * 0.8) and few.precise_cost == pytest.approx(12 / 6)
+    back = detectors.replan(few, 24)
+    assert back.note == "YOLOX-tiny on CUDA, YOLOX-s for the counters" and back.need == 48
+    fixed = plan(True, model="s", cameras=25)
+    assert detectors.replan(fixed, 4).note == fixed.note  # asked for s: s it stays
+    replanner = detectors.Replanner(wall, after_s=30)
+    assert replanner.tick(0.0, 25) is None and replanner.tick(1.0, 4) is None
+    assert replanner.tick(20.0, 5) is None  # changed again: the 30 s start over
+    assert replanner.tick(49.0, 5) is None
+    again = replanner.tick(51.0, 5)
+    assert again is not None and again.cameras == 5 and replanner.tick(52.0, 5) is None
+
+
+def test_the_agent_takes_a_new_plan_for_its_next_analyses():
+    clock = FakeClock(T0)
+    old, new, counters = SimDetector(), SimDetector(), SimDetector()
+    sources = make_sim_sources("demo", 1, clock, threaded=False, start=T0)
+    agent = Agent(clock=clock, sources=sources, detector_for=lambda _s: old)
+    assert agent.config_known is False and agent.planned_cameras() == 2  # it can't tell yet
+    agent.apply_config({"cameras": [{"key": "sim:counter", "enabled": True, "role": "counter"}]})
+    assert agent.config_known and agent.planned_cameras() == 1
+    agent.set_detectors(lambda _s: new, budget=9.0, workers=3, name="yolox-s")
+    assert agent.cams["sim:door"].detector is new and agent.scheduler.max_per_s == 9.0
+    assert agent.workers == 3 and agent.detector_name == "yolox-s"
+    assert agent.cams["sim:counter"].detector is new  # a scene camera never takes the precise
+    agent.set_detectors(lambda _s: new, precise=counters, precise_cost=2.0)
+    assert agent.precise_cost == 2.0 and agent.precise_detector is counters
+
+
 def test_plan_goes_on_without_yolox_m_when_its_file_cannot_be_had(fake_plan, monkeypatch):
     rates, _plan = fake_plan
     rates.update({"cuda-tiny": 400.0, "cuda-s": 220.0, "cuda-m": 120.0})
@@ -159,8 +215,8 @@ def test_plan_modes_tiny_s_and_max_stay_as_asked(fake_plan):
     assert plan(True, model="max").note == "YOLOX-s on CUDA"
     on_cpu = plan(False, model="max")  # no GPU: the CPU keeps its quiet tiny
     assert on_cpu.note == "YOLOX-tiny on the CPU" and on_cpu.precise is None
-    cpu = plan(True, device="cpu", cameras=24)
-    assert cpu.pool.device == "cpu" and cpu.precise is None and cpu.budget == 6.0
+    cpu = plan(True, device="cpu", cameras=24)  # measured on the CPU too since 0.4: 60 %
+    assert cpu.pool.device == "cpu" and cpu.precise is None and cpu.budget == round(18 * 0.6)
 
 
 def test_plan_falls_back_to_the_cpu_when_the_gpu_fails(fake_plan, monkeypatch):

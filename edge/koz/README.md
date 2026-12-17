@@ -27,22 +27,31 @@ PC.
      password. The password is not shown while it is typed and is kept only on this PC. It is
      tried once: Hikvision locks an account after a few wrong tries, so check it first.
    - **Start with Windows.** Enter for yes: Ko‘z then starts by itself 30 s after this user logs
-     on (a Task Scheduler task "Daybook Koz", no admin needed).
-3. **Ko‘z runs** in that window. Keep it open: closing it stops Ko‘z. **Ko‘z holati** in the Start
-   menu opens its status page, <http://127.0.0.1:8737>. Then, in Daybook, give each camera its
-   role, draw its zones and switch it on.
+     on, again within 5 minutes whenever it isn't running, and when the PC is unlocked (a Task
+     Scheduler task "Daybook Koz", no admin needed).
+3. **Ko‘z runs in the background** (`koz-box.exe`, no window, contract §14): the setup starts it,
+   opens its status page, <http://127.0.0.1:8737>, and says the console window may be closed.
+   If it stops for any reason it is started again; why it stopped is written down and Daybook
+   shows it. **Ko‘z holati** in the Start menu opens the status page. Then, in Daybook, give each
+   camera its role, draw its zones and switch it on.
+4. **The PC itself.** While Ko‘z runs it keeps the PC from going to sleep by itself (the screen
+   may still turn off). Closing a laptop's lid still sleeps it: on a PC used for Ko‘z set the
+   lid to "Do nothing" (Control Panel → Power Options → Choose what closing the lid does). After
+   a restart (Windows updates) nothing runs until someone signs in: on a PC used only for Ko‘z
+   turn on automatic sign-in for its account (`netplwiz`).
 
-Later, **Daybook Ko‘z** just starts it (or opens the status page when it already runs), and
-**Ko‘z sozlash** in the Start menu asks the three steps again (another NVR password, pairing
-again). The uninstaller (Windows Settings → Apps) stops Ko‘z, removes its task and asks whether
-to delete its data too.
+Later, **Daybook Ko‘z** starts it in the background (or opens the status page when it already
+runs), **Ko‘zni qayta ishga tushirish** restarts it, and **Ko‘z sozlash** in the Start menu asks
+the three steps again (another NVR password, pairing again) and restarts it with them. The
+uninstaller (Windows Settings → Apps) stops Ko‘z, removes its task and asks whether to delete
+its data too.
 
 At each start Ko‘z looks at the PC: it uses the GPU through DirectML when there is one (Intel,
 AMD or NVIDIA; the faster one when there are two), measures YOLOX-tiny, -s and -m on it and takes
 the most accurate model that keeps up with the cameras (contract §12.4); without a GPU it uses
 YOLOX-tiny on the CPU. To see what it found, type in a console
 `"%LOCALAPPDATA%\Programs\Daybook Ko‘z\koz-agent.exe" speed`; every run also writes it at the top
-of its log (`%LOCALAPPDATA%\Daybook\Koz\logs\agent.log`).
+of its log (`%LOCALAPPDATA%\Daybook\Koz\logs\koz.log`).
 
 ## Setting up a pharmacy PC from source
 
@@ -81,8 +90,10 @@ of its log (`%LOCALAPPDATA%\Daybook\Koz\logs\agent.log`).
    zones and switch it on: the agent analyses only enabled cameras, but sends a snapshot of every
    camera so they can be set up.
 
+`run` is a small supervisor that runs the real work as a child process and starts it again
+when it ends (contract §14.1); `run --no-supervisor` does it all in one process (debugging).
 To start it with the PC: on Windows `uv run koz-agent setup` asks the steps of the installer's
-setup, the last one registering the same log-on task (it runs this folder's Python); on Linux a
+setup, the last one registering the same task (it runs this folder's Python); on Linux a
 systemd user unit (`ExecStart=/home/<user>/.local/bin/uv run --directory /opt/koz koz-agent run`,
 `Restart=always`).
 
@@ -90,12 +101,14 @@ systemd user unit (`ExecStart=/home/<user>/.local/bin/uv run --directory /opt/ko
 
 | Command | What it does |
 |---|---|
-| `koz-agent` | No arguments (the installer's shortcut): a box not paired or without cameras gets the setup in the console, then it runs; a set-up box just runs, or opens the page of the one already running. |
-| `koz-agent setup` | The setup again, step by step: pairing, the NVR's login, starting with Windows. Then it runs. |
+| `koz-agent` | No arguments (the installer's shortcut): a box not paired or without cameras gets the setup in the console; then, and on a set-up box, it starts the box in the background and opens its status page (or the page of the one already running). |
+| `koz-agent setup` | The setup again, step by step: pairing, the NVR's login, starting with Windows. Then it starts (or restarts) the box. |
 | `koz-agent pair <url> <code>` | Pairs the PC with Daybook once and keeps the token locally. |
 | `koz-agent nvr set <host>` | Asks for the NVR's user and password, checks them once, keeps them; reads the RTSP port from the NVR. `--channels 1-24` when the NVR cannot list its channels, `--stream main` for main streams. `nvr list`, `nvr remove <host>`. |
 | `koz-agent sources` | NVR channels, RTSP and file sources, the scenes. `--refresh` asks the NVR again; `--suggest-zones` prints zones that fit the scene; `add` / `remove`. |
-| `koz-agent run` | The service, with the status page on :8737. `--scene demo` uses the generated scene instead of cameras (`--sim-cameras 24` for a camera wall); `--device`, `--model`, `--budget`, `--max-fps`, `--workers`, `--cpu-helpers`, `--no-record`, `--host`/`--port`. |
+| `koz-agent run` | The box (supervised, one per data folder), with the status page on :8737. `--scene demo` uses the generated scene instead of cameras (`--sim-cameras 24` for a camera wall); `--device`, `--model`, `--budget`, `--max-fps`, `--workers`, `--cpu-helpers`, `--no-record`, `--host`/`--port`, `--no-supervisor`. |
+| `koz-agent status` | Whether the box runs, since when, its restarts and the last stop with why (also while stopped); exit 3 when it doesn't run; `--json`. |
+| `koz-agent stop`, `restart` | Stop the running box, or restart it (start it when it isn't running), through the status page's local API (§14.6). |
 | `koz-agent selftest` | Model, inference time, encoder, server reachability. |
 | `koz-agent speed` | This PC (CPU, cores, RAM, graphics), the engine and models `run` chooses for its cameras, the measured rates and the analyses a second; `--cameras N` plans for N cameras, `--no-download`, `--device`, `--model`. |
 | `koz-agent devserver` | A fake Daybook (device API only) for trying a box without the backend. |
@@ -118,13 +131,15 @@ systemd user unit (`ExecStart=/home/<user>/.local/bin/uv run --directory /opt/ko
 
 ## How it keeps the PC cool
 
-- One inference budget for all cameras: at most 6 a second in all on the CPU
-  (`max_inferences_per_s`, `--budget`), and each enabled camera at most `analysis_fps` (2 by
+- One inference budget for all cameras (`--budget`): 60 % of what `run` measures at start on the
+  CPU (at least 4 a second), 80 % on a GPU; each enabled camera at most `analysis_fps` (2 by
   default), taking turns; a camera a dashboard on this PC watches (§12) up to `--max-fps` (4 on
-  the CPU, 12 on a GPU). On a GPU the budget is 80 % of what `run` measures at start. ONNX
-  Runtime uses 2 threads per CPU session.
+  the CPU, 12 on a GPU). The models are chosen for the enabled cameras, again when their number
+  changes (§12.4). ONNX Runtime uses 2 threads per CPU session.
 - Streams are read from the NVR's **sub-stream** (`…/Channels/<ch>02`); every packet is decoded,
-  but pictures are converted only as often as they are needed.
+  but pictures are converted only as often as they are needed. A camera nobody needs (not
+  enabled, watched, recorded or cut for a clip) has its stream closed after 20 s (§14.7): its
+  snapshot comes from the NVR's own picture.
 - The recorder keeps only `counter` cameras (when `record_counter` is on), in H.264 segments of
   up to 60 s with a keyframe every second, for `record_hours`. The encoder is probed in this order:
   `h264_mf` (Windows Media Foundation, often hardware), `libopenh264`, `libx264`. This build of
@@ -219,7 +234,9 @@ and leave with a paper bag, or without one if they waited too long.
 `%LOCALAPPDATA%\Daybook\Koz` on Windows, `~/.local/share/daybook-koz` on Linux (`KOZ_HOME`
 overrides it): `agent.json` (settings, no secrets), `secrets.dpapi` / `secrets.json`,
 `config.json` (the last config from Daybook, so the box keeps working offline after a restart),
-`outbox.sqlite3`, `models/`, `recordings/`, `logs/agent.log`.
+`outbox.sqlite3`, `models/`, `recordings/`, `logs/koz.log` (5 files of 5 MB), `runs.jsonl`
+(every start and stop of the box, with why), `running.json` (while it runs), `local.key` (the
+status page's local API) and `run.lock`.
 
 ## A fake NVR (development)
 

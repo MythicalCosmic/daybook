@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 import logging.handlers
 import re
+import sys
 from pathlib import Path
 
 _URL_USERINFO = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s@]+@")
@@ -39,21 +40,49 @@ class RedactingFilter(logging.Filter):
         return True
 
 
-def setup_logging(log_dir: Path | None = None, *, verbose: bool = False) -> None:
+LOG_NAME = "koz.log"  # in the data folder's logs/ (§14.1)
+LOG_BYTES = 5_000_000
+LOG_BACKUPS = 4  # 5 files of 5 MB
+
+
+class AppendFileHandler(logging.Handler):
+    """Each record appended to the file, which is opened and closed for it: the supervisor
+    writes the worker's log without holding it open (Windows can't rotate a file held open)."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__()
+        self.path = Path(path)
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            line = self.format(record)
+            with open(self.path, "a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
+        except Exception:
+            self.handleError(record)
+
+
+def setup_logging(log_dir: Path | None = None, *, verbose: bool = False, shared: bool = False):
+    """The console (when there is one) and ``logs/koz.log``. ``shared``: this process (the
+    supervisor) writes the file without holding it open; the worker rotates it."""
     root = logging.getLogger()
     root.setLevel(logging.DEBUG if verbose else logging.INFO)
     for handler in list(root.handlers):
         root.removeHandler(handler)
     fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
-    console = logging.StreamHandler()
-    console.setFormatter(fmt)
-    console.addFilter(RedactingFilter())
-    root.addHandler(console)
+    if sys.stderr is not None:
+        console = logging.StreamHandler()
+        console.setFormatter(fmt)
+        console.addFilter(RedactingFilter())
+        root.addHandler(console)
     if log_dir is not None:
         log_dir.mkdir(parents=True, exist_ok=True)
-        file_handler = logging.handlers.RotatingFileHandler(
-            log_dir / "agent.log", maxBytes=2_000_000, backupCount=5, encoding="utf-8"
-        )
+        if shared:
+            file_handler: logging.Handler = AppendFileHandler(log_dir / LOG_NAME)
+        else:
+            file_handler = logging.handlers.RotatingFileHandler(
+                log_dir / LOG_NAME, maxBytes=LOG_BYTES, backupCount=LOG_BACKUPS, encoding="utf-8"
+            )
         file_handler.setFormatter(fmt)
         file_handler.addFilter(RedactingFilter())
         root.addHandler(file_handler)

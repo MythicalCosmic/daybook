@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from koz_agent import cli, detectors, firstrun
+from koz_agent import cli, control, detectors, firstrun
 from koz_agent.detectors import DetectorPlan, DetectorPool
 from koz_agent.devserver import FakeDaybook
 from koz_agent.settings import NvrSettings, Settings
@@ -47,16 +47,35 @@ def test_the_nvr_address_is_read_without_a_login_in_it():
         assert firstrun.parse_nvr_address(bad) is None
 
 
-def test_the_log_on_task_needs_no_admin_and_never_stops_by_itself():
-    program = r"C:\Users\Kassa\AppData\Local\Programs\Daybook Ko‘z\koz-agent.exe"
+def test_the_task_starts_the_box_at_log_on_every_5_minutes_and_on_unlock():
+    """§14.3: no admin, never stopped by itself, started again by Windows."""
+    program = r"C:\Users\Kassa\AppData\Local\Programs\Daybook Ko‘z\koz-box.exe"
     xml = firstrun.task_xml(program, "run", program.rsplit("\\", 1)[0], r"KASSA-PC\Kassa & Co")
     root = ET.fromstring(xml.encode("utf-16"))
     ns = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
-    assert root.find("t:Triggers/t:LogonTrigger/t:UserId", ns).text == r"KASSA-PC\Kassa & Co"
+    triggers = root.find("t:Triggers", ns)
+    assert [child.tag.split("}")[1] for child in triggers] == [
+        "LogonTrigger",
+        "TimeTrigger",
+        "SessionStateChangeTrigger",
+    ]
+    assert triggers.find("t:LogonTrigger/t:UserId", ns).text == r"KASSA-PC\Kassa & Co"
+    assert triggers.find("t:LogonTrigger/t:Delay", ns).text == "PT30S"
+    every = triggers.find("t:TimeTrigger", ns)
+    assert every.find("t:Repetition/t:Interval", ns).text == "PT5M"
+    assert every.find("t:Repetition/t:Duration", ns) is None  # indefinitely
+    assert every.find("t:Repetition/t:StopAtDurationEnd", ns).text == "false"
+    assert every.find("t:StartBoundary", ns).text == firstrun.TASK_START
+    unlock = triggers.find("t:SessionStateChangeTrigger", ns)
+    assert unlock.find("t:StateChange", ns).text == "SessionUnlock"
+    assert unlock.find("t:UserId", ns).text == r"KASSA-PC\Kassa & Co"
+    without = ET.fromstring(firstrun.task_xml(program, "run", "C:\\", "u", unlock=False))
+    assert without.find("t:Triggers/t:SessionStateChangeTrigger", ns) is None
     principal = root.find("t:Principals/t:Principal", ns)
     assert principal.find("t:LogonType", ns).text == "InteractiveToken"
     assert principal.find("t:RunLevel", ns).text == "LeastPrivilege"
     settings = root.find("t:Settings", ns)
+    assert settings.find("t:MultipleInstancesPolicy", ns).text == "IgnoreNew"
     assert settings.find("t:DisallowStartIfOnBatteries", ns).text == "false"
     assert settings.find("t:StopIfGoingOnBatteries", ns).text == "false"
     assert settings.find("t:ExecutionTimeLimit", ns).text == "PT0S"
@@ -79,11 +98,20 @@ def console(monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", fake_input)
     monkeypatch.setattr(firstrun.getpass, "getpass", lambda _prompt="": passwords.pop(0))
     monkeypatch.setattr(firstrun, "_interactive", lambda: True)
-    monkeypatch.setattr(firstrun, "_running", lambda _url: False)
-    monkeypatch.setattr(firstrun.webbrowser, "open", lambda _url: pytest.fail("a browser"))
-    runs: list = []
-    monkeypatch.setattr(cli, "cmd_run", lambda args: runs.append(args) or 0)
-    return answers, passwords, runs, capsys
+    up = [False]  # the status page answers once the box was started in the background
+    monkeypatch.setattr(firstrun, "_running", lambda _url: up[0])
+    opened: list = []
+    monkeypatch.setattr(firstrun.webbrowser, "open", opened.append)
+    started: list = []
+
+    def start() -> int:
+        started.append(True)
+        up[0] = True
+        return 4321
+
+    monkeypatch.setattr(control, "start_background", start)
+    monkeypatch.setattr(cli, "cmd_run", lambda _args: pytest.fail("the box in the console"))
+    return answers, passwords, (started, opened, up), capsys
 
 
 def test_first_run_pairs_takes_the_nvr_login_and_runs(console, tmp_path):
@@ -113,9 +141,11 @@ def test_first_run_pairs_takes_the_nvr_login_and_runs(console, tmp_path):
         server.shutdown()
         nvr_server.shutdown()
     out = capsys.readouterr().out
+    started, opened, _up = runs
     assert "noma’lum" in out and "Ulandi (paired): Asosiy qutisi" in out
     assert "Wrong NVR login" in out and "4 ta kamera (4 cameras)" in out
-    assert "http://127.0.0.1:8737" in out and len(runs) == 1 and runs[0].command == "run"
+    assert "Ko‘z now runs in the background" in out and "you can close this window" in out
+    assert started == [True] and opened == ["http://127.0.0.1:8737"]
     settings = Settings.load(cli._paths()["settings"])
     assert settings.server == daybook and cli._store().get("token").startswith("koz_")
     assert settings.nvrs[0].user == "admin" and len(settings.nvrs[0].channels) == 4
@@ -124,22 +154,35 @@ def test_first_run_pairs_takes_the_nvr_login_and_runs(console, tmp_path):
     assert answers == [] and passwords == []
 
 
-def test_a_box_set_up_just_runs_and_one_running_opens_its_page(console, monkeypatch):
-    answers, _passwords, runs, capsys = console
+def test_a_box_set_up_starts_in_the_background_and_one_running_opens_its_page(console):
+    answers, _passwords, (started, opened, _up), capsys = console
     paths = cli._paths()
     settings = Settings(server="http://127.0.0.1:9", nvrs=[NvrSettings("192.168.1.64")])
     settings.nvrs[0].channels = [{"id": 1, "name": "Kassa 1"}]
     settings.save(paths["settings"])
     cli._store().set("token", "koz_" + "x" * 40)
     answers.append("")  # Enter to close
-    assert cli.main([]) == 0 and len(runs) == 1
-    assert "Holat sahifasi (status page): http://127.0.0.1:8737" in capsys.readouterr().out
-    opened = []
-    monkeypatch.setattr(firstrun, "_running", lambda _url: True)
-    monkeypatch.setattr(firstrun.webbrowser, "open", opened.append)
-    answers.append("")
-    assert cli.main([]) == 0 and len(runs) == 1 and opened == ["http://127.0.0.1:8737"]
+    assert cli.main([]) == 0 and started == [True]
+    out = capsys.readouterr().out
+    assert "Holat sahifasi (status page): http://127.0.0.1:8737" in out
+    assert "Ko‘z now runs in the background" in out and opened == ["http://127.0.0.1:8737"]
+    answers.append("")  # it runs now: its page opens, nothing starts twice
+    assert cli.main([]) == 0 and started == [True] and len(opened) == 2
     assert "allaqachon ishlayapti" in capsys.readouterr().out
+
+
+def test_a_box_that_does_not_answer_in_20_s_is_still_left_to_start(console, monkeypatch):
+    answers, _passwords, (started, opened, _up), capsys = console
+    settings = Settings(server="http://127.0.0.1:9", sources=[])
+    settings.nvrs = [NvrSettings("192.168.1.64", channels=[{"id": 1, "name": "Kassa"}])]
+    settings.save(cli._paths()["settings"])
+    cli._store().set("token", "koz_" + "x" * 40)
+    monkeypatch.setattr(control, "start_background", lambda: started.append(True) or 1)
+    monkeypatch.setattr(control, "wait", lambda _check, _timeout, every=0.25: False)
+    answers.append("")
+    assert cli.main([]) == 0 and started == [True]
+    out = capsys.readouterr().out
+    assert "its status page opens in a moment" in out and opened == ["http://127.0.0.1:8737"]
 
 
 def test_without_a_console_an_unpaired_box_says_how_to_set_it_up(monkeypatch, capsys):
@@ -149,14 +192,14 @@ def test_without_a_console_an_unpaired_box_says_how_to_set_it_up(monkeypatch, ca
 
 
 def test_closing_the_input_stops_the_setup_politely(console, monkeypatch):
-    _answers, _passwords, runs, capsys = console
+    _answers, _passwords, (started, _opened, _up), capsys = console
 
     def closed(_prompt=""):
         raise EOFError
 
     monkeypatch.setattr("builtins.input", closed)
     assert cli.main(["setup"]) == 1
-    assert "To‘xtatildi (stopped)" in capsys.readouterr().out and runs == []
+    assert "To‘xtatildi (stopped)" in capsys.readouterr().out and started == []
 
 
 def test_speed_reports_the_pc_and_what_run_chooses(monkeypatch, capsys):

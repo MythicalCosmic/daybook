@@ -1,8 +1,9 @@
 name: Ko‘z Windows installer
 
 # The Ko‘z box for a pharmacy's Windows PC (edge/koz/packaging/windows): the agent's tests on
-# Windows with ONNX Runtime DirectML, the PyInstaller build, smoke tests of the built program (the
-# runner has no GPU, so DirectML must fall back to the CPU), then the Inno Setup installer.
+# Windows with ONNX Runtime DirectML, the PyInstaller build (koz-agent.exe and the background
+# program koz-box.exe), smoke tests of the built programs (the runner has no GPU, so DirectML must
+# fall back to the CPU), then the Inno Setup installer.
 
 on:
   push:
@@ -45,17 +46,25 @@ jobs:
       - name: Tests
         run: uv run --no-sync pytest -q -p no:cacheprovider
 
-      - name: "Start with Windows: Task Scheduler takes the log-on task, then it is removed"
+      - name: "Start with Windows: Task Scheduler takes the task (log on, every 5 minutes, unlock), then it is removed"
         run: |
           $env:KOZ_HOME = Join-Path $env:RUNNER_TEMP "koz-task"
           uv run --no-sync python -c @"
+          import subprocess
           from koz_agent import firstrun as f
           ok, said = f.install_autostart(); print('created:', ok, said); assert ok, said
+          assert 'without the unlock trigger' not in said, said
           assert f.autostart_installed(), 'not listed'
+          raw = subprocess.run(['schtasks', '/Query', '/TN', f.TASK_NAME, '/XML'], capture_output=True).stdout
+          wide = raw[:2] in (b'\xff\xfe', b'\xfe\xff') or b'\x00' in raw[:200]
+          xml = raw.decode('utf-16') if wide else raw.decode('utf-8', 'replace')
+          print(xml)
+          for part in ('LogonTrigger', 'TimeTrigger', 'PT5M', 'SessionUnlock', 'IgnoreNew', 'PT0S', 'koz_agent run'):
+              assert part in xml, part
           ok, said = f.remove_autostart(); print('removed:', ok, said); assert ok, said
           assert not f.autostart_installed(), 'still listed'
           "@
-          if ($LASTEXITCODE -ne 0) { throw "the log-on task failed" }
+          if ($LASTEXITCODE -ne 0) { throw "the task failed" }
 
       - name: The models (cached between runs)
         uses: actions/cache@v4
@@ -64,7 +73,11 @@ jobs:
           key: koz-models-${{ hashFiles('edge/koz/src/koz_agent/model.py') }}
 
       - name: PyInstaller
-        run: uv run --no-sync pyinstaller packaging/windows/koz-agent.spec --noconfirm --distpath dist --workpath build/pyinstaller
+        run: |
+          uv run --no-sync pyinstaller packaging/windows/koz-agent.spec --noconfirm --distpath dist --workpath build/pyinstaller
+          foreach ($exe in "koz-agent.exe", "koz-box.exe") {
+            if (-not (Test-Path "dist\koz-agent\$exe")) { throw "no $exe in the build" }
+          }
 
       - name: "Smoke test: speed (no GPU here: DirectML falls back to the CPU)"
         run: |
@@ -121,6 +134,52 @@ jobs:
             Get-Content $err
           }
 
+      - name: "Smoke test: koz-box.exe in the background, status, a second run, restart, stop, runs.jsonl"
+        run: |
+          $env:KOZ_HOME = Join-Path $env:RUNNER_TEMP "koz-box"
+          New-Item -ItemType Directory -Force $env:KOZ_HOME | Out-Null
+          '{"status_port": 8739}' | Set-Content -Encoding ascii (Join-Path $env:KOZ_HOME "agent.json")
+          $agent = ".\dist\koz-agent\koz-agent.exe"
+          $log = Join-Path $env:KOZ_HOME "logs\koz.log"
+          & $agent status
+          if ($LASTEXITCODE -ne 3) { throw "status of a box not running said $LASTEXITCODE, not 3" }
+          $box = Start-Process -FilePath .\dist\koz-agent\koz-box.exe -PassThru `
+            -ArgumentList "run", "--scene", "demo", "--sim-cameras", "2", "--offline", "--no-record"
+          try {
+            $status = $null
+            foreach ($i in 1..90) {
+              try { $status = Invoke-RestMethod -Uri "http://127.0.0.1:8739/api/status" -TimeoutSec 2; break }
+              catch { Start-Sleep -Seconds 1 }
+            }
+            if (-not $status) { throw "koz-box.exe did not answer on its status page" }
+            $status.health | ConvertTo-Json -Depth 4
+            if (-not $status.health.background) { throw "koz-box.exe does not say it runs in the background" }
+            & $agent status
+            if ($LASTEXITCODE -ne 0) { throw "status of the running box said $LASTEXITCODE" }
+            $second = Start-Process -FilePath .\dist\koz-agent\koz-box.exe -PassThru -Wait `
+              -ArgumentList "run", "--scene", "demo", "--offline"
+            if ($second.ExitCode -ne 0) { throw "a second run said $($second.ExitCode), not 0" }
+            if ($box.HasExited) { throw "the second run stopped the first" }
+            & $agent restart
+            if ($LASTEXITCODE -ne 0) { throw "restart said $LASTEXITCODE" }
+            $again = Invoke-RestMethod -Uri "http://127.0.0.1:8739/api/status" -TimeoutSec 5
+            if ($again.health.restarts -ne 1) { throw "after the restart: $($again.health.restarts) restarts" }
+            & $agent stop
+            if ($LASTEXITCODE -ne 0) { throw "stop said $LASTEXITCODE" }
+            if (-not $box.WaitForExit(30000)) { throw "koz-box.exe still runs after stop" }
+            $runs = Get-Content (Join-Path $env:KOZ_HOME "runs.jsonl") | ForEach-Object { $_ | ConvertFrom-Json }
+            $runs | ForEach-Object { $_ | ConvertTo-Json -Compress }
+            $ends = @($runs | Where-Object { $_.event -eq "end" })
+            if ($ends.Count -ne 2 -or $ends[0].detail -ne "restart" -or $ends[1].why -ne "stopped") {
+              throw "runs.jsonl does not say restart, then stopped"
+            }
+            if (Test-Path (Join-Path $env:KOZ_HOME "running.json")) { throw "the running mark was left" }
+          } finally {
+            if (-not $box.HasExited) { Stop-Process -Id $box.Id -Force -ErrorAction SilentlyContinue }
+            Get-Process koz-box -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            if (Test-Path $log) { Get-Content $log }
+          }
+
       - name: Inno Setup
         run: choco install innosetup --no-progress -y
 
@@ -144,8 +203,11 @@ jobs:
           $app = Get-ChildItem (Join-Path $env:LOCALAPPDATA "Programs") -Directory -Filter "Daybook*" | Select-Object -First 1
           if (-not $app) { throw "not installed under %LOCALAPPDATA%\Programs" }
           "installed in $($app.FullName)"
-          Get-ChildItem (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs") -Recurse -Filter "*.lnk" |
-            Where-Object { $_.FullName -match "Daybook" } | ForEach-Object { $_.FullName }
+          $links = Get-ChildItem (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs") -Recurse -Filter "*.lnk" |
+            Where-Object { $_.FullName -match "Daybook" }
+          $links | ForEach-Object { $_.FullName }
+          if (-not ($links | Where-Object { $_.Name -match "qayta ishga" })) { throw "no restart shortcut" }
+          if (-not (Test-Path (Join-Path $app.FullName "koz-box.exe"))) { throw "koz-box.exe not installed" }
           $env:KOZ_HOME = Join-Path $env:RUNNER_TEMP "koz-installed"
           & (Join-Path $app.FullName "koz-agent.exe") speed --no-download
           if ($LASTEXITCODE -ne 0) { throw "the installed program failed: $LASTEXITCODE" }
