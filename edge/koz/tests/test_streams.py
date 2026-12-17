@@ -97,6 +97,34 @@ def test_a_closed_camera_keeps_its_size_and_state_in_the_inventory():
     assert never.size == (640, 360) and never.online
 
 
+def test_a_camera_opened_again_keeps_its_state_until_its_first_frame():
+    clock = FakeClock(T0)
+    source = _channel(1, clock)
+    _picture(source, 704, 576)
+    source.close()
+    assert source.online  # it worked when closed
+    # Asked for again (a wall opened): opening takes a second or two, ~10 s when 19 open at once.
+    source.open()
+    clock.advance(9)
+    assert source.latest() is None
+    assert source.online and source.describe()["online"] is True  # its tile keeps its picture
+    _picture(source)  # the first frame
+    assert source.online and not source.reopening
+    # A camera offline when it was closed stays offline while it opens again…
+    gone = _channel(2, clock)
+    gone.error = "cannot open the stream"
+    gone.close()
+    gone.open()
+    assert gone.online is False
+    # …and one whose stream doesn't open again is offline as soon as that is known.
+    again = _channel(3, clock)
+    _picture(again)
+    again.close()
+    again.open()
+    again.error = "cannot open the stream"
+    assert again.online is False
+
+
 def test_the_nvr_picture_tells_daybook_the_size_of_a_camera_never_opened():
     clock = FakeClock(T0)
     fake = FakeDaybook(clock)
