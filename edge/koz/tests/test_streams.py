@@ -125,6 +125,21 @@ def test_a_camera_opened_again_keeps_its_state_until_its_first_frame():
     assert again.online is False
 
 
+def test_streams_open_side_by_side_not_one_at_a_time():
+    """OpenCV holds a process-wide lock around opening a stream unless told FFmpeg is thread-safe:
+    20 closed cameras asked for at once by a wall opened one after another (8 s for the last on
+    the fake NVR). The box tells it before any stream opens; a value set from outside stays."""
+    import os
+    import subprocess
+    import sys
+
+    assert os.environ.get("OPENCV_FFMPEG_IS_THREAD_SAFE") == "1"
+    code = "import os, koz_agent; print(os.environ['OPENCV_FFMPEG_IS_THREAD_SAFE'])"
+    env = {**os.environ, "OPENCV_FFMPEG_IS_THREAD_SAFE": "0"}
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+    assert out.stdout.strip() == "0"
+
+
 def test_the_nvr_picture_tells_daybook_the_size_of_a_camera_never_opened():
     clock = FakeClock(T0)
     fake = FakeDaybook(clock)
