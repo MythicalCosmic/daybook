@@ -50,6 +50,9 @@ CLIP_MAX_SECONDS = 60
 STATS_KEEP = timedelta(days=7)
 OFFER_TIMEOUT = timedelta(minutes=5)
 STALE_AFTER = timedelta(hours=2)
+# A box raises a situation again after it started again (§14) within its rule's time (queue_wait_s
+# or unattended_s) plus this: its open alert of that kind on that camera carries on (§5.8).
+CARRY_ON_GRACE = timedelta(minutes=10)
 OFFLINE_AFTER = timedelta(minutes=5)
 # How far a box's clock may be off before its times are taken as now.
 CLOCK_SLACK = timedelta(minutes=2)
@@ -812,6 +815,9 @@ def _apply_event(agent: Agent, event: dict, image, now: datetime) -> Alert | Non
     if alert is None:
         if phase != "start" or not _raises(camera, event["kind"]):
             return None
+        earlier = _left_open(agent, camera, event["kind"], now)
+        if earlier is not None:
+            return _carry_on(earlier, event, now)
         return _start(agent, camera, event, image, now)
     if alert.state != Alert.State.OPEN:
         return alert
@@ -839,6 +845,38 @@ def _take_numbers(alert: Alert, event: dict) -> None:
             setattr(alert, field, event[field])
     alert.peak_queue = max(alert.peak_queue, event.get("peak_queue") or 0, alert.queue)
     alert.peak_wait_s = max(alert.peak_wait_s, event.get("peak_wait_s") or 0, alert.wait_s)
+
+
+def _left_open(agent: Agent, camera: Camera, kind: str, now: datetime) -> Alert | None:
+    """This box's alert of `kind` on `camera` still open under another incident (§5.8). A box keeps
+    one incident of a kind per camera and forgets it when it starts again (§14), so a start while
+    one is open comes from a box that started again: the newest of them carries on when it had
+    news within the rule's time plus `CARRY_ON_GRACE` (the box needs the rule's time to raise the
+    situation again); the others close as stale at their last news, since no end comes for them."""
+    settings = conf.get_settings(agent.company)
+    rule_s = settings.unattended_s if kind == Alert.Kind.UNATTENDED else settings.queue_wait_s
+    since = now - timedelta(seconds=rule_s) - CARRY_ON_GRACE
+    carried = None
+    for alert in (
+        Alert.objects.select_for_update()
+        .filter(agent=agent, camera=camera, kind=kind, state=Alert.State.OPEN)
+        .order_by("-last_event_at", "-pk")
+    ):
+        if carried is None and alert.last_event_at >= since:
+            carried = alert
+        else:
+            _resolve(alert, at=alert.last_event_at, ending=Alert.Ending.STALE)
+    return carried
+
+
+def _carry_on(alert: Alert, event: dict, now: datetime) -> Alert:
+    """The same situation, raised again by a box that started again: the alert goes on under the
+    new incident (its updates and its end), and nobody is told about it a second time."""
+    alert.incident_id = event["incident_id"]
+    _take_numbers(alert, event)
+    alert.last_event_at = now
+    alert.save()
+    return alert
 
 
 def _start(agent: Agent, camera: Camera, event: dict, image, now: datetime) -> Alert:

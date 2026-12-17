@@ -259,13 +259,15 @@ def test_an_alert_opens_every_time_but_is_announced_once_per_cooldown(
     run(post_event, device, first)
     run(post_event, device, event(incident_id=first["incident_id"], phase="end"))
     freeze(local(DAY, 18, 33))  # one minute later: still inside the 2 minutes
-    second = run(post_event, device, event(at="2026-10-21T13:33:00Z")).json()
+    raised = event(at="2026-10-21T13:33:00Z")
+    second = run(post_event, device, raised).json()
+    run(post_event, device, event(incident_id=raised["incident_id"], phase="end"))
     freeze(local(DAY, 18, 35))
     third = run(post_event, device, event(at="2026-10-21T13:35:00Z")).json()
 
     quiet = Alert.objects.get(pk=second["alert_id"])
     loud = Alert.objects.get(pk=third["alert_id"])
-    assert quiet.state == "open" and quiet.announced_at is None
+    assert quiet.announced_at is None
     assert not quiet.messages.exists()
     assert loud.announced_at is not None and loud.messages.count() == 5
     assert Alert.objects.count() == 3
@@ -273,6 +275,72 @@ def test_an_alert_opens_every_time_but_is_announced_once_per_cooldown(
     freeze(local(DAY, 18, 35))
     other = run(post_event, device, event(kind="unattended", staff=0)).json()
     assert Alert.objects.get(pk=other["alert_id"]).announced_at is not None
+
+
+# A box that started again ------------------------------------------------------------------
+
+
+def test_a_box_that_started_again_carries_its_open_alert_on(
+    device, cameras, on_shift, freeze, outbox, run
+):
+    """It forgot the incident when it started again (§14): the same situation raised anew goes on
+    as the same alert, told about once, and the new incident's end closes it."""
+    people = on_shift
+    freeze(local(DAY, 18, 34))
+    first = event(kind="unattended", queue=2, wait_s=100, staff=0, at=START, started_at=START)
+    alert_id = run(post_event, device, first).json()["alert_id"]
+    # The worker was killed and started again; 2 minutes later it raises the same situation.
+    freeze(local(DAY, 18, 36))
+    again = event(
+        kind="unattended",
+        queue=3,
+        wait_s=95,
+        staff=0,
+        peak_queue=3,
+        peak_wait_s=95,
+        at="2026-10-21T13:36:00Z",
+        started_at="2026-10-21T13:36:00Z",
+    )
+    assert run(post_event, device, again).json() == {"alert_id": alert_id, "state": "open"}
+    alert = Alert.objects.get(pk=alert_id)
+    assert Alert.objects.filter(kind="unattended").count() == 1
+    assert str(alert.incident_id) == again["incident_id"] and alert.peak_queue == 3
+    # It began before the box started again.
+    assert alert.started_at == local(DAY, 18, 31) + timedelta(seconds=5)
+    assert len(texts_for(outbox, people.ali)) == 1  # told once
+    end = event(
+        incident_id=again["incident_id"],
+        kind="unattended",
+        phase="end",
+        at="2026-10-21T13:37:00Z",
+        queue=2,
+        staff=1,
+    )
+    run(post_event, device, end)
+    alert.refresh_from_db()
+    assert alert.state == "resolved" and alert.ending == "ended"
+    # The forgotten incident's news (an outbox sent late) changes nothing.
+    late = event(incident_id=first["incident_id"], kind="unattended", phase="end")
+    assert run(post_event, device, late).json() == {"alert_id": None}
+
+
+def test_an_open_alert_too_old_to_carry_on_closes_and_a_new_one_opens(
+    device, cameras, on_shift, freeze, outbox, run
+):
+    freeze(local(DAY, 18, 34))
+    old = run(post_event, device, event(at=START, started_at=START)).json()["alert_id"]
+    # Back half an hour later: the queue rule's 2 minutes plus 10 are long past.
+    freeze(local(DAY, 19, 4))
+    later = event(at="2026-10-21T14:04:00Z", started_at="2026-10-21T14:04:00Z")
+    new = run(post_event, device, later).json()["alert_id"]
+    assert new != old
+    stale = Alert.objects.get(pk=old)
+    assert stale.state == "resolved" and stale.ending == "stale"
+    assert stale.resolved_at == stale.last_event_at == local(DAY, 18, 34)
+    assert Alert.objects.get(pk=new).state == "open"
+    # Another kind on the same camera is a situation of its own.
+    other = run(post_event, device, event(kind="unattended", staff=0)).json()["alert_id"]
+    assert other != new and Alert.objects.filter(state="open").count() == 2
 
 
 # I'll go ---------------------------------------------------------------------------------
@@ -333,8 +401,10 @@ def test_the_settings_say_who_hears(device, cameras, on_shift, evening, outbox, 
     people = on_shift
     company = cameras.counter.company
     VisionSettings.objects.filter(company=company).update(notify_managers=False)
-    run(post_event, device, event(at=START, started_at=START))
+    first = event(at=START, started_at=START)
+    run(post_event, device, first)
     assert {sent["chat_id"] for sent in outbox.sent} == {people.ali.user.telegram_id}
+    run(post_event, device, event(incident_id=first["incident_id"], phase="end"))
 
     outbox.sent.clear()
     VisionSettings.objects.filter(company=company).update(
