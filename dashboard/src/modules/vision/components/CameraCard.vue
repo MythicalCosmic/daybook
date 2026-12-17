@@ -2,10 +2,11 @@
 /**
  * A camera in Cameras and boxes (docs/KOZ.md §4, §6.4): its latest picture with the zones drawn
  * on it (a new picture on request), its name (renamed in place), what it is for, whether Ko‘z
- * analyses it, the till a counter camera watches, and what its zones still lack before it counts.
- * Every change saves at once and shows at once; a refusal puts it back.
+ * analyses it, the till a counter camera watches, and the one thing it still needs before it
+ * counts, with the button that does it: the role its name says, its switch, or its zones. Every
+ * change saves at once and shows at once; a refusal puts it back.
  */
-import { Check, ImageOff, PenLine, RefreshCw, Shapes, TriangleAlert, WifiOff, X } from "@lucide/vue";
+import { ArrowRight, Check, ImageOff, PenLine, RefreshCw, Shapes, Sparkles, WifiOff, X } from "@lucide/vue";
 import { computed, nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
@@ -17,10 +18,11 @@ import ToggleSwitch from "@/components/ToggleSwitch.vue";
 import UiBadge from "@/components/UiBadge.vue";
 import { toast } from "@/components/useToast";
 import { useFormat } from "@/lib/useFormat";
-import { useCompanyId, useCompanyStore } from "@/stores/company";
+import { useCompanyStore } from "@/stores/company";
 
-import { requestSnapshot, useRefresh, useUpdateCamera } from "../api";
-import { missingZones } from "../lib/look";
+import { useUpdateCamera } from "../api";
+import { cameraNext, zonesNextKey } from "../lib/setup";
+import { useSnapshotRefresh } from "../lib/useSnapshotRefresh";
 import { CAMERA_ROLES, type Camera, type CameraPatch, type CameraRole } from "../types";
 import ZoneLayer from "./ZoneLayer.vue";
 
@@ -29,12 +31,18 @@ const props = defineProps<{ camera: Camera; registers: Array<{ id: number; name:
 const { t } = useI18n();
 const fmt = useFormat();
 const company = useCompanyStore();
-const companyId = useCompanyId();
 const update = useUpdateCamera();
-const refresh = useRefresh();
 
 const isNew = computed(() => props.camera.role === "other" && !props.camera.enabled && !props.camera.zones.length);
-const missing = computed(() => (props.camera.enabled ? missingZones(props.camera.role, props.camera.zones.map((zone) => zone.kind)) : []));
+/** The one thing this camera still needs before Ko‘z counts on it. */
+const next = computed(() => cameraNext(props.camera));
+const nextText = computed(() => {
+  const step = next.value;
+  if (!step) return "";
+  if (step.kind === "role") return step.suggested ? t("vision.cameras.next.suggest", { role: t(`vision.role.${step.suggested}`) }) : t("vision.cameras.next.role");
+  if (step.kind === "enable") return t("vision.cameras.next.enable");
+  return t(zonesNextKey(step.zones));
+});
 const roles = computed(() => CAMERA_ROLES.map((value) => ({ value, label: t(`vision.role.${value}`), description: t(`vision.roleHint.${value}`) })));
 const tills = computed(() => [
   { value: 0, label: t("vision.cameras.noRegister") },
@@ -75,28 +83,26 @@ function finishRename(keep: boolean): void {
   if (keep && name && name !== props.camera.name) void save({ name });
 }
 
-const refreshing = ref(false);
-async function newSnapshot(): Promise<void> {
-  refreshing.value = true;
-  try {
-    await requestSnapshot(companyId.value, props.camera.id);
-    toast.info(t("vision.cameras.refreshing"));
-    setTimeout(() => {
-      refresh();
-      refreshing.value = false;
-    }, 3200);
-  } catch {
-    refreshing.value = false;
-  }
+// "New picture" waits for the new picture to come (lib/useSnapshotRefresh.ts).
+const snapshot = useSnapshotRefresh(() => props.camera);
+const refreshing = snapshot.waiting;
+
+/** The picture's own shape: the zones lie on the picture itself, never on a crop or the bars. */
+const shape = ref(props.camera.w && props.camera.h ? props.camera.w / props.camera.h : 16 / 9);
+function onPicture(event: Event): void {
+  const img = event.target as HTMLImageElement;
+  if (img.naturalWidth > 0 && img.naturalHeight > 0) shape.value = img.naturalWidth / img.naturalHeight;
 }
 </script>
 
 <template>
   <article class="ui-card flex min-w-0 flex-col overflow-hidden" :data-camera="camera.id">
-    <div class="relative aspect-video overflow-hidden bg-[#0f0d0b]">
-      <img v-if="camera.snapshot_url" :src="camera.snapshot_url" :alt="camera.name" class="size-full object-cover" loading="lazy" />
+    <div class="koz-shot relative aspect-video overflow-hidden bg-[#0f0d0b]">
+      <div v-if="camera.snapshot_url" class="koz-shot-fit absolute inset-0 m-auto" :style="{ '--shape': shape }" data-picture>
+        <img :key="camera.snapshot_url" :src="camera.snapshot_url" :alt="camera.name" class="koz-shot-img size-full object-fill" loading="lazy" @load="onPicture" />
+        <ZoneLayer v-if="camera.zones.length" :zones="camera.zones" :aspect="shape" />
+      </div>
       <div v-else class="grid size-full place-items-center text-sm text-white/60"><span class="flex flex-col items-center gap-2"><ImageOff :size="20" />{{ t("vision.cameras.noSnapshot") }}</span></div>
-      <ZoneLayer v-if="camera.snapshot_url && camera.zones.length" :zones="camera.zones" :aspect="camera.w && camera.h ? camera.w / camera.h : 16 / 9" />
       <div class="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2.5">
         <span class="koz-chip inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold text-white">{{ t(`vision.role.${camera.role}`) }}</span>
         <span class="flex items-center gap-1.5">
@@ -106,8 +112,14 @@ async function newSnapshot(): Promise<void> {
       </div>
       <div class="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2.5">
         <span v-if="camera.snapshot_at" class="koz-chip rounded-full px-2.5 py-1 text-[11px] font-medium text-white/80">{{ t("vision.cameras.snapshot", { time: fmt.relative(camera.snapshot_at) }) }}</span>
-        <button type="button" class="koz-chip pressable inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold text-white hover:bg-black/70 disabled:opacity-60" :disabled="refreshing || !camera.online" @click="newSnapshot">
-          <RefreshCw :size="12" :class="refreshing && 'koz-turn'" />{{ t("vision.cameras.refresh") }}
+        <button
+          type="button"
+          class="koz-chip pressable inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold text-white hover:bg-black/70 disabled:opacity-60"
+          :disabled="refreshing || !camera.online"
+          data-refresh
+          @click="snapshot.ask()"
+        >
+          <RefreshCw :size="12" :class="refreshing && 'koz-turn'" />{{ refreshing ? t("vision.cameras.refreshing") : t("vision.cameras.refresh") }}
         </button>
       </div>
     </div>
@@ -151,13 +163,30 @@ async function newSnapshot(): Promise<void> {
         </div>
       </div>
 
+      <!-- The one thing left, with the button that does it. -->
+      <div v-if="next" class="koz-next flex items-center gap-2.5 rounded-[11px] py-1.5 pl-3 pr-1.5" :data-next="next.kind">
+        <component :is="next.kind === 'role' && next.suggested ? Sparkles : ArrowRight" :size="15" class="shrink-0 opacity-80" aria-hidden="true" />
+        <span class="min-w-0 flex-1 text-sm font-medium leading-snug">{{ nextText }}</span>
+        <button
+          v-if="next.kind === 'role' && next.suggested"
+          type="button"
+          class="koz-next-btn pressable shrink-0 rounded-[8px] px-2.5 py-1 text-xs font-semibold"
+          @click="save({ role: next.suggested })"
+        >
+          {{ t("vision.cameras.next.use") }}
+        </button>
+        <button v-else-if="next.kind === 'enable'" type="button" class="koz-next-btn pressable shrink-0 rounded-[8px] px-2.5 py-1 text-xs font-semibold" @click="setEnabled(true)">
+          {{ t("vision.cameras.next.turnOn") }}
+        </button>
+        <RouterLink v-else-if="next.kind === 'zones'" :to="zonesTo" class="koz-next-btn pressable shrink-0 rounded-[8px] px-2.5 py-1 text-xs font-semibold">{{ t("vision.cameras.next.draw") }}</RouterLink>
+      </div>
+
       <div class="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-3">
         <span class="inline-flex min-w-0 flex-1 items-center gap-1.5 text-sm">
           <Shapes :size="15" class="shrink-0 text-subtle" />
           <span class="truncate text-fg">{{ camera.zones.length ? t("vision.cameras.zones", { n: camera.zones.length }, camera.zones.length) : t("vision.cameras.noZones") }}</span>
         </span>
         <RouterLink :to="zonesTo" class="pressable inline-flex h-8 items-center gap-1.5 rounded-button bg-accent-soft px-3 text-sm font-semibold text-accent-fg hover:brightness-95">{{ t("vision.cameras.editZones") }}</RouterLink>
-        <p v-for="kind in missing" :key="kind" class="flex w-full items-center gap-1.5 text-xs font-medium text-warning"><TriangleAlert :size="13" class="shrink-0" />{{ t(`vision.cameras.needs.${kind}`) }}</p>
       </div>
     </div>
   </article>
@@ -169,6 +198,35 @@ async function newSnapshot(): Promise<void> {
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
+/* The picture in its own shape inside the card's 16:9, bars where it is narrower or wider. */
+.koz-shot {
+  container-type: size;
+}
+.koz-shot-fit {
+  width: min(100cqw, calc(100cqh * var(--shape)));
+  height: min(100cqh, calc(100cqw / var(--shape)));
+}
+.koz-shot-img {
+  animation: koz-fade-in 0.35s ease-out;
+}
+@keyframes koz-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+/* The next step: the brand's tint, quiet but where the eye goes. */
+.koz-next {
+  color: color-mix(in srgb, var(--c-primary) 80%, var(--c-text));
+  background: color-mix(in srgb, var(--c-primary) 9%, var(--c-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-primary) 20%, transparent);
+}
+.koz-next-btn {
+  color: var(--c-on-primary, #fff);
+  background: var(--c-primary);
+}
+.koz-next-btn:hover {
+  filter: brightness(1.06);
+}
 .koz-turn {
   animation: koz-turn 1s linear infinite;
 }
@@ -177,7 +235,8 @@ async function newSnapshot(): Promise<void> {
     transform: rotate(360deg);
   }
 }
-:root[data-motion="reduced"] .koz-turn {
+:root[data-motion="reduced"] .koz-turn,
+:root[data-motion="reduced"] .koz-shot-img {
   animation: none;
 }
 </style>
