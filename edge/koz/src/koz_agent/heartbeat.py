@@ -35,6 +35,7 @@ ENV = "KOZ_SUPERVISOR"
 BEAT_S = 1.0
 STUCK_S = 60.0  # a loop that has not turned for this long is stuck
 FROZEN_DUMP_S = 75.0  # faulthandler's own dump when even the heart stopped (before the 90 s kill)
+REARM_S = 20.0  # its fuse is set again this often while all is well (each time a C thread)
 STARTUP_S = 300.0  # the start (the detector measured, the models loaded) may take this long
 
 _WIN_PATH = re.compile(r"(?:\b[A-Za-z]:\\|\\\\)[^\s'\"<>|]*")
@@ -215,13 +216,16 @@ class Heart:
 
     def _run(self) -> None:
         told: str | None = None
+        armed = -1e9
         while not self._stop.wait(self.interval):
             stuck = self.stuck()
             if stuck is None:
                 if self.link.send(beat=1):
                     self.beats += 1
                 told = None
-                if self._frozen is not None:
+                now = time.monotonic()
+                if self._frozen is not None and now - armed >= REARM_S:
+                    armed = now
                     with contextlib.suppress(Exception):
                         faulthandler.dump_traceback_later(FROZEN_DUMP_S, file=self._frozen)
             elif stuck != told:
