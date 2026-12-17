@@ -39,6 +39,7 @@ CARRY_MAX_S = 0.6  # without flow, a detector box is carried along its velocity 
 HISTORY_S = 1.2  # the pictures kept to carry an analysis to the current one
 COAST_S = 0.5  # a box with nothing to follow keeps its last speed this long (someone walking out)
 CARRY_STEPS = 6  # an analysis is carried through at most this many of the pictures since
+GAP_S = 2.0  # pictures further apart than this (the camera stalled): start again from nothing
 STILL_PX = 1.0  # someone whose velocity moves them less than this (flow pixels) since isn't carried
 MAX_POINTS = 24  # corners followed per box
 MIN_POINTS = 4  # fewer that came back: no move from the flow
@@ -294,9 +295,12 @@ class Follower:
 
     def step(self, gray: np.ndarray, t: float, now: float) -> None:
         """Follow every box from the previous picture to ``gray``, taken at ``t``."""
-        prev, self.gray, self.t = self.gray, gray, t
-        if prev is not None and prev.shape != gray.shape:
+        prev, prev_t, self.gray, self.t = self.gray, self.t, gray, t
+        if prev is not None and (prev.shape != gray.shape or t - prev_t > GAP_S):
+            # nothing to follow across: the next analysis brings the people back
             self.history.clear()
+            self.tracks.clear()
+            prev = None
         self.history.append((t, gray))
         while t - self.history[0][0] > HISTORY_S:
             self.history.popleft()

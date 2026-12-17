@@ -201,6 +201,18 @@ def test_a_new_person_fades_in_and_the_wait_ticks_between_analyses():
     assert staff.shown(1.0)[0].wait_s is None
 
 
+def test_after_a_stall_the_boxes_start_again_from_nothing():
+    """Pictures seconds apart (the camera stalled): nothing is followed across, nothing old is
+    left to draw or blur where people were."""
+    f = Follower()
+    f.step(scene(60, 100), 0.0, 0.0)
+    f.analysed(result(0.0, person(1, (60, 100, 100, 180))), None, 0.0)
+    f.step(scene(300, 100), 5.0, 5.0)
+    assert f.shown(5.0) == []
+    f.analysed(result(5.0, person(2, (300, 100, 340, 180))), None, 5.0)
+    assert [s.track for s in f.shown(5.2)] == [2]
+
+
 def test_no_fresh_analysis_fades_every_box():
     f = Follower()
     f.step(scene(60, 100), 0.0, 0.0)
