@@ -13,7 +13,7 @@ import en from "../i18n/en.json";
 import ru from "../i18n/ru.json";
 import uz from "../i18n/uz.json";
 import { DEFAULT_RULES } from "../lib/rules";
-import { ALERT_KINDS, CAMERA_ROLES, CLIP_FAILURES, UNIFORM_COLORS, ZONE_KINDS } from "../types";
+import { ALERT_KINDS, CAMERA_ROLES, CLIP_FAILURES, INTERRUPTION_WHYS, UNIFORM_COLORS, VIDEO_DENIALS, ZONE_KINDS } from "../types";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DICTIONARIES: Record<string, Record<string, string>> = { en, ru, uz };
@@ -50,17 +50,21 @@ const FAMILIES: string[] = [
   ...["bad", "warn", "info", "good"].map((severity) => `vision.severity.${severity}`),
   ...["no_entrance", "no_sales", "no_receipts", "undercount", "no_visitors", "no_counter"].map((reason) => `vision.missing.${reason}`),
   ...["offline", "denied", "connecting", "waiting", "error"].map((state) => `vision.camera.${state}`),
-  ...["queue", "staff", "line"].map((kind) => `vision.cameras.needs.${kind}`),
+  ...["counter", "queue", "staff", "line"].map((kind) => `vision.cameras.next.zones.${kind}`),
   ...["nvr", "rtsp", "webcam", "file", "sim"].map((source) => `vision.cameras.source.${source}`),
   ...[...CLIP_FAILURES, "unknown"].map((failure) => `vision.clip.failure.${failure}`),
   ...["void", "payout"].map((kind) => `vision.review.kind.${kind}`),
   ...SETTING_KEYS.flatMap((key) => [`vision.settings.${key}`, `vision.settings.${key}.hint`]),
-  ...["rules", "who", "privacy", "recording"].flatMap((group) => [`vision.settings.${group}.title`, `vision.settings.${group}.body`]),
+  ...["rules", "who", "privacy", "live", "recording"].flatMap((group) => [`vision.settings.${group}.title`, `vision.settings.${group}.body`]),
   ...UNIFORM_COLORS.map((color) => `vision.uniform.${color}`),
   ...["people", "s", "h", "days", "fps"].map((unit) => `vision.unit.${unit}`),
   ...["point1", "point2", "point3"].flatMap((point) => [`vision.pitch.${point}.title`, `vision.pitch.${point}.body`]),
   ...[1, 2, 3].map((n) => `vision.pitch.step${n}`),
   ...["too_many", "kind", "id_format", "id_duplicate", "polygon_few", "polygon_many", "line_points", "line_side", "range"].map((code) => `vision.zones.problem.${code}`),
+  ...[...VIDEO_DENIALS, "limit"].map((why) => `vision.video.why.${why}`),
+  ...INTERRUPTION_WHYS.map((why) => `vision.health.why.${why}`),
+  ...["awake", "running", "restart", "internet"].map((step) => `vision.health.check.${step}`),
+  ...["cuda", "dml", "cpu"].map((engine) => `vision.health.engine.${engine}`),
 ];
 
 /** Strings that look like keys but name something else (permissions, routes). */

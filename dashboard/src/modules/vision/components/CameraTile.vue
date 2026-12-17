@@ -2,9 +2,10 @@
 /**
  * A camera on the live wall or the focus rail: the live picture with its overlay, the name and
  * role on glass in a corner, the live mark, and its numbers at the bottom (people, queue, the
- * longest wait ticking). Pictures are asked for only while the tile is on screen. Clicking a tile
- * opens it in focus. `dense` is the wall "on one screen" (up to 24 small tiles at 8 pictures a
- * second): solid glass instead of blur and only the numbers that matter.
+ * longest wait ticking). Video and pictures are asked for only while the tile is on screen: the
+ * wall and the rail play the camera's small video (sd), the camera in focus its big one (hd,
+ * docs/KOZ.md §13). Clicking a tile opens it in focus. `dense` is the wall "on one screen" (up to
+ * 24 small tiles): solid glass instead of blur and only the numbers that matter.
  */
 import { Hourglass, UserRound, Users } from "@lucide/vue";
 import { useIntersectionObserver } from "@vueuse/core";
@@ -15,6 +16,7 @@ import { fromInnerControl } from "@/core/hotkeys";
 import { useFormat } from "@/lib/useFormat";
 
 import { useSecondClock } from "../lib/clock";
+import { PACE } from "../lib/pace";
 import { formatClock, tickingWait, waitLevel } from "../lib/tracks";
 import type { LiveCamera, Zone } from "../types";
 import LiveFrame from "./LiveFrame.vue";
@@ -39,10 +41,12 @@ const props = withDefaults(
     heat?: boolean;
     /** A small tile of a wall with many cameras. */
     dense?: boolean;
-    /** The camera in focus: real video through Daybook (docs/KOZ.md §13), never on the wall. */
+    /** Play the camera as video through Daybook (docs/KOZ.md §13) when it can. */
     video?: boolean;
+    /** The zones over the picture (the page's Zones switch). */
+    showZones?: boolean;
   }>(),
-  { size: "wall", selected: false, enabled: true, analysed: true, trails: false, heat: false, dense: false, video: false },
+  { size: "wall", selected: false, enabled: true, analysed: true, trails: false, heat: false, dense: false, video: true, showZones: true },
 );
 
 const emit = defineEmits<{ open: [id: number] }>();
@@ -103,10 +107,10 @@ function open(event?: Event): void {
       :online="camera.online"
       :can-video="canVideo"
       :active="visible && enabled"
-      :interval="size === 'rail' ? 1500 : 500"
+      :interval="size === 'rail' ? PACE.rail : PACE.picture"
       :queue-wait-s="queueWaitS"
       :labels="size !== 'rail'"
-      :zones-visible="size !== 'rail'"
+      :zones-visible="showZones && size !== 'rail'"
       :compact="size !== 'focus'"
       :label="label"
       :rounded="size === 'rail' ? '12px' : dense ? '12px' : '16px'"
@@ -114,7 +118,7 @@ function open(event?: Event): void {
       :trails="trails && size !== 'rail'"
       :heat="heat && size !== 'rail'"
       :dense="dense"
-      :video="video"
+      :video="video && (size === 'focus' ? 'hd' : 'sd')"
     >
       <!-- On-screen display: name and role, the live mark, the numbers. -->
       <div class="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2" :class="dense ? 'p-1.5' : size === 'focus' ? 'p-3.5' : 'p-2.5'">

@@ -9,7 +9,7 @@ import { addDays, todayIn, zonedIso } from "@/lib/dates";
 import { useCompanyStore } from "@/stores/company";
 
 import { DEFAULT_RULES } from "../lib/rules";
-import type { Agent, Alert, Camera, CameraRole, Clip, HourRow, Insight, Overview, Pairing, ReviewItem, VisionSettings, Zone } from "../types";
+import type { Agent, AgentHealth, Alert, Camera, CameraRole, Clip, HourRow, Insight, Interruption, Overview, Pairing, ReviewItem, VisionSettings, Zone } from "../types";
 import { cyclePosition, isoAgo } from "./clock";
 import { drawScene, jpegUrl, type DrawOptions } from "./draw";
 import {
@@ -105,9 +105,16 @@ export interface World {
 
 const worlds = new Map<number, World>();
 
-function snapshot(kind: SceneKind, variant: number, zones: Zone[], t: number): string {
+function snapshot(kind: SceneKind, variant: number, zones: Zone[], t: number, size?: { w: number; h: number }): string {
   const scene = site(variant).scenes[kind];
-  return jpegUrl(drawScene({ kind, variant, bodies: bodiesAt(scene, t), zones }));
+  const drawn = drawScene({ kind, variant, bodies: bodiesAt(scene, t), zones });
+  if (!size) return jpegUrl(drawn);
+  // A D1 sub-stream (704×576): the picture of an NVR channel isn't 16:9.
+  const out = document.createElement("canvas");
+  out.width = size.w;
+  out.height = size.h;
+  out.getContext("2d")?.drawImage(drawn, 0, 0, size.w, size.h);
+  return jpegUrl(out);
 }
 
 function camera(id: number, key: string, name: string, role: CameraRole, branch: BranchRef, agent: number, variant: number, extra: Partial<CameraRecord> = {}): CameraRecord {
@@ -134,6 +141,111 @@ function camera(id: number, key: string, name: string, role: CameraRole, branch:
     scene,
     variant,
     ...extra,
+  };
+}
+
+/**
+ * `localStorage["koz.fixture.fresh"] = "1"`: a pharmacy as a box leaves it on the day it is paired
+ * (and as production looked on 12-13): every camera "Not set", off, without zones, named as the
+ * NVR names them. The pictures still show what each one sees.
+ */
+function freshPharmacy(): boolean {
+  try {
+    return globalThis.localStorage?.getItem("koz.fixture.fresh") === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** `localStorage["koz.fixture.video"] = "03"`: the boxes are 0.3 (no health, hd video only). */
+function oldBoxes(): boolean {
+  try {
+    return globalThis.localStorage?.getItem("koz.fixture.video") === "03";
+  } catch {
+    return false;
+  }
+}
+
+/** The NVR's own names in a fresh pharmacy: mostly what the installer typed, some left as numbers. */
+const FRESH_NAMES: Record<string, string> = {
+  "nvr:1": "KIRISH",
+  "nvr:2": "kassa 1",
+  "nvr:3": "Savdo zali",
+  "nvr:4": "Sklad",
+  "nvr:5": "IPCamera 05",
+  "nvr:6": "kassa 2",
+};
+
+/** A box that runs well: up for hours, one restart after a hang, its PC and the story of a bad week. */
+function healthyBox(): { health: AgentHealth; interruptions: Interruption[] } {
+  return {
+    health: {
+      at: isoAgo(4),
+      up_s: 3 * 3600 + 12 * 60,
+      worker_up_s: 2 * 3600 + 5 * 60,
+      restarts: 1,
+      last_exit: { at: isoAgo(2 * 3600 + 5 * 60 + 3), why: "hang", detail: "analysis" },
+      paused: [],
+      ram_mb: 812,
+      ram_free_mb: 2100,
+      ram_total_mb: 12000,
+      cpu_name: "11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz",
+      threads: 8,
+      engine: "dml",
+      adapter: "Intel(R) Iris(R) Xe Graphics",
+      model: "yolox_s",
+      precise: "yolox_m",
+      measured: { yolox_tiny: 41, yolox_s: 13.1, yolox_m: 6.2 },
+      budget: 9.6,
+      analysed: 5,
+      decoding: 6,
+      cameras: 25,
+      os: "Windows 10 (19045)",
+      background: true,
+      awake: true,
+    },
+    interruptions: [
+      { from: isoAgo(2 * 3600 + 5 * 60 + 3), to: isoAgo(2 * 3600 + 5 * 60), why: "hang", detail: "analysis" },
+      { from: isoAgo(3 * 86_400 + 4 * 3600), to: isoAgo(2 * 86_400 + 8 * 3600 + 25 * 60), why: "restarted", detail: null },
+      { from: isoAgo(3 * 86_400 + 4 * 3600 + 10 * 60), to: isoAgo(3 * 86_400 + 4 * 3600 + 60), why: "paused", detail: null },
+      { from: isoAgo(5 * 86_400 + 2 * 3600), to: isoAgo(5 * 86_400 + 2 * 3600 - 6), why: "crash", detail: "MemoryError" },
+      { from: isoAgo(9 * 86_400 + 5 * 3600), to: isoAgo(9 * 86_400 + 4 * 3600 + 31 * 60), why: "offline", detail: null },
+    ],
+  };
+}
+
+/** A box that has been silent for 40 minutes: its last report, and the gap still open. */
+function silentBox(): { health: AgentHealth; interruptions: Interruption[] } {
+  return {
+    health: {
+      at: isoAgo(40 * 60),
+      up_s: 26 * 3600,
+      worker_up_s: 26 * 3600,
+      restarts: 0,
+      last_exit: { at: isoAgo(26 * 3600 + 40 * 60), why: "shutdown", detail: null },
+      paused: [],
+      ram_mb: 640,
+      ram_free_mb: 1300,
+      ram_total_mb: 8000,
+      cpu_name: "Intel(R) Core(TM) i3-10110U CPU @ 2.10GHz",
+      threads: 4,
+      engine: "cpu",
+      adapter: null,
+      model: "yolox_tiny",
+      precise: "yolox_s",
+      measured: { yolox_tiny: 30, yolox_s: 11 },
+      budget: 6,
+      analysed: 3,
+      decoding: 3,
+      cameras: 3,
+      os: "Ubuntu 24.04",
+      background: true,
+      awake: true,
+    },
+    interruptions: [
+      { from: isoAgo(40 * 60), to: null, why: "offline", detail: null },
+      { from: isoAgo(26 * 3600 + 40 * 60), to: isoAgo(26 * 3600 + 20), why: "shutdown", detail: null },
+    ],
   };
 }
 
@@ -191,19 +303,24 @@ export function worldFor(companyId: number): World {
     nextId: 1000,
   };
   if (pharmacy) {
+    const old = oldBoxes();
     branches.slice(0, 2).forEach((branch, index) => {
       const agentId = 4 + index;
+      // The second box has been silent for 40 minutes (its PC slept): the boxes list says what to check.
+      const silent = index === 1;
+      const story = old ? { health: null, interruptions: [] } : silent ? silentBox() : healthyBox();
       world!.agents.push({
         id: agentId,
         name: `${branch.name} qutisi`,
         branch: { id: branch.id, name: branch.name },
-        online: true,
-        last_seen_at: isoAgo(4),
-        version: "0.1.0",
-        host: index === 0 ? { hostname: "KASSA-PC", os: "Windows 11" } : { hostname: "dorixona-2", os: "Ubuntu 24.04" },
+        online: !silent,
+        last_seen_at: isoAgo(silent ? 40 * 60 : 4),
+        version: old ? "0.3.0" : "0.4.0",
+        host: index === 0 ? { hostname: "KASSA-PC", os: "Windows 10" } : { hostname: "dorixona-2", os: "Ubuntu 24.04" },
         paired: true,
         cameras: index === 0 ? 6 : 3,
         created_at: isoAgo((14 - index * 3) * 86_400),
+        ...story,
         variant: index,
         pairing: null,
         pairedAt: null,
@@ -229,6 +346,17 @@ export function worldFor(companyId: number): World {
         world!.agents[0]!.cameras = world!.cameras.filter((c) => c.agent_id === agentId).length;
       }
     });
+    if (freshPharmacy()) {
+      for (const cam of world.cameras) {
+        cam.name = FRESH_NAMES[cam.key] ?? cam.name;
+        cam.role = "other";
+        cam.enabled = false;
+        cam.zones = [];
+        cam.register = null;
+        // As many NVRs report them: the size isn't known yet.
+        cam.w = cam.h = null;
+      }
+    }
   }
   worlds.set(companyId, world);
   return world;
@@ -244,7 +372,9 @@ export function withSnapshot(world: World, record: CameraRecord): CameraRecord {
   }
   if (!record.snapshot_url) {
     const { t } = cyclePosition(site(record.variant).offset);
-    record.snapshot_url = snapshot(record.scene, record.variant, record.zones, due ? t : (20 + record.id * 7) % CYCLE);
+    // In a fresh pharmacy the odd channels are D1 sub-streams, as on the real NVR.
+    const d1 = freshPharmacy() && (record.channel ?? 0) % 2 === 1 ? { w: 704, h: 576 } : undefined;
+    record.snapshot_url = snapshot(record.scene, record.variant, record.zones, due ? t : (20 + record.id * 7) % CYCLE, d1);
   }
   return record;
 }
@@ -287,7 +417,9 @@ export function advancePairing(world: World): void {
       agent.paired = true;
       agent.online = true;
       agent.host = { hostname: "KASSA-PC", os: "Windows 11" };
-      agent.version = "0.1.0";
+      agent.version = "0.4.0";
+      agent.health = { ...healthyBox().health, at: new Date().toISOString(), up_s: 8, worker_up_s: 8, restarts: 0, last_exit: null, analysed: 0, decoding: 0, cameras: 4 };
+      agent.interruptions = [];
       agent.last_seen_at = new Date().toISOString();
       agent.pairing = null;
       agent.pairedAt ??= Date.now();

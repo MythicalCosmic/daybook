@@ -24,6 +24,7 @@ export const DEFAULT_RULES: VisionSettings = {
   stats_keep_days: 400,
   photos_keep_days: 30,
   clips_keep_days: 30,
+  video_kbps: 4000,
 };
 
 export type NumericSetting = {
@@ -77,7 +78,14 @@ export const LIMITS: Record<NumericSetting, [min: number, max: number]> = {
   stats_keep_days: [30, 800],
   photos_keep_days: [1, 365],
   clips_keep_days: [1, 365],
+  video_kbps: [500, 50_000],
 };
+
+/** The live video's upload per box the settings page offers, kbit/s: 1, 2, 4, 8, 16 and 32 Mbit/s. */
+export const VIDEO_KBPS_CHOICES: readonly number[] = [1000, 2000, 4000, 8000, 16000, 32000];
+
+/** What a video costs of that upload, kbit/s (docs/KOZ.md §13.2). */
+export const VIDEO_COST = { hd: 1000, sd: 300 } as const;
 
 /** The order cameras are listed in: the counter first, as it matters most. */
 export const ROLE_ORDER: readonly CameraRole[] = ["counter", "entrance", "floor", "storeroom", "other"];

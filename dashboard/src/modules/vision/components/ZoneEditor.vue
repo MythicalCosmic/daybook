@@ -7,6 +7,12 @@
  * removes; Ctrl+Z and Ctrl+Shift+Z undo and redo; the arrows nudge. The backend's rules (eight
  * zones, 3–24 corners, a line of two points, everything inside the picture, unique names) are
  * checked as you draw; Save sends the zones with PATCH.
+ *
+ * The stage has the snapshot's own shape (many NVRs don't report a camera's size, and a D1 picture
+ * is 704×576, not 16:9), so a point lands exactly where it was clicked or tapped, and it fits the
+ * screen's height, so the bottom of the picture (where the queue stands) needs no scrolling. Only
+ * the selected zone's corners can be dragged (the others aren't drawn); a click elsewhere in a zone
+ * selects it. The picture says when it was taken, and "New picture" waits for the new one.
  */
 import {
   ArrowRightLeft,
@@ -31,14 +37,19 @@ import { useI18n } from "vue-i18n";
 
 import { isApiError } from "@/api/http";
 import IconButton from "@/components/IconButton.vue";
+import StickyActionBar from "@/components/StickyActionBar.vue";
 import UiButton from "@/components/UiButton.vue";
 import { toast } from "@/components/useToast";
 import { useHotkey } from "@/core/hotkeys";
+import { useBreakpoints } from "@/lib/useBreakpoints";
+import { useFormat } from "@/lib/useFormat";
+import { useNow } from "@/lib/useNow";
 import { useCompanyId } from "@/stores/company";
 
-import { requestSnapshot, updateCamera, useRefresh } from "../api";
+import { updateCamera, useRefresh } from "../api";
 import { MAX_ZONES, hitEdge, hitVertex, hitZone, insideArrow, labelAnchor, pixelDistance, pointFromClient, type Size } from "../lib/geometry";
 import { ZONE_COLOR, missingZones } from "../lib/look";
+import { useSnapshotRefresh } from "../lib/useSnapshotRefresh";
 import { useZoneEditor, type Tool } from "../lib/zoneEditor";
 import type { Camera, Point, Zone } from "../types";
 
@@ -58,7 +69,16 @@ watch(
 );
 defineExpose({ dirty: editor.dirty });
 
-const aspect = computed(() => (props.camera.w && props.camera.h ? props.camera.w / props.camera.h : 16 / 9));
+/** The snapshot's own shape once it has loaded: the camera's reported size is often missing, and a
+ * stage of another shape would stretch the picture under the points. */
+const natural = ref<number | null>(null);
+function onSnapshot(event: Event): void {
+  const img = event.target as HTMLImageElement;
+  if (img.naturalWidth > 0 && img.naturalHeight > 0) natural.value = img.naturalWidth / img.naturalHeight;
+}
+const aspect = computed(() => natural.value ?? (props.camera.w && props.camera.h ? props.camera.w / props.camera.h : 16 / 9));
+/** As wide as the column allows, but never taller than the screen leaves for it. */
+const stageStyle = computed(() => ({ aspectRatio: aspect.value, width: `min(100%, calc((100dvh - 15rem) * ${aspect.value.toFixed(4)}))` }));
 const VW = 1000;
 const VH = computed(() => VW / aspect.value);
 
@@ -82,8 +102,12 @@ const TOOLS: Array<{ id: Tool; icon: typeof Check }> = [
 
 const hint = computed(() => {
   if (editor.drawing.value) return editor.tool.value === "line" ? t("vision.zones.drawingLine") : coarse.value ? t("vision.zones.drawingTouch") : t("vision.zones.drawing");
+  if (editor.tool.value === "select" && coarse.value) return t("vision.zones.hint.selectTouch");
   return t(`vision.zones.hint.${editor.tool.value}`);
 });
+const { isPhone } = useBreakpoints();
+/** A small picture (a phone): smaller name tags, so they hide less of it. */
+const small = computed(() => shown.value.w < 520);
 
 // ─── Pointer ────────────────────────────────────────────────────────────────
 
@@ -111,9 +135,16 @@ function size(): Size {
 }
 const radiusFor = (event: PointerEvent) => (event.pointerType === "touch" ? 22 : 12);
 
+const stage = ref<HTMLElement | null>(null);
+
 function onPointerDown(event: PointerEvent): void {
   if (event.button !== 0) return;
-  svg.value?.setPointerCapture(event.pointerId);
+  // No text selection: a second drag would start the browser's own drag of it and cancel ours
+  // after its first move. The stage still takes the focus, for Enter, Delete and the arrows.
+  event.preventDefault();
+  window.getSelection()?.removeAllRanges();
+  stage.value?.focus({ preventScroll: true });
+  svg.value?.setPointerCapture?.(event.pointerId);
   const p = toPoint(event);
   const radius = radiusFor(event);
   const zones = editor.zones.value;
@@ -130,14 +161,15 @@ function onPointerDown(event: PointerEvent): void {
     editor.addPoint(p);
     return;
   }
-  const vertex = hitVertex(zones, p, size(), radius);
-  if (vertex) {
-    editor.select({ zone: vertex.zone, point: vertex.point });
-    drag = { kind: "point", zone: vertex.zone, point: vertex.point, start: p, from: zones, moved: false };
-    return;
-  }
+  // Only the selected zone shows its corners, so only those can be grabbed.
   const current = editor.selectedZone.value;
   const selection = editor.selected.value;
+  const vertex = current && selection ? hitVertex([current], p, size(), radius) : null;
+  if (vertex && selection) {
+    editor.select({ zone: selection.zone, point: vertex.point });
+    drag = { kind: "point", zone: selection.zone, point: vertex.point, start: p, from: zones, moved: false };
+    return;
+  }
   if (current && selection && current.kind !== "line") {
     const edge = hitEdge(current, p, size(), radius * 0.7);
     if (edge !== null) {
@@ -149,7 +181,8 @@ function onPointerDown(event: PointerEvent): void {
       }
     }
   }
-  const hit = hitZone(zones, p, size(), radius);
+  // Inside a zone, or near one of its corners: that zone, to move as a whole.
+  const hit = hitZone(zones, p, size(), radius) ?? hitVertex(zones, p, size(), radius)?.zone ?? null;
   if (hit !== null) {
     editor.select({ zone: hit, point: null });
     drag = { kind: "zone", zone: hit, point: -1, start: p, from: zones, moved: false };
@@ -283,20 +316,9 @@ async function save(): Promise<void> {
   }
 }
 
-const refreshing = ref(false);
-async function newSnapshot(): Promise<void> {
-  refreshing.value = true;
-  try {
-    await requestSnapshot(companyId.value, props.camera.id);
-    toast.info(t("vision.cameras.refreshing"));
-    setTimeout(() => {
-      refresh();
-      refreshing.value = false;
-    }, 3200);
-  } catch {
-    refreshing.value = false;
-  }
-}
+const fmt = useFormat();
+const now = useNow();
+const snapshot = useSnapshotRefresh(() => props.camera);
 </script>
 
 <template>
@@ -341,14 +363,22 @@ async function newSnapshot(): Promise<void> {
             :disabled="!editor.selected.value"
             @click="editor.removeSelected()"
           />
-          <IconButton :icon="RefreshCw" :label="t('vision.zones.refresh')" size="sm" :loading="refreshing" :disabled="!camera.online" @click="newSnapshot" />
+          <IconButton :icon="RefreshCw" :label="t('vision.zones.refresh')" size="sm" :loading="snapshot.waiting.value" :disabled="!camera.online" data-refresh @click="snapshot.ask()" />
         </div>
       </div>
 
       <p class="px-1 text-sm text-muted" aria-live="polite">{{ hint }}</p>
 
-      <div class="koz-stage relative overflow-hidden rounded-[14px] bg-[#0f0d0b]" :style="{ aspectRatio: aspect }" tabindex="0" :aria-label="t('vision.zones.title')">
-        <img v-if="camera.snapshot_url" :src="camera.snapshot_url" alt="" draggable="false" class="absolute inset-0 size-full select-none object-fill" />
+      <div ref="stage" class="koz-stage relative mx-auto select-none overflow-hidden rounded-[14px] bg-[#0f0d0b]" :style="stageStyle" tabindex="0" :aria-label="t('vision.zones.title')" data-stage>
+        <img
+          v-if="camera.snapshot_url"
+          :key="camera.snapshot_url"
+          :src="camera.snapshot_url"
+          alt=""
+          draggable="false"
+          class="koz-snapshot absolute inset-0 size-full select-none object-fill"
+          @load="onSnapshot"
+        />
         <div v-else class="absolute inset-0 grid place-items-center p-6 text-center text-sm text-white/60">{{ t("vision.zones.noSnapshot") }}</div>
         <svg
           ref="svg"
@@ -427,7 +457,7 @@ async function newSnapshot(): Promise<void> {
         <div class="pointer-events-none absolute inset-0" aria-hidden="true">
           <template v-for="shape in shapes" :key="`tag-${shape.zone.id}:${shape.index}`">
             <span
-              class="koz-tag absolute inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold"
+              :class="['koz-tag absolute inline-flex items-center whitespace-nowrap rounded-full font-semibold', small ? 'gap-1 px-1.5 py-px text-[9.5px]' : 'gap-1.5 px-2 py-0.5 text-[11px]']"
               :style="{
                 left: `${shape.tag[0] * 100}%`,
                 top: `${shape.tag[1] * 100}%`,
@@ -436,17 +466,30 @@ async function newSnapshot(): Promise<void> {
               }"
               :data-line="shape.zone.kind === 'line' || undefined"
             >
-              <span class="size-1.5 rounded-full" :style="{ background: shape.zone.kind === 'mask' ? '#9a9a9a' : shape.color }" />{{ t(`vision.zone.${shape.zone.kind}`) }} · {{ shape.zone.id }}
+              <span class="size-1.5 rounded-full" :style="{ background: shape.zone.kind === 'mask' ? '#9a9a9a' : shape.color }" />{{ t(`vision.zone.${shape.zone.kind}`) }}<template v-if="!small"> · {{ shape.zone.id }}</template>
             </span>
           </template>
         </div>
 
-        <div v-if="editor.drawing.value" class="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center gap-2 p-3">
-          <button type="button" class="koz-glass pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" :disabled="editor.tool.value === 'line' || editor.drawing.value.length < 3" @click="editor.finish()">
-            <Check :size="15" />{{ t("vision.zones.finish") }}
-          </button>
-          <button type="button" class="koz-glass pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold text-white" @click="editor.cancelDrawing()"><X :size="15" />{{ t("common.cancel") }}</button>
-        </div>
+        <!-- When the picture was taken, and the new one on its way. -->
+        <span
+          v-if="!editor.drawing.value && (camera.snapshot_at || snapshot.waiting.value)"
+          class="koz-glass pointer-events-none absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium text-white/85"
+          role="status"
+          data-snapshot-time
+        >
+          <RefreshCw v-if="snapshot.waiting.value" :size="11" class="koz-turn shrink-0" aria-hidden="true" />
+          {{ snapshot.waiting.value ? t("vision.cameras.refreshing") : t("vision.cameras.snapshot", { time: fmt.relative(camera.snapshot_at!, now) }) }}
+        </span>
+
+      </div>
+
+      <!-- Finish and Cancel under the picture: over it, they would cover where a queue's corners go. -->
+      <div v-if="editor.drawing.value" class="flex justify-center gap-2" data-drawing-bar>
+        <UiButton variant="primary" size="sm" :icon="Check" :disabled="editor.tool.value === 'line' || editor.drawing.value.length < 3" data-finish @click="editor.finish()">
+          {{ t("vision.zones.finish") }}
+        </UiButton>
+        <UiButton variant="secondary" size="sm" :icon="X" @click="editor.cancelDrawing()">{{ t("common.cancel") }}</UiButton>
       </div>
     </div>
 
@@ -492,6 +535,12 @@ async function newSnapshot(): Promise<void> {
       <p class="px-1 text-xs leading-5 text-muted">{{ t("vision.zones.maskNote") }}</p>
       <UiButton variant="primary" block :loading="saving" :disabled="!editor.dirty.value || editor.problems.value.length > 0" @click="save">{{ t("vision.zones.save") }}</UiButton>
     </aside>
+
+    <!-- A phone: Save at hand as soon as something changed, not below the list. -->
+    <StickyActionBar :show="isPhone && editor.dirty.value" :message="t('common.unsaved')" tone="warning">
+      <UiButton variant="ghost" @click="editor.reset(camera.zones)">{{ t("common.discard") }}</UiButton>
+      <UiButton variant="primary" :loading="saving" :disabled="editor.problems.value.length > 0" data-save-bar @click="save">{{ t("common.save") }}</UiButton>
+    </StickyActionBar>
   </div>
 </template>
 
@@ -516,6 +565,22 @@ async function newSnapshot(): Promise<void> {
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
+.koz-snapshot {
+  animation: koz-fade-in 0.35s ease-out;
+}
+@keyframes koz-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.koz-turn {
+  animation: koz-turn 1s linear infinite;
+}
+@keyframes koz-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .koz-close {
   animation: koz-close 1.2s ease-in-out infinite;
   transform-box: fill-box;
@@ -526,7 +591,9 @@ async function newSnapshot(): Promise<void> {
     transform: scale(1.25);
   }
 }
-:root[data-motion="reduced"] .koz-close {
+:root[data-motion="reduced"] .koz-close,
+:root[data-motion="reduced"] .koz-snapshot,
+:root[data-motion="reduced"] .koz-turn {
   animation: none;
 }
 </style>

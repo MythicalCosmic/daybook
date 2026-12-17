@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * Ko‘z › Settings (docs/KOZ.md §6.7), in five groups: the alert rules, who gets alerts, the staff
- * uniform, privacy, and recording and storage. Every setting says what it does in plain words and
+ * Ko‘z › Settings (docs/KOZ.md §6.7), in six groups: the alert rules, who gets alerts, the staff
+ * uniform, privacy, the live view (how much of the pharmacy's upload its video may use, and the
+ * pictures a second), and recording and storage. Every setting says what it does in plain words and
  * shows its default, with a way back to it. Only what changed is saved (PATCH; the uniform's two
  * colours together); the server keeps the audit. Without `vision.manage` the page reads the same
  * but nothing can be changed.
@@ -28,7 +29,7 @@ import { useCompanyId, useCompanyStore } from "@/stores/company";
 import { saveSettings, useRefresh, useSettings } from "../api";
 import UniformSwatches from "../components/UniformSwatches.vue";
 import { formatSeconds } from "../lib/format";
-import { DEFAULT_RULES, LIMITS, changedSettings, clampSetting, pickMainUniform, secondUniformColors, type BooleanSetting, type NumericSetting } from "../lib/rules";
+import { DEFAULT_RULES, LIMITS, VIDEO_COST, VIDEO_KBPS_CHOICES, changedSettings, clampSetting, pickMainUniform, secondUniformColors, type BooleanSetting, type NumericSetting } from "../lib/rules";
 import { UNIFORM_COLORS, type UniformColor, type VisionSettings } from "../types";
 
 const { t } = useI18n();
@@ -56,6 +57,7 @@ const dirty = computed(() => Object.keys(changes.value).length > 0);
 type Row =
   | { key: NumericSetting; type: "number"; unit: "people" | "s" | "h" | "days" }
   | { key: "analysis_fps" | "live_fps"; type: "fps" }
+  | { key: "video_kbps"; type: "kbps" }
   | { key: BooleanSetting; type: "toggle" };
 
 const GROUPS: Array<{ id: string; rows: Row[] }> = [
@@ -71,13 +73,13 @@ const GROUPS: Array<{ id: string; rows: Row[] }> = [
   },
   { id: "who", rows: [{ key: "notify_on_shift", type: "toggle" }, { key: "notify_managers", type: "toggle" }] },
   { id: "privacy", rows: [{ key: "privacy_blur", type: "toggle" }, { key: "alert_photo", type: "toggle" }] },
+  { id: "live", rows: [{ key: "video_kbps", type: "kbps" }, { key: "live_fps", type: "fps" }] },
   {
     id: "recording",
     rows: [
       { key: "record_counter", type: "toggle" },
       { key: "record_hours", type: "number", unit: "h" },
       { key: "analysis_fps", type: "fps" },
-      { key: "live_fps", type: "fps" },
       { key: "stats_keep_days", type: "number", unit: "days" },
       { key: "photos_keep_days", type: "number", unit: "days" },
       { key: "clips_keep_days", type: "number", unit: "days" },
@@ -85,8 +87,12 @@ const GROUPS: Array<{ id: string; rows: Row[] }> = [
   },
 ];
 
+/** kbit/s as people say it: "4 Mbit/s", "1.5 Mbit/s". */
+const mbits = (kbps: number) => t("vision.unit.mbits", { n: fmt.number(kbps / 1000, kbps % 1000 ? 1 : 0) });
+
 function shown(row: Row, value: number | boolean): string {
   if (typeof value === "boolean") return value ? t("vision.settings.on") : t("vision.settings.off");
+  if (row.type === "kbps") return mbits(value);
   if (row.type === "number" && row.unit === "s") return formatSeconds(value, fmt.lang.value);
   if (row.type === "fps") return `${fmt.number(value)} ${t("vision.unit.fps")}`;
   if (row.type === "number") return `${fmt.number(value)} ${t(`vision.unit.${row.unit}`)}`;
@@ -105,6 +111,20 @@ function setNumber(key: NumericSetting, value: number | null): void {
   if (!draft.value || value === null) return;
   draft.value[key] = clampSetting(key, value);
 }
+
+/** The upload choices, and the saved value when it is none of them (set some other way). */
+const kbpsOptions = computed(() => {
+  const value = draft.value?.video_kbps;
+  const choices = value && !VIDEO_KBPS_CHOICES.includes(value) ? [...VIDEO_KBPS_CHOICES, value].sort((a, b) => a - b) : [...VIDEO_KBPS_CHOICES];
+  return choices.map((kbps) => ({ value: kbps, label: fmt.number(kbps / 1000, kbps % 1000 ? 1 : 0) }));
+});
+/** What that upload carries at once: the camera in focus (hd), and how many small videos (sd). */
+const kbpsFits = computed(() => {
+  const kbps = draft.value?.video_kbps ?? DEFAULT_RULES.video_kbps;
+  if (kbps < VIDEO_COST.hd) return t("vision.settings.video_kbps.fitsSmall", { n: Math.floor(kbps / VIDEO_COST.sd) }, Math.floor(kbps / VIDEO_COST.sd));
+  const small = Math.floor((kbps - VIDEO_COST.hd) / VIDEO_COST.sd);
+  return small ? t("vision.settings.video_kbps.fits", { n: small }, small) : t("vision.settings.video_kbps.fitsFocus");
+});
 
 const fpsOptions = (key: "analysis_fps" | "live_fps") => {
   const [min, max] = LIMITS[key];
@@ -174,8 +194,22 @@ async function save(): Promise<void> {
                   </p>
                   <p v-if="fieldErrors[row.key]" class="mt-1 text-xs font-medium text-danger">{{ fieldErrors[row.key] }}</p>
                 </div>
+                <div v-if="row.type === 'kbps'" class="flex flex-col items-start gap-1.5 sm:items-end" data-kbps>
+                  <div class="flex items-center gap-2.5">
+                    <SegmentedControl
+                      :model-value="draft.video_kbps"
+                      size="sm"
+                      :options="kbpsOptions"
+                      :disabled="!canManage"
+                      :aria-label="t('vision.settings.video_kbps')"
+                      @update:model-value="(value: number) => (draft!.video_kbps = value)"
+                    />
+                    <span class="text-sm text-muted">{{ t("vision.unit.mbitsShort") }}</span>
+                  </div>
+                  <p class="text-xs text-muted" data-kbps-fits>{{ kbpsFits }}</p>
+                </div>
                 <SegmentedControl
-                  v-if="row.type === 'fps'"
+                  v-else-if="row.type === 'fps'"
                   :model-value="draft[row.key]"
                   size="sm"
                   :options="fpsOptions(row.key)"

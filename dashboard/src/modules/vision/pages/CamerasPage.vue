@@ -1,9 +1,11 @@
 <script setup lang="ts">
 /**
- * Ko‘z › Cameras and boxes (docs/KOZ.md §6.4, §6.8): the boxes (online, version, cameras; a new
- * code or removing one), pairing a new box (`?pair=1`), and every camera by branch with its
- * picture, role, switch, till and zones. "Turn all on" switches on every camera that is off (a box
- * with 24 cameras would be 24 clicks). `vision.manage` only.
+ * Ko‘z › Cameras and boxes (docs/KOZ.md §6.4, §6.8): the boxes (how each one is doing, a new code
+ * or removing one), pairing a new box (`?pair=1`), and every camera by branch with its picture,
+ * role, switch, till and zones. Until the pharmacy is set up, a guide on top says what is left in
+ * four steps: roles read from the cameras' names (`POST cameras/suggest-roles/`, one click for
+ * 25 cameras), the counting cameras turned on, their zones, and the staff uniform. "Turn all on"
+ * switches on every camera that is off. `vision.manage` only.
  */
 import { Cctv, Plus, Power } from "@lucide/vue";
 import { computed, ref } from "vue";
@@ -19,11 +21,13 @@ import { toast } from "@/components/useToast";
 import { rs, useRouteState } from "@/lib/useRouteState";
 import { useCompanyId, useCompanyStore } from "@/stores/company";
 
-import { deleteAgent, newPairing, updateCamera, useAgents, useCameras, useRefresh, useRegisters } from "../api";
+import { deleteAgent, newPairing, suggestRoles, updateCamera, useAgents, useCameras, useRefresh, useRegisters, useSettings } from "../api";
 import BoxCard from "../components/BoxCard.vue";
 import CameraCard from "../components/CameraCard.vue";
 import PairDialog from "../components/PairDialog.vue";
+import SetupGuide from "../components/SetupGuide.vue";
 import { ROLE_ORDER } from "../lib/rules";
+import { setupOf } from "../lib/setup";
 import type { Agent, Camera, Pairing } from "../types";
 
 const { t } = useI18n();
@@ -85,10 +89,42 @@ async function enableAll(): Promise<void> {
   if (!list.length || enabling.value) return;
   const answer = await confirm({ title: t("vision.cameras.enableAllTitle", { n: list.length }, list.length), message: t("vision.cameras.enableAllBody"), confirmLabel: t("vision.cameras.enableAll") });
   if (!answer) return;
+  await enable(list);
+}
+
+// ─── Setting the pharmacy up (docs/KOZ.md §4) ───────────────────────────────
+
+const settings = useSettings();
+const setup = computed(() => setupOf(cameras.data.value ?? [], settings.data.value ?? null));
+const showGuide = computed(() => !!(cameras.data.value ?? []).length && !setup.value.complete);
+
+const suggesting = ref(false);
+/** Every camera still "Not set" gets the role its name says; a toast lists what changed. */
+async function suggest(): Promise<void> {
+  if (suggesting.value) return;
+  suggesting.value = true;
+  try {
+    const { changed } = await suggestRoles(companyId.value);
+    if (!changed.length) toast.info(t("vision.setup.roles.none"));
+    else {
+      const shown = changed.slice(0, 6).map((camera) => `${camera.name} → ${t(`vision.role.${camera.role}`)}`);
+      if (changed.length > shown.length) shown.push(t("vision.setup.roles.more", { n: changed.length - shown.length }));
+      toast.success(t("vision.setup.roles.changed", { n: changed.length }, changed.length), { description: shown.join(", "), duration: 9000 });
+    }
+  } catch {
+    // Shown by the HTTP layer.
+  } finally {
+    suggesting.value = false;
+    refresh();
+  }
+}
+
+/** Turns these cameras on, one after another: the box hears one new config, not 24 at once. */
+async function enable(list: Camera[]): Promise<void> {
+  if (!list.length || enabling.value) return;
   enabling.value = true;
   let done = 0;
   try {
-    // One after another: the box hears one new config, not 24 at once.
     for (const camera of list) {
       try {
         await updateCamera(companyId.value, camera.id, { enabled: true }, false);
@@ -120,15 +156,26 @@ function done(): void {
 
     <section :aria-label="t('vision.boxes.section')" class="flex flex-col gap-3">
       <h2 class="px-1 text-base font-semibold text-fg">{{ t("vision.boxes.section") }}</h2>
-      <div v-if="pairing.isPending.value" class="grid gap-3 md:grid-cols-2 xl:grid-cols-3"><SkeletonBlock v-for="n in 2" :key="n" height="112px" radius="12px" /></div>
+      <div v-if="pairing.isPending.value" class="grid gap-3 lg:grid-cols-2"><SkeletonBlock v-for="n in 2" :key="n" height="260px" radius="12px" /></div>
       <ErrorState v-else-if="pairing.isError.value" class="ui-card" :error="pairing.error.value" :retry="() => pairing.refetch()" />
       <EmptyState v-else-if="!agents.length" class="ui-card py-10" :icon="Cctv" :title="t('vision.boxes.emptyTitle')" :description="t('vision.boxes.emptyBody')">
         <UiButton variant="primary" :icon="Plus" @click="pair = true">{{ t("vision.pitch.cta") }}</UiButton>
       </EmptyState>
-      <div v-else class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div v-else class="grid items-start gap-3 lg:grid-cols-2">
         <BoxCard v-for="agent in agents" :key="agent.id" :agent="agent" @repair="repair" @remove="remove" />
       </div>
     </section>
+
+    <SetupGuide
+      v-if="showGuide"
+      :setup="setup"
+      :settings="settings.data.value ?? null"
+      :suggesting="suggesting"
+      :enabling="enabling"
+      :can-manage="company.can('vision.manage')"
+      @suggest="suggest"
+      @enable="enable(setup.off)"
+    />
 
     <section id="koz-cameras" :aria-label="t('vision.cameras.section')" class="flex scroll-mt-20 flex-col gap-3">
       <div class="flex flex-wrap items-center justify-between gap-2 px-1">

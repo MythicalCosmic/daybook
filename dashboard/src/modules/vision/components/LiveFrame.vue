@@ -15,16 +15,22 @@
  * last seconds) and the day's heat (from the box only). On a camera with no pharmacist zone nobody
  * can be told apart, so a person reads `#17 · 1:02` (how long they have been in view).
  *
- * `video` (the one big view only: each video costs the pharmacy's upload) plays the camera as real
- * video through Daybook (docs/KOZ.md §13, lib/useLiveVideo.ts) when the box on this PC doesn't
- * stream it. The relay pictures show until the video plays, then fade out over it and stop; the
- * boxes then come from the video's meta and glide as they do between pictures. When the video
- * stops, its last frame stays until the relay's next picture fades in over it.
+ * `video` plays the camera as real video through Daybook (docs/KOZ.md §13, lib/useCameraVideo.ts)
+ * when the box on this PC doesn't stream it: "sd" on the wall's tiles, the rail and the TV's small
+ * frames, "hd" in focus and on the TV's big frame (which shows the tile's sd video at once and
+ * changes to hd with a cross-fade once that plays). The relay pictures show until the video plays,
+ * then fade out over it and stop; when it stops, its last frame stays until the relay's next
+ * picture fades in over it. A 0.4 box draws the people's boxes into the video itself: then nothing
+ * but the zones is drawn over it (no boxes, pills or trails). From a 0.3 box the boxes come with
+ * the hd answers and glide as they do between pictures. While a video is on its way the pictures
+ * say "Video starting"; a picture that keeps its pictures says why only in its tooltip.
  */
 import { CameraOff, Cctv, Lock, RefreshCw, Video as VideoIcon } from "@lucide/vue";
 import { useResizeObserver } from "@vueuse/core";
 import { computed, onBeforeUnmount, ref, shallowRef, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
+
+import { useBreakpoints } from "@/lib/useBreakpoints";
 
 import { useSecondClock } from "../lib/clock";
 import { useFrameWaits } from "../lib/frameWaits";
@@ -36,9 +42,11 @@ import { NEUTRAL_COLOR, ROLE_COLOR, WAIT_COLOR, ZONE_COLOR } from "../lib/look";
 import { formatClock, glideDuration, interpolate, steadyStarts, waitedBy, waitLevel, type DrawnPerson, type WaitStarts } from "../lib/tracks";
 import { addToTrails, trailParts, type Trails } from "../lib/trails";
 import { useBoxDirect, type Tier } from "../lib/useBoxDirect";
+import { PACE } from "../lib/pace";
+import { useCameraVideo } from "../lib/useCameraVideo";
 import { useLiveFrames } from "../lib/useLiveFrames";
-import { useLiveVideo } from "../lib/useLiveVideo";
-import type { DirectPerson, FramePerson, HeatGrid, Zone } from "../types";
+import { useVideoWall } from "../lib/videoWall";
+import type { DirectPerson, FramePerson, HeatGrid, VideoQuality, Zone } from "../types";
 
 const props = withDefaults(
   defineProps<{
@@ -70,15 +78,17 @@ const props = withDefaults(
     /** A tiny tile of a big wall: pills only for waits (just the time) and for people nobody can
      * tell apart; pharmacists keep their mint box without a word. */
     dense?: boolean;
-    /** The one big view: play the camera as video through Daybook (§13), never on a wall's tiles. */
-    video?: boolean;
+    /** Play the camera as video through Daybook (§13): "sd" small, "hd" big; false: pictures only. */
+    video?: false | VideoQuality;
+    /** The small "Video" mark when it plays (not on the TV's wall, where every frame plays). */
+    mark?: boolean;
   }>(),
   {
     zones: () => [],
     online: true,
     canVideo: true,
     active: true,
-    interval: 500,
+    interval: PACE.picture,
     queueWaitS: 120,
     labels: true,
     zonesVisible: true,
@@ -90,6 +100,7 @@ const props = withDefaults(
     heat: false,
     dense: false,
     video: false,
+    mark: true,
   },
 );
 
@@ -98,20 +109,48 @@ const emit = defineEmits<{ status: [status: string] }>();
 const { t } = useI18n();
 const uid = useId();
 const clock = useSecondClock();
+const root = ref<HTMLElement | null>(null);
 
 const hub = useBoxDirect();
 /** The box on this PC streams this camera (§12): local and better, it wins over the video. */
 const fromBox = computed(() => !!hub?.keys.value.has(props.cameraId));
-/** This view plays the camera as video (§13). */
-const videoWanted = computed(() => props.video && !fromBox.value);
-const videoEl = ref<HTMLVideoElement | null>(null);
-const live = useLiveVideo(() => props.cameraId, { enabled: () => videoWanted.value && props.active && props.online && props.canVideo, element: videoEl });
-/** The video shows frames: `frame/` is no longer asked, and the boxes come from its meta. */
-const videoPlaying = live.playing;
+/** The quality this picture plays as video (§13), or null. */
+const quality = computed<VideoQuality | null>(() => (props.video && !fromBox.value && props.online && props.canVideo ? props.video : null));
+const sdEl = ref<HTMLVideoElement | null>(null);
+const hdEl = ref<HTMLVideoElement | null>(null);
+const video = useCameraVideo(() => props.cameraId, {
+  quality,
+  active: () => props.active,
+  place: () => {
+    const box = root.value?.getBoundingClientRect();
+    return box ? { width: box.width, height: box.height, top: box.top, left: box.left } : null;
+  },
+  sdElement: sdEl,
+  hdElement: hdEl,
+});
+/** The video shows frames: `frame/` is no longer asked. */
+const videoPlaying = computed(() => video.shown.value !== null);
+const { starting: videoStarting, sdNeeded } = video;
+/** Why this picture keeps its pictures, said only in its tooltip (nothing alarming). */
+const KNOWN_DENIALS = new Set(["budget", "offline", "no_video", "limit"]);
+const deniedText = computed(() => {
+  const why = video.denied.value;
+  return why && KNOWN_DENIALS.has(why) ? t(`vision.video.why.${why}`) : null;
+});
+const spoken = computed(() => [props.label, deniedText.value].filter(Boolean).join(". ") || undefined);
+
+/** Beside a wall that plays video, a tile's pictures come slower (lib/pace.ts): each one is a JPEG
+ * the pharmacy's uplink sends. A wall without any video keeps the given pace. */
+const wall = useVideoWall();
+const { isPhone } = useBreakpoints();
+const pictureEvery = computed(() => {
+  if (props.video !== "sd" || !wall?.hasVideo.value) return props.interval;
+  return Math.max(props.interval, isPhone.value ? PACE.pictureBesideVideoPhone : PACE.pictureBesideVideo);
+});
 
 const poll = useLiveFrames(
   () => props.cameraId,
-  { interval: () => props.interval, enabled: () => props.active && props.online && props.canVideo && !videoPlaying.value, tier: () => props.tier },
+  { interval: pictureEvery, enabled: () => props.active && props.online && props.canVideo && !videoPlaying.value, tier: () => props.tier },
 );
 watch(poll.status, (status) => emit("status", status), { immediate: true });
 
@@ -248,6 +287,7 @@ watch(
     if (fromVideo) {
       clearTimeout(holdTimer);
       videoOn.value = false;
+      drawnIn.value = false;
     }
     if (next.w > 0 && next.h > 0) aspect.value = next.w / next.h;
     // From the box the boxes belong to this very picture: no glide and no cross-fade.
@@ -277,6 +317,18 @@ const HOLD_MS = 4_000;
 const videoOn = ref(false);
 let holdTimer: ReturnType<typeof setTimeout> | undefined;
 
+/** The video on screen has the people's boxes in its frames (a 0.4 box): only the zones go over
+ * it. Kept while its last frame holds, so no boxes of ours land on the ones drawn in. */
+const drawnIn = ref(false);
+watch(
+  () => [video.shown.value, video.boxesDrawn.value] as const,
+  ([playing, boxes]) => {
+    if (!playing) return;
+    drawnIn.value = boxes;
+    if (boxes) forgetPeople();
+  },
+);
+
 watch(videoPlaying, (playing) => {
   clearTimeout(holdTimer);
   if (playing) {
@@ -289,27 +341,40 @@ watch(videoPlaying, (playing) => {
     }
     shown.value = true;
     sizeFromVideo();
-    const meta = live.meta.value;
-    if (meta) showPeople(meta.people, live.receivedAt.value, live.interval.value, true);
+    const meta = video.meta.value;
+    if (drawnIn.value) forgetPeople();
+    else if (meta) showPeople(meta.people, video.receivedAt.value, video.interval.value, true);
     return;
   }
   if (videoOn.value) holdTimer = setTimeout(endHold, HOLD_MS);
 });
-// The boxes over the video, from its meta, gliding as between pictures.
-watch(live.meta, (meta) => {
-  if (meta && videoPlaying.value) showPeople(meta.people, live.receivedAt.value, live.interval.value, true);
+// A 0.3 box's boxes over its video, from the answers' meta, gliding as between pictures.
+watch(video.meta, (meta) => {
+  if (meta && videoPlaying.value && !drawnIn.value) showPeople(meta.people, video.receivedAt.value, video.interval.value, true);
 });
+
+/** The video draws the people itself: ours go, with what is remembered of them. */
+function forgetPeople(): void {
+  cancelAnimationFrame(frame);
+  drawn.value = [];
+  from = to = [];
+  starts.value = new Map();
+  trails.value = new Map();
+  ages.clear();
+  queueDraw();
+}
 
 /** No relay picture came in time: nothing is shown rather than a frozen video. */
 function endHold(): void {
   if (!videoOn.value || videoPlaying.value) return;
   videoOn.value = false;
+  drawnIn.value = false;
   clearPicture();
 }
 
 /** The frame takes the video's own shape. */
 function sizeFromVideo(): void {
-  const el = videoEl.value;
+  const el = video.shown.value === "sd" ? sdEl.value : video.shown.value === "hd" ? hdEl.value : null;
   if (videoOn.value && el && el.videoWidth > 0 && el.videoHeight > 0) aspect.value = el.videoWidth / el.videoHeight;
 }
 
@@ -374,7 +439,8 @@ onBeforeUnmount(() => clearInterval(heatTimer));
 // they arrive (lib/frameWaits.ts): the same second as its pill.
 const frameWaits = useFrameWaits();
 const longestStart = computed<number | null | undefined>(() => {
-  if (!shown.value || !(videoOn.value ? live.active.value : poll.active.value)) return undefined;
+  // A video with the boxes drawn in carries no waits: the page reads the live report.
+  if (!shown.value || drawnIn.value || !(videoOn.value ? video.feedActive.value : poll.active.value)) return undefined;
   let first: number | null = null;
   for (const entry of starts.value.values()) if (entry.seen === startsAt.value && (first === null || entry.start < first)) first = entry.start;
   return first;
@@ -421,7 +487,7 @@ const people = computed(() =>
 
 /** The trails, fading with age, in the colour of the person's box (normalized points). */
 const trailData = computed(() => {
-  if (!props.trails || !shown.value) return [];
+  if (!props.trails || !shown.value || drawnIn.value) return [];
   const now = performance.now();
   const colorOf = new Map<number, string>();
   for (const person of people.value) colorOf.set(person.key, person.color);
@@ -458,7 +524,6 @@ function midpoint(zone: Zone): [number, number] {
 
 // ─── Label pills, laid out in pixels so they never overlap ─────────────────
 
-const root = ref<HTMLElement | null>(null);
 const size = ref({ w: 960, h: 540 });
 /** The chips the slot puts on the picture (name, live mark, numbers): pills keep clear of them. */
 const reserved = shallowRef<Rect[]>([]);
@@ -524,7 +589,7 @@ watch(
 );
 onBeforeUnmount(() => clearInterval(reserveTimer));
 // The video's mark comes with the video: the pills make room for it at once.
-watch(videoPlaying, () => {
+watch([videoPlaying, videoStarting], () => {
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(measureReserved);
 });
 
@@ -605,7 +670,7 @@ interface PillLook {
 
 let memory: Map<number, PillMemory> = new Map();
 const pills = computed(() => {
-  if (!props.labels || !shown.value) return [];
+  if (!props.labels || !shown.value || drawnIn.value) return [];
   const { w: W, h: H } = size.value;
   const items: PillInput[] = [];
   const looks = new Map<number, PillLook>();
@@ -695,6 +760,9 @@ function paint(): void {
 }
 watch([people, pills, trailData, size, () => props.zones, () => props.zonesVisible, tileCanvas], queueDraw);
 
+/** The marks' corner, at the padding of the chips around them. */
+const markPlace = computed(() => (props.dense ? "bottom-1.5 right-1.5 gap-1 px-1.5 py-1 text-[10px]" : props.compact ? "bottom-2.5 right-2.5 gap-1 px-2 py-1 text-[10px]" : "bottom-3.5 right-3.5 gap-1.5 px-2.5 py-1 text-[10.5px]"));
+
 const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error" | null>(() => {
   if (!props.online) return "offline";
   if (!props.canVideo || poll.status.value === "denied") return "denied";
@@ -711,27 +779,46 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
     class="koz-frame relative isolate overflow-hidden bg-[#0f0d0b] text-[#f6efe4]"
     :style="{ aspectRatio: aspect, borderRadius: rounded }"
     role="img"
-    :aria-label="label"
+    :aria-label="spoken"
+    :title="deniedText ?? undefined"
     :data-state="state ?? 'live'"
     :data-direct="poll.direct.value || undefined"
     :data-compact="compact || undefined"
-    :data-video="videoPlaying ? 'playing' : undefined"
+    :data-video="videoPlaying ? 'playing' : videoStarting ? 'starting' : undefined"
+    :data-quality="video.shown.value ?? undefined"
+    :data-denied="video.denied.value ?? undefined"
   >
     <canvas v-if="canvasMode" ref="tileCanvas" class="absolute inset-0 size-full" aria-hidden="true" data-canvas />
-    <!-- The video (§13) lies under the relay pictures until it plays, then shows in their place. -->
+    <!-- The video (§13) lies under the relay pictures until it plays, then shows in their place. In
+         focus the tile's sd video lies over the hd one until that plays, then fades away. -->
     <video
-      v-if="videoWanted"
-      ref="videoEl"
+      v-if="quality === 'hd'"
+      ref="hdEl"
       class="pointer-events-none absolute inset-0 size-full object-fill"
       muted
       autoplay
       playsinline
       disablepictureinpicture
       aria-hidden="true"
-      data-live-video
+      data-live-video="hd"
       @loadedmetadata="sizeFromVideo"
       @resize="sizeFromVideo"
     />
+    <Transition name="koz-swap">
+      <video
+        v-if="sdNeeded"
+        ref="sdEl"
+        class="pointer-events-none absolute inset-0 size-full object-fill"
+        muted
+        autoplay
+        playsinline
+        disablepictureinpicture
+        aria-hidden="true"
+        data-live-video="sd"
+        @loadedmetadata="sizeFromVideo"
+        @resize="sizeFromVideo"
+      />
+    </Transition>
     <Transition name="koz-swap">
       <div v-if="!videoOn" class="absolute inset-0" data-pictures>
         <img v-if="back" :src="back" alt="" aria-hidden="true" draggable="false" class="absolute inset-0 size-full select-none object-fill" />
@@ -875,16 +962,28 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
       </span>
     </div>
 
-    <!-- The one mark that this is real video, out of the pills' way. -->
-    <Transition name="koz-swap">
+    <!-- The one mark that this is real video, out of the pills' way; or that it is on its way. -->
+    <Transition name="koz-swap" mode="out-in">
       <span
-        v-if="videoPlaying"
-        class="koz-chip pointer-events-none absolute bottom-3.5 right-3.5 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10.5px] font-bold uppercase tracking-[0.06em] text-white/80"
+        v-if="labels && mark && videoPlaying"
+        key="video"
+        :class="['koz-chip pointer-events-none absolute inline-flex items-center rounded-full font-bold uppercase tracking-[0.06em] text-white/80', markPlace]"
         aria-hidden="true"
         data-reserve
         data-video-mark
       >
-        <VideoIcon :size="12" class="shrink-0 text-white/65" />{{ t("vision.live.video") }}
+        <VideoIcon :size="dense ? 11 : 12" class="shrink-0 text-white/65" /><template v-if="!dense">{{ t("vision.live.video") }}</template>
+      </span>
+      <span
+        v-else-if="labels && videoStarting"
+        key="starting"
+        :class="['koz-chip pointer-events-none absolute inline-flex items-center rounded-full font-semibold text-white/85', markPlace]"
+        :title="dense ? t('vision.live.videoStarting') : undefined"
+        role="status"
+        data-reserve
+        data-video-starting
+      >
+        <span class="koz-dots" aria-hidden="true"><i /><i /><i /></span><template v-if="!dense">{{ t("vision.live.videoStarting") }}</template>
       </span>
     </Transition>
 
@@ -952,6 +1051,36 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
   backdrop-filter: blur(8px);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
 }
+/* "Video starting": three dots breathing one after another. */
+.koz-dots {
+  display: inline-flex;
+  gap: 2px;
+}
+.koz-dots i {
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: currentColor;
+  animation: koz-dot 1.1s ease-in-out infinite;
+}
+.koz-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.koz-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes koz-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-1.5px);
+  }
+}
 /* The relay pictures and the video hand over with a short fade, never a blank frame. */
 .koz-swap-enter-active,
 .koz-swap-leave-active {
@@ -992,7 +1121,8 @@ const state = computed<"offline" | "denied" | "connecting" | "waiting" | "error"
   }
 }
 :root[data-motion="reduced"] .koz-state::after,
-:root[data-motion="reduced"] .koz-breathe {
+:root[data-motion="reduced"] .koz-breathe,
+:root[data-motion="reduced"] .koz-dots i {
   animation: none;
 }
 :root[data-motion="reduced"] .koz-swap-enter-active,

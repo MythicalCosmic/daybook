@@ -3,17 +3,18 @@
  * Ko‘z › Live: what the cameras see right now (docs/KOZ.md §6.2, §6.3). Big live numbers (came
  * in today, in the queue, at the counter, the longest wait ticking), open alerts sliding in with
  * their timers, and the cameras: a wall of every camera of the branch, or one in focus with the
- * rest on a rail. Numbers every 5 s, pictures every 500 ms only for the cameras on screen and only
- * while the tab is visible. The camera in focus plays as real video through Daybook when there is
- * one (docs/KOZ.md §13); the wall's tiles never do (each video costs the pharmacy's upload). TV mode
- * (the button, F, or `?tv=1`) fills the screen for a wall TV. Branch, view, camera and TV live in
- * the URL.
+ * rest on a rail. Numbers every 5 s, and only for the cameras on screen while the tab is visible:
+ * real video through Daybook (docs/KOZ.md §13), the small one (sd) on the wall's tiles and the
+ * rail, asked for in one `POST videos/` every 2 s for at most 12 cameras (6 on a phone, the
+ * largest first: each video costs the pharmacy's upload), the big one (hd) in focus. Pictures every
+ * 500 ms stand in until a video plays, and for the cameras without one. TV mode (the button, F, or
+ * `?tv=1`) fills the screen for a wall TV. Branch, view, camera and TV live in the URL.
  *
  * On the PC of the Ko‘z box (docs/KOZ.md §12) the pictures come straight from the box, 8 a second
  * on the wall and up to 15 in focus, and a chip says so. The wall then fits every camera on one
  * screen (up to 24 and more), and trails and the day's heat can be laid over the pictures.
  */
-import { Cctv, Flame, Focus, Footprints, Grid3x3, LayoutGrid, Plus, Tv, Zap } from "@lucide/vue";
+import { Cctv, Flame, Focus, Footprints, Grid3x3, LayoutGrid, Plus, Shapes, Tv, Zap } from "@lucide/vue";
 import { useElementBounding, useLocalStorage, useMediaQuery, useResizeObserver, useWindowSize } from "@vueuse/core";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -44,6 +45,7 @@ import { fitGrid } from "../lib/wallGrid";
 import { DEFAULT_RULES, ROLE_ORDER } from "../lib/rules";
 import { provideFrameWaits } from "../lib/frameWaits";
 import { freshReport, type WaitStarts } from "../lib/tracks";
+import { provideVideoWall } from "../lib/videoWall";
 import type { Alert, CameraRole, ClipRequest, Live, LiveCamera, Zone } from "../types";
 
 const { t } = useI18n();
@@ -64,6 +66,8 @@ const box = provideBoxDirect(() => allCameras.data.value ?? [], {
   },
 });
 const rules = computed(() => ({ ...DEFAULT_RULES, ...(settings.data.value ?? {}) }));
+// The video of every picture on screen, asked for in one go (docs/KOZ.md §13.4a).
+provideVideoWall({ enabled: canVideo, cap: () => (isPhone.value ? 6 : 12) });
 
 const branchParam = useRouteState("branch", rs.optionalNumber());
 const branches = computed(() => company.current?.branches ?? []);
@@ -129,6 +133,7 @@ const inView = computed(() => {
 
 // Layers over the pictures and the wall's size, kept on this device.
 const trails = useLocalStorage("koz.live.trails", true);
+const zonesShown = useLocalStorage("koz.live.zones", true);
 const heat = useLocalStorage("koz.live.heat", false);
 const density = useLocalStorage<"fit" | "large">("koz.live.density", "fit");
 const canHeat = computed(() => direct.value > 0);
@@ -239,7 +244,8 @@ const empty = computed(() => !loading.value && !live.isError.value && !(allCamer
 
       <div v-if="!loading && cameras.length" class="flex flex-wrap items-center gap-2" role="toolbar" :aria-label="t('vision.live.layers')">
         <SegmentedControl v-if="view === 'wall' && manyCameras" v-model="density" size="sm" :options="densityOptions" :aria-label="t('vision.live.density')" />
-        <button type="button" class="koz-layer" :aria-pressed="trails" @click="trails = !trails"><Footprints :size="14" aria-hidden="true" />{{ t("vision.live.trails") }}</button>
+        <button type="button" class="koz-layer" :aria-pressed="zonesShown" @click="zonesShown = !zonesShown"><Shapes :size="14" aria-hidden="true" />{{ t("vision.live.zones") }}</button>
+        <button type="button" class="koz-layer" :aria-pressed="trails" :title="t('vision.live.trailsHint')" @click="trails = !trails"><Footprints :size="14" aria-hidden="true" />{{ t("vision.live.trails") }}</button>
         <button v-if="canHeat" type="button" class="koz-layer" :aria-pressed="heat" :title="t('vision.live.heatHint')" @click="heat = !heat"><Flame :size="14" aria-hidden="true" />{{ t("vision.live.heat") }}</button>
       </div>
 
@@ -263,6 +269,7 @@ const empty = computed(() => !loading.value && !live.isError.value && !(allCamer
             :live-at="liveAt"
             :trails="trails"
             :heat="heat && canHeat"
+            :show-zones="zonesShown"
             :dense="dense"
             size="wall"
             @open="openCamera"
@@ -284,8 +291,8 @@ const empty = computed(() => !loading.value && !live.isError.value && !(allCamer
           :live-at="liveAt"
           :trails="trails"
           :heat="heat && canHeat"
+          :show-zones="zonesShown"
           size="focus"
-          video
         />
         <div
           v-if="rail.length"
@@ -366,7 +373,7 @@ const empty = computed(() => !loading.value && !live.isError.value && !(allCamer
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--c-muted);
-  box-shadow: inset 0 0 0 1px var(--c-line);
+  box-shadow: inset 0 0 0 1px var(--c-border);
   transition:
     color 0.15s ease,
     background 0.15s ease,

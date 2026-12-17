@@ -12,11 +12,13 @@ import { i18n } from "@/i18n";
 
 import type { CallOptions } from "../api";
 import { cleanZone, validateZones } from "../lib/geometry";
-import type { Alert, CameraPatch, ClipRequest, Frame, Live, LiveCamera, VideoFeed, VisionSettings } from "../types";
+import { suggestedRoles } from "../lib/roles";
+import type { Alert, CameraPatch, ClipRequest, Frame, Live, LiveCamera, SuggestedRoles, VideoQuality, VideosAsk, VisionSettings } from "../types";
 import { cyclePosition, delay } from "./clock";
 import { createClip, getClip } from "./clips";
 import { drawScene, jpegBase64 } from "./draw";
 import { bodiesAt, framePeople, statsAt } from "./sim";
+import { answerVideo, answerVideos } from "./video";
 import {
   advancePairing,
   findAlert,
@@ -47,6 +49,7 @@ const RANGES: Partial<Record<keyof VisionSettings, [number, number]>> = {
   stats_keep_days: [30, 800],
   photos_keep_days: [1, 365],
   clips_keep_days: [1, 365],
+  video_kbps: [500, 50_000],
 };
 
 function language(): Language {
@@ -66,7 +69,7 @@ function notFound(): never {
 export async function answer<T>(companyId: number, rest: string, options: CallOptions): Promise<T> {
   const method = options.method ?? "GET";
   const path = rest.replace(/^\/+/, "");
-  const fast = /\/(frame|video)\/$/.test(path) || path === "live/";
+  const fast = /\/(frame|video)\/$/.test(path) || path === "live/" || path === "videos/";
   await delay(fast ? 25 + Math.random() * 40 : 140 + Math.random() * 220, options.signal);
   try {
     return route(worldFor(companyId), method, path, options) as T;
@@ -90,11 +93,13 @@ function route(world: World, method: string, path: string, options: CallOptions)
     return world.cameras.filter((c) => !branch || c.branch.id === branch).map((c) => publicCamera(withSnapshot(world, c)));
   }
   if ((match = /^cameras\/(\d+)\/frame\/$/.exec(path)) && method === "GET") return frame(world, Number(match[1]));
-  // A demo box sends no video (docs/KOZ.md §13.4): the live view keeps to the frames above.
+  // Live video (docs/KOZ.md §13.4, §13.4a), played from the drawn pharmacy (./video.ts).
   if ((match = /^cameras\/(\d+)\/video\/$/.exec(path)) && method === "GET") {
     if (!world.cameras.some((c) => c.id === Number(match![1]))) notFound();
-    return { video: null, at: null, w: null, h: null, people: [] } satisfies VideoFeed;
+    return answerVideo(world, Number(match[1]), query.q === "sd" ? "sd" : ("hd" satisfies VideoQuality));
   }
+  if (path === "videos/" && method === "POST") return answerVideos(world, body as VideosAsk);
+  if (path === "cameras/suggest-roles/" && method === "POST") return suggestRoles(world, num(body.branch));
   if ((match = /^cameras\/(\d+)\/snapshot\/$/.exec(path)) && method === "POST") {
     const cam = world.cameras.find((c) => c.id === Number(match![1])) ?? notFound();
     world.snapshotsDue.set(cam.id, Date.now() + 2500);
@@ -198,6 +203,17 @@ function patchCamera(world: World, id: number, patch: CameraPatch) {
   return publicCamera(withSnapshot(world, cam));
 }
 
+/** Every camera still "Not set" gets the role its name suggests (docs/KOZ.md §4, §6.4). */
+function suggestRoles(world: World, branch: number | undefined): SuggestedRoles {
+  const scope = world.cameras.filter((c) => !branch || c.branch.id === branch);
+  const changed = suggestedRoles(scope).map(({ camera, role }) => {
+    const record = world.cameras.find((c) => c.id === camera.id)!;
+    record.role = role;
+    return { id: record.id, name: record.name, role };
+  });
+  return { changed };
+}
+
 function patchSettings(world: World, patch: Partial<VisionSettings>): VisionSettings {
   const errors: Record<string, string[]> = {};
   for (const [key, value] of Object.entries(patch) as Array<[keyof VisionSettings, unknown]>) {
@@ -228,6 +244,8 @@ function createAgent(world: World, body: Record<string, unknown>) {
     paired: false,
     cameras: 0,
     created_at: new Date().toISOString(),
+    health: null,
+    interruptions: [],
     variant: 2,
     pairing: null,
     pairedAt: null,

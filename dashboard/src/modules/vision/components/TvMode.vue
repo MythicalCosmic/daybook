@@ -2,11 +2,11 @@
 /**
  * TV mode: the live view for a screen on the pharmacy's wall or the owner's office. Full screen,
  * always dark, huge type: the clock and the branch, the counter cameras one after another every
- * 20 s (as real video when there is one, docs/KOZ.md §13; a bar shows when the next comes), today's
- * visitors against receipts, the queue, who is at the counter and the longest wait, the latest
- * insight, and an open alert across the top. Esc or F leaves; the pointer hides when it rests.
- * "All cameras" shows the whole wall instead, every camera at once on one screen (with the box on
- * this PC, live at 8 pictures a second each).
+ * 20 s (as real video when there is one, the big hd one, docs/KOZ.md §13; a bar shows when the
+ * next comes), today's visitors against receipts, the queue, who is at the counter and the longest
+ * wait, the latest insight, and an open alert across the top. Esc or F leaves; the pointer hides
+ * when it rests. "All cameras" shows the whole wall instead, every camera at once on one screen,
+ * each as its small video (sd), or with the box on this PC live at 8 pictures a second each.
  */
 import { Cctv, LayoutGrid, Lightbulb, Maximize, Minimize, RectangleHorizontal, X } from "@lucide/vue";
 import { useElementBounding, useEventListener, useLocalStorage, useWindowSize } from "@vueuse/core";
@@ -17,6 +17,7 @@ import { useFormat } from "@/lib/useFormat";
 import { useCompanyStore, useCompanyToday } from "@/stores/company";
 
 import { useSecondClock } from "../lib/clock";
+import { PACE } from "../lib/pace";
 import { ROLE_ORDER } from "../lib/rules";
 import { fitGrid } from "../lib/wallGrid";
 import type { Alert, CameraRole, Insight, Live, LiveCamera, Zone } from "../types";
@@ -203,11 +204,13 @@ onBeforeUnmount(() => {
               :online="camera.online"
               :can-video="canVideo"
               :queue-wait-s="queueWaitS"
-              :interval="1000"
+              :interval="PACE.tvWall"
               :label="camera.name"
               :dense="(wallFit?.tile ?? 400) < 300"
               compact
               trails
+              video="sd"
+              :mark="false"
               rounded="14px"
             >
               <div class="pointer-events-none absolute left-0 top-0 p-2">
@@ -229,10 +232,10 @@ onBeforeUnmount(() => {
                 :online="current.online"
                 :can-video="canVideo"
                 :queue-wait-s="queueWaitS"
-                :interval="500"
+                :interval="PACE.picture"
                 tier="focus"
                 trails
-                video
+                video="hd"
                 rounded="22px"
                 class="koz-tv-frame"
               >
