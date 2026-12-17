@@ -425,7 +425,9 @@ class Supervisor:
             "awake": self.awake.held,
             "worker": number,
         }
-        kwargs: dict = {}
+        # stdin from nowhere; stdout and stderr the supervisor's (its console, a file, or none).
+        # On Windows naming one std handle makes Popen pass all three with the pipes below.
+        kwargs: dict = {"stdin": subprocess.DEVNULL}
         try:
             if sys.platform == "win32":
                 import msvcrt
