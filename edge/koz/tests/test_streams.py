@@ -237,3 +237,40 @@ def test_a_closed_stream_reads_nothing_until_it_opens_again():
     finally:
         source.stop()
     assert not any(t.name == "source-nvr:7" for t in threading.enumerate())
+
+
+def test_many_streams_open_at_the_same_moment(tmp_path):
+    """With opening side by side switched on, this platform's OpenCV and FFmpeg (Windows' build
+    too) open twelve captures at the same moment and read every one."""
+    import subprocess
+    import sys
+
+    code = r"""
+import sys, threading
+import koz_agent  # sets OPENCV_FFMPEG_IS_THREAD_SAFE before OpenCV loads
+import cv2, numpy as np
+path = sys.argv[1]
+writer = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"MJPG"), 10, (160, 120))
+for i in range(10):
+    writer.write(np.full((120, 160, 3), i * 20, np.uint8))
+writer.release()
+start = threading.Barrier(12)
+read = []
+def one():
+    start.wait()
+    cap = cv2.VideoCapture(path, cv2.CAP_FFMPEG)
+    read.append(cap.isOpened() and all(cap.read()[0] for _ in range(5)))
+    cap.release()
+threads = [threading.Thread(target=one) for _ in range(12)]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join(60)
+print(sum(read), len(read))
+"""
+    video = tmp_path / "shop.avi"
+    out = subprocess.run(
+        [sys.executable, "-c", code, str(video)], capture_output=True, text=True, timeout=180
+    )
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert out.stdout.split() == ["12", "12"]
