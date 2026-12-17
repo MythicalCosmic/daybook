@@ -189,14 +189,18 @@ class PauseClock:
         return pause
 
 
+POSIX_SIGNALS = {1: "SIGHUP", 2: "SIGINT", 6: "SIGABRT", 9: "SIGKILL", 11: "SIGSEGV", 15: "SIGTERM"}
+
+
 def exit_detail(code: int | None) -> str:
     if code is None:
         return "no exit code"
     if code < 0:
         try:
-            return f"killed by {signal.Signals(-code).name}"
-        except ValueError:
-            return f"killed by signal {-code}"
+            name = signal.Signals(-code).name
+        except ValueError:  # Windows' signal module has no SIGKILL, SIGHUP…
+            name = POSIX_SIGNALS.get(-code)
+        return f"killed by {name}" if name else f"killed by signal {-code}"
     if code > 0xFFFF:  # a Windows NTSTATUS such as 0xC0000005 (access violation)
         return f"exit code 0x{code & 0xFFFFFFFF:08X}"
     return f"exit code {code}"

@@ -143,9 +143,12 @@ class WorkerLink:
         return thread
 
     def close(self) -> None:
-        for pipe in (self._out, self._in):
-            with contextlib.suppress(OSError, ValueError):
-                pipe.close()
+        """Close the beats' pipe. The supervisor's pipe stays open until the process ends: on
+        Windows, closing a pipe that the listening thread is reading waits for that read (the C
+        runtime holds the descriptor's lock), so a worker that asked for a restart hung until the
+        supervisor gave it up as stuck."""
+        with contextlib.suppress(OSError, ValueError):
+            self._out.close()
 
 
 class Heart:

@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from koz_agent import cli
-from koz_agent.heartbeat import Heart, clean_detail, crash_detail
+from koz_agent.heartbeat import Heart, WorkerLink, clean_detail, crash_detail
 from koz_agent.instance import InstanceLock, mutex_name, running
 from koz_agent.supervisor import Mark, PauseClock, RunLog, Supervisor, exit_detail, why_left
 
@@ -253,3 +253,20 @@ def test_the_heart_beats_only_while_every_loop_turns(caplog):
         _until(lambda: heart.beats > beats, 5)
     finally:
         heart.stop()
+
+
+def test_closing_the_worker_link_never_waits_for_its_listening_thread():
+    """On Windows, closing the pipe that the listening thread is reading waited for that read,
+    so a worker that asked for a restart hung until the supervisor gave it up as stuck."""
+    beat_r, beat_w = os.pipe()
+    ctl_r, ctl_w = os.pipe()
+    link = WorkerLink({"pipe": [beat_w, ctl_r]})
+    heard = []
+    link.listen(heard.append)  # blocked reading the supervisor's pipe
+    closed = threading.Event()
+    threading.Thread(target=lambda: (link.close(), closed.set()), daemon=True).start()
+    try:
+        assert closed.wait(5.0), "closing the link waited for the listening thread"
+    finally:
+        os.close(ctl_w)  # the listener hears the end and stops
+        os.close(beat_r)
