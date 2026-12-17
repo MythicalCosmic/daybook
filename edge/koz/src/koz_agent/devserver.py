@@ -81,8 +81,9 @@ class FakeDaybook:
         self.requests: list[tuple[str, str, int]] = []
         self.hosts: list[dict] = []
         self.watch: Callable[[float], set[str]] = lambda _t: set()
-        # cameras watched as video at a time, with their publish address (§13.3)
-        self.video: Callable[[float], dict[str, str]] = lambda _t: {}
+        # cameras watched as video at a time, with their publish address (§13.3): by key (hd, and
+        # no `q`, as a 0.10.0 server answers) or by (key, quality)
+        self.video: Callable[[float], dict] = lambda _t: {}
         self.fail_next = 0  # answer the next N calls with 503
         self.down = False  # the network is gone: the transport raises ConnectError
         self._ids = 10
@@ -236,11 +237,7 @@ class FakeDaybook:
                 "watch": sorted(k for k in self.watch(now) if k in self.cameras),
                 "jobs": pending + len(self.job_snapshots),
                 "server_time": iso(now),
-                "video": [
-                    {"key": key, "url": url}
-                    for key, url in sorted(self.video(now).items())
-                    if key in self.cameras and (data.get("agent") or {}).get("video")
-                ],
+                "video": self._video_asked(now, data.get("agent") or {}),
             }
         match = re.fullmatch(r"frames/([a-z0-9:_-]+)/", route)
         if match and method == "POST":
@@ -323,6 +320,19 @@ class FakeDaybook:
             )
             return 204, None
         return 404, {"detail": "not found", "code": "not_found"}
+
+    def _video_asked(self, now: float, agent: dict) -> list[dict]:
+        """§5.5 ``video``: a box without ``video_v`` gets ``hd`` only, without ``q``."""
+        if not agent.get("video"):
+            return []
+        both = (agent.get("video_v") or 0) >= 2
+        out = []
+        for asked, url in sorted(self.video(now).items(), key=lambda item: str(item[0])):
+            key, q = asked if isinstance(asked, tuple) else (asked, None)
+            if key not in self.cameras or (q not in (None, "hd") and not both):
+                continue
+            out.append({"key": key, "q": q, "url": url} if q and both else {"key": key, "url": url})
+        return out
 
     def _auto(self, camera: dict) -> None:
         from .scene import MAX_SIM_CAMERAS, suggest_zones

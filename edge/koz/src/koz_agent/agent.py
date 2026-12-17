@@ -38,7 +38,7 @@ from .rules import Rules
 from .scheduler import InferenceScheduler
 from .sources import Source
 from .stats import MinuteAggregator
-from .video import STALE_S, STOP_AFTER_S, VIDEO_FPS, VideoPush, fit
+from .video import QUALITIES, STALE_S, STOP_AFTER_S, VIDEO_FPS, VIDEO_V, CameraVideo, Quality
 from .zones import ZoneSet
 
 log = logging.getLogger(__name__)
@@ -206,8 +206,8 @@ class Agent:
         # §13: live video to Daybook's relay, while someone watches a camera as video
         self.ffmpeg = ffmpeg
         self.video_encoder = video_encoder
-        self.video: dict[str, VideoPush] = {}
-        self.video_asked: dict[str, tuple[str, float]] = {}  # key -> (address, last asked)
+        self.video: dict[str, CameraVideo] = {}  # by camera: its pushes, a quality each
+        self.video_asked: dict[tuple[str, str], tuple[str, float]] = {}  # (key, q) -> (url, at)
         self._busy: set[str] = set()  # cameras a worker is analysing right now
         self.defaults = defaults or {}
         self.lock = threading.RLock()
@@ -765,6 +765,7 @@ class Agent:
                         "staff": result.staff if result else 0,
                         "wait_s": result.wait_s if result else 0,
                         "error": cam.error or cam.source.error,
+                        **self._video_report(cam.key),
                     }
                 )
         return {
@@ -774,6 +775,7 @@ class Agent:
                 "fps": round(total_fps, 1),
                 "cpu": self._cpu_value,
                 "video": self.can_video,
+                **({"video_v": VIDEO_V} if self.can_video else {}),
             },
             "cameras": cameras,
         }
@@ -791,8 +793,9 @@ class Agent:
             if not isinstance(item, dict) or item.get("key") not in self.cams:
                 continue
             url = str(item.get("url") or "")
-            if url.startswith("srt://") and self.can_video:
-                asked[item["key"]] = url
+            q = item.get("q") or "hd"  # a 0.10.0 server names no quality: hd
+            if url.startswith("srt://") and self.can_video and q in QUALITIES:
+                asked[(item["key"], q)] = url
         with self.lock:
             self.watch = {k for k in reply.get("watch") or [] if k in self.cams}
             for key, url in asked.items():
@@ -864,44 +867,46 @@ class Agent:
     # --- live video (§13) -----------------------------------------------------------------
 
     def _update_video(self, now: float) -> None:
-        """Start a push for every camera asked for as video, keep its address fresh, and stop it
-        ``STOP_AFTER_S`` after the last ask."""
+        """Publish every camera and quality Daybook asks for as video (§13.3): start what is new,
+        keep every address fresh, and stop a quality ``STOP_AFTER_S`` after its last ask. Never
+        waits for ffmpeg (the control lane calls this): pushes start and end on their threads."""
         with self.lock:
-            for key, (_url, at) in list(self.video_asked.items()):
+            for asked, (_url, at) in list(self.video_asked.items()):
                 if now - at > STOP_AFTER_S:
-                    del self.video_asked[key]
-            asked = dict(self.video_asked) if self.can_video else {}
-            stopping = [self.video.pop(key) for key in list(self.video) if key not in asked]
-        changed = bool(stopping)
-        for push in stopping:
-            push.stop()
-            log.info("%s: live video stopped", push.key)
-        for key, (url, _at) in asked.items():
-            push = self.video.get(key)
-            if push is not None:
-                push.url = url
-                continue
-            push = VideoPush(
-                key,
-                self.ffmpeg or "",
-                self.video_encoder or "",
-                lambda key=key: self._video_picture(key),
-            )
-            push.url = url
-            with self.lock:
-                self.video[key] = push
-            push.start()
-            changed = True
-        if changed:
-            with self.lock:
+                    del self.video_asked[asked]
+            wanted: dict[str, dict[str, str]] = {}
+            if self.can_video:
+                for asked, (url, _at) in self.video_asked.items():
+                    key, q = asked if isinstance(asked, tuple) else (asked, "hd")
+                    wanted.setdefault(key, {})[q] = url
+            stopping = [self.video.pop(key) for key in list(self.video) if key not in wanted]
+            started = False
+            for key, urls in wanted.items():
+                video = self.video.get(key)
+                if video is None:
+                    video = CameraVideo(
+                        key,
+                        self.ffmpeg or "",
+                        self.video_encoder or "",
+                        lambda quality, key=key: self._video_picture(key, quality),
+                    )
+                    self.video[key] = video
+                    started = True
+                video.ask(urls)
+            if stopping or started:
                 self._apply_rules()
+        for video in stopping:
+            video.stop()  # never waits (the lanes' Stopper may run it on a thread of its own)
+            log.info("%s: live video stopped", video.key)
 
-    def _video_picture(self, key: str):
-        """The camera's latest picture as it may leave the PC (masked, heads blurred under
-        ``privacy_blur`` where its people are now), at most 960 px wide; None when it has none
-        fresh."""
-        cam = self.cams.get(key)
-        if cam is None:
+    def _video_picture(self, key: str, quality: Quality | str = "hd"):
+        """The camera's latest picture as its video shows it in ``quality`` (§13.3): at most
+        that wide, masked, heads blurred under ``privacy_blur`` and the people's boxes drawn in
+        where they are in this very picture; None when it has none fresh."""
+        if isinstance(quality, str):
+            quality = QUALITIES[quality]
+        cam, video = self.cams.get(key), self.video.get(key)
+        if cam is None or video is None:
             return None
         frame = cam.source.latest()
         now = self.clock.time()
@@ -909,38 +914,21 @@ class Agent:
             return None
         with self.lock:
             result = cam.fresh_result(now) if cam.cfg.enabled else None
-            zones = cam.zones
-            blur = self.rules.privacy_blur
-        people = []
-        if blur and result is not None:
-            gap = max(0.0, frame.t - result.t)
-            people = [_moved(p, min(gap, PREDICT_SHIFT_S), gap) for p in result.people]
-        return fit(outgoing(frame.image, zones, people, privacy_blur=blur))
+            analysed = cam.frame if result is not None else None
+            zones, rules = cam.zones, self.rules
+        return video.scene.picture(quality, frame, analysed, result, zones, rules, now)
+
+    def _video_report(self, key: str) -> dict:
+        """§5.5 ``cameras[].video``: the state of each quality published, absent when none."""
+        video = self.video.get(key)
+        states = video.states() if video is not None else {}
+        return {"video": states} if states else {}
 
     def _send_boxes(self, now: float) -> None:
-        """The boxes over a live video nobody watches as pictures (§5.6): ``meta`` alone, after
-        each analysis, at most 4 a second."""
-        with self.lock:
-            keys = sorted(k for k in self.video if k not in self.watch)
-        for key in keys:
-            cam = self.cams[key]
-            if now - cam.boxes_sent_at < BOXES_EVERY_S - 1e-6:
-                continue
-            with self.lock:
-                if not cam.cfg.enabled:
-                    continue
-                frame, result = cam.frame, cam.result
-                if frame is None or result is None or frame.seq == cam.boxes_sent_seq:
-                    continue
-                people = list(result.people)
-            h, w = frame.image.shape[:2]
-            if w > FRAME_MAX_WIDTH:
-                h, w = round(h * FRAME_MAX_WIDTH / w), FRAME_MAX_WIDTH
-            meta = {"at": iso_ms(frame.t), "w": w, "h": h, "people": [p.to_meta() for p in people]}
-            self.client.boxes(key, meta)
-            cam.boxes_sent_at = now
-            cam.boxes_sent_seq = frame.seq
-            self.counters["boxes_sent"] += 1
+        """The boxes of a live video sent apart from it (§5.6 ``meta`` without ``image``) come
+        only from a box that draws nothing into its video (0.3). This one draws them into the
+        very pictures (``video_v`` 2, §13.3) and sends none: boxes sent apart trail behind the
+        people, and a dashboard drawing them as well would show every box twice."""
 
     def _send_frames(self, now: float) -> None:
         self._send_boxes(now)
