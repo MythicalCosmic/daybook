@@ -73,11 +73,17 @@ class Stopper:
         blocking = thing.stop
         name = str(getattr(thing, "key", "") or type(thing).__name__)
 
-        def stop_later() -> None:
-            self.submit(blocking, name)
+        def stop_later(*args, **kwargs) -> None:
+            if kwargs.get("wait"):  # a caller that asks to wait (the end of a run) waits
+                blocking(*args, **kwargs)
+                return
+            self.submit(lambda: blocking(*args, **kwargs), name)
 
-        thing.stop = stop_later
-        thing._koz_stops_later = True
+        try:
+            thing.stop = stop_later
+            thing._koz_stops_later = True
+        except AttributeError:  # an object that can't take it (slots): its own stop stays
+            return
 
     def adopt_all(self, things: Iterable) -> None:
         for thing in things:

@@ -206,7 +206,8 @@ def test_a_picture_older_than_a_second_gives_way_to_the_next():
 
 
 class SlowStopPush:
-    """A video push whose stop takes 2 s (its ffmpeg hangs on a dead network)."""
+    """A camera's video (one push, or a push per quality) whose stop takes 2 s: its ffmpeg hangs
+    on a dead network."""
 
     made: list[SlowStopPush] = []
 
@@ -218,17 +219,25 @@ class SlowStopPush:
     def start(self):
         pass
 
-    def stop(self):
+    def ask(self, urls):
+        pass
+
+    def stop(self, wait=False):
         time.sleep(2.0)
         self.stopped.set()
 
     def status(self):
         return {"fps": 0.0, "error": None}
 
+    def states(self):
+        return {}
+
 
 def test_a_video_that_stops_slowly_never_holds_up_the_control_lane(monkeypatch):
     SlowStopPush.made = []
-    monkeypatch.setattr(agent_module, "VideoPush", SlowStopPush)
+    for name in ("VideoPush", "CameraVideo"):  # what the agent makes a camera's video with
+        if hasattr(agent_module, name):
+            monkeypatch.setattr(agent_module, name, SlowStopPush)
     clock = FakeClock(T0)
     fake = FakeDaybook(clock)
     fake.tokens = {TOKEN}
@@ -249,3 +258,30 @@ def test_a_video_that_stops_slowly_never_holds_up_the_control_lane(monkeypatch):
     assert push.stopped.wait(5.0)
     box._stopper.join(5.0)
     assert pushes_in({"a": push, "b": {"hd": push, "sd": object()}}) == [push, push]
+
+
+def test_an_adopted_stop_passes_its_arguments_and_waits_when_asked():
+    calls = []
+
+    class Video:
+        key = "nvr:3"
+
+        def stop(self, wait=False):
+            calls.append((threading.current_thread().name, wait))
+
+    class Slotted:
+        __slots__ = ("key",)
+
+        def stop(self):
+            calls.append("slotted")
+
+    stopper, video, slotted = Stopper(), Video(), Slotted()
+    stopper.adopt(video)
+    stopper.adopt(slotted)  # can't be adopted: keeps its own stop
+    video.stop(wait=True)
+    assert calls == [(threading.current_thread().name, True)]  # here, at once
+    video.stop()
+    stopper.join(5)
+    assert calls[1][0].startswith("koz-stop-") and calls[1][1] is False
+    slotted.stop()
+    assert calls[-1] == "slotted"
