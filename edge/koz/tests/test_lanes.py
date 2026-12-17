@@ -12,7 +12,7 @@ import time
 import httpx
 import numpy as np
 
-from koz_agent import agent as agent_module
+from koz_agent import video as video_module
 from koz_agent.agent import FRAME_MAX_AGE_S, LIVE_EVERY_S, LIVE_WATCHED_S, Agent, CameraConfig
 from koz_agent.analysis import FrameResult
 from koz_agent.client import DaybookClient
@@ -206,38 +206,34 @@ def test_a_picture_older_than_a_second_gives_way_to_the_next():
 
 
 class SlowStopPush:
-    """A camera's video (one push, or a push per quality) whose stop takes 2 s: its ffmpeg hangs
-    on a dead network."""
+    """One quality's push whose stop takes 2 s: its ffmpeg hangs on a dead network."""
 
     made: list[SlowStopPush] = []
 
-    def __init__(self, key, ffmpeg, encoder, picture, **_kw):
-        self.key, self.url = key, ""
+    def __init__(self, key, ffmpeg, encoder, picture, *, quality=None, **_kw):
+        self.key = self.name = key
+        self.url = ""
+        self.fps = quality.fps if quality is not None else 15.0
         self.stopped = threading.Event()
         SlowStopPush.made.append(self)
 
     def start(self):
         pass
 
-    def ask(self, urls):
-        pass
-
-    def stop(self, wait=False):
+    def stop(self, wait=True):
         time.sleep(2.0)
         self.stopped.set()
 
-    def status(self):
-        return {"fps": 0.0, "error": None}
+    def state(self):
+        return "live"
 
-    def states(self):
-        return {}
+    def status(self):
+        return {"fps": 0.0, "state": "live", "error": None}
 
 
 def test_a_video_that_stops_slowly_never_holds_up_the_control_lane(monkeypatch):
     SlowStopPush.made = []
-    for name in ("VideoPush", "CameraVideo"):  # what the agent makes a camera's video with
-        if hasattr(agent_module, name):
-            monkeypatch.setattr(agent_module, name, SlowStopPush)
+    monkeypatch.setattr(video_module, "VideoPush", SlowStopPush)  # each quality's push
     clock = FakeClock(T0)
     fake = FakeDaybook(clock)
     fake.tokens = {TOKEN}

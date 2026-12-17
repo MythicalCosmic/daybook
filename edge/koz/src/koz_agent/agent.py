@@ -38,7 +38,7 @@ from .rules import Rules
 from .scheduler import InferenceScheduler
 from .sources import Source
 from .stats import MinuteAggregator
-from .video import QUALITIES, STALE_S, STOP_AFTER_S, VIDEO_FPS, VIDEO_V, CameraVideo, Quality
+from .video import QUALITIES, STALE_S, STOP_AFTER_S, VIDEO_V, CameraVideo, Quality
 from .zones import ZoneSet
 
 log = logging.getLogger(__name__)
@@ -344,7 +344,7 @@ class Agent:
         for key, cam in self.cams.items():  # pictures as often as a stream shows them
             if hasattr(cam.source, "want_fps"):
                 # a little above the stream's rate: a 15/s camera then gives 12/s, not 7.5
-                as_video = VIDEO_FPS + 1.0 if key in self.video else 0.0
+                as_video = self.video[key].fps + 1.0 if key in self.video else 0.0
                 cam.source.want_fps = min(25.0, max(8.0, wanted.get(key, 0.0) * 1.3, as_video))
         for cam in self.cams.values():
             cam.incidents.rules = self.rules

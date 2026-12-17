@@ -605,6 +605,24 @@ def test_a_watched_source_converts_a_little_above_the_streams_rate():
     assert agent.cams["sim:counter"].source.want_fps == 8.0
 
 
+def test_a_camera_sent_only_in_sd_is_decoded_at_the_sd_rate():
+    agent, _clock = _sim_agent()
+
+    class Capture:
+        want_fps = 8.0
+
+    class Video:
+        fps = 8.0  # only sd is asked for
+
+    agent.cams["sim:counter"].source = Capture()
+    agent.video["sim:counter"] = Video()
+    agent._apply_rules()
+    assert agent.cams["sim:counter"].source.want_fps == pytest.approx(9.0)
+    Video.fps = 15.0  # hd too
+    agent._apply_rules()
+    assert agent.cams["sim:counter"].source.want_fps == pytest.approx(16.0)
+
+
 def test_a_channel_that_is_back_wakes_its_nvrs_other_channels():
     from koz_agent.sources import NVR_RECONNECT_S
 
