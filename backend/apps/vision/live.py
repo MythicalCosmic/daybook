@@ -79,10 +79,10 @@ def _video_key(camera_id: int, quality: str) -> str:
     return _key("video", camera_id) if quality == "hd" else _key("video", camera_id, quality)
 
 
-def watch_video(camera_id: int, quality: str = "hd") -> None:
-    """Someone watches the camera as video in that quality; the value is when they last asked, so
-    the budget can grant the most recent asks first (§13.2)."""
-    cache.set(_video_key(camera_id, quality), time.time(), VIDEO_TTL)
+def watch_video(camera_id: int, quality: str = "hd", *, at: float | None = None) -> None:
+    """Someone watches the camera as video in that quality; the value is when they last asked
+    (`at`, default now), so the budget can grant the most recent asks first (§13.2)."""
+    cache.set(_video_key(camera_id, quality), time.time() if at is None else at, VIDEO_TTL)
 
 
 def video_asks(camera_ids) -> dict[tuple[int, str], float]:

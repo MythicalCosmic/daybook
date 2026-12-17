@@ -23,6 +23,7 @@ of another branch answers 404, like another company's.
 from __future__ import annotations
 
 import base64
+import time as time_module
 from datetime import date, datetime, time, timedelta
 from urllib.parse import urlsplit
 
@@ -174,8 +175,11 @@ class VideosView(VisionOn, OwnerAPIView):
             )
         }
         asked = [(pk, q) for pk, q in dict.fromkeys(asked) if pk in found]
-        for pk, q in asked:
-            live.watch_video(pk, q)
+        # The wall lists its tiles largest first: within one call an earlier tile counts as the
+        # more recent ask, so a tight budget goes to the big tiles (§13.4a).
+        now = time_module.time()
+        for index, (pk, q) in enumerate(asked):
+            live.watch_video(pk, q, at=now - index / 1000)
         for pk in dict.fromkeys(pk for pk, _q in asked):
             camera = found[pk]
             if live.first_view(self.membership.pk, pk):

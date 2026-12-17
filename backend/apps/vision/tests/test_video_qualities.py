@@ -165,6 +165,20 @@ def test_the_wall_asks_for_its_tiles_in_one_call(relay, device, owner_api, peopl
     assert reader.post(url, body, format="json").status_code == 403
 
 
+def test_one_wall_call_is_granted_in_its_own_order(relay, device, owner_api, people, cameras):
+    company = cameras.counter.company
+    VisionSettings.objects.filter(company=company).update(video_kbps=600)  # two sd
+    report(device)
+    manager = owner_api(people.manager)
+    # largest tile first: the counter, the door, then the floor
+    body = {"sd": [cameras.counter.pk, cameras.door.pk, cameras.floor.pk]}
+    data = manager.post(owner_url(company, "videos/"), body, format="json").json()
+    assert set(data["videos"]) == {str(cameras.counter.pk), str(cameras.door.pk)}
+    assert data["denied"] == {str(cameras.floor.pk): "budget"}
+    granted = {(entry["key"], entry["q"]) for entry in report(device)["video"]}
+    assert granted == {("nvr:3", "sd"), ("nvr:1", "sd")}
+
+
 def test_the_wall_hears_why_a_tile_stays_pictures(relay, device, owner_api, people, cameras, box):
     company = cameras.counter.company
     manager = owner_api(people.manager)
