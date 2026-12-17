@@ -95,6 +95,23 @@ def test_status_says_the_last_stop_while_the_box_is_stopped(tmp_path, monkeypatc
     assert cli.main(["stop"]) == 0 and "not running" in capsys.readouterr().out
 
 
+def test_restart_replaces_an_older_boxs_task_and_starts_a_box_set_up(monkeypatch, capsys):
+    """A silent update runs ``koz-agent restart``: the task gets this box's form, and a box set
+    up but not running is started in the background."""
+    from koz_agent.settings import NvrSettings, Settings
+
+    refreshed, restarted = [], []
+    monkeypatch.setattr(cli, "_refresh_task", lambda: refreshed.append(True))
+    monkeypatch.setattr(
+        control, "restart_box", lambda root, port: restarted.append(port) or "started"
+    )
+    assert cli.main(["restart"]) == 2 and refreshed == []  # not set up: nothing to start
+    settings = Settings(nvrs=[NvrSettings("192.168.1.64", channels=[{"id": 1, "name": "K"}])])
+    settings.save(cli._paths()["settings"])
+    assert cli.main(["restart"]) == 0 and refreshed == [True] and restarted == [8737]
+    assert "Ko‘z started in the background" in capsys.readouterr().out
+
+
 def _free_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))

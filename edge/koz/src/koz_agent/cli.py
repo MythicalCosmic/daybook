@@ -852,6 +852,15 @@ def cmd_stop(args) -> int:
     return 1 if said == "failed" else 0
 
 
+def _refresh_task() -> None:
+    """Windows: a start-with-Windows task left by an older box gets this box's form (§14.3)."""
+    if sys.platform == "win32":
+        from .firstrun import refresh_autostart
+
+        with contextlib.suppress(Exception):
+            refresh_autostart()
+
+
 def cmd_restart(args) -> int:
     from .control import restart_box, status_url
     from .firstrun import has_cameras
@@ -862,6 +871,7 @@ def cmd_restart(args) -> int:
         _print("Hali sozlanmagan (not set up yet): «Ko‘z sozlash» (koz-agent setup).")
         _hold(args)
         return 2
+    _refresh_task()  # a silent update from 0.3 runs restart: its log-on-only task is replaced
     _print("Ko‘z qayta ishga tushirilmoqda (restarting Ko‘z)…")
     said = restart_box(root, port)
     _print(
