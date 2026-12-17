@@ -800,12 +800,13 @@ again, and Daybook shows it.
 - **The supervisor.** `run` is a small supervisor: it starts the real work, `koz-agent worker`,
   as a child process and starts it again when it ends for any reason but a stop: at once, then
   after 2, 5, 10, 30 and 60 s while it keeps failing within a minute of starting. A worker beats
-  every second while each of its loops (analysis workers, the network lanes, the status page) has
-  turned in the last 60 s; a worker without a beat for 90 s is dumped (its threads' stacks into the
-  log) and killed, then started again (`hang`). `run --no-supervisor` (tests, debugging) does the
-  work in one process.
+  every second while each of its loops (analysis workers, the network lanes, housekeeping, the
+  recorder, the status page; not the clips, which may take minutes) has turned in the last 60 s;
+  a worker without a beat for 90 s is dumped (its threads' stacks into the log) and killed, then
+  started again (`hang`). `run --no-supervisor` (tests, debugging) does the work in one process.
 - **One at a time.** One `run` per user and data folder (a lock in the data folder; on Windows also
-  a named mutex `Local\DaybookKozBox`); a second one says "Ko‘z is already running" and exits 0.
+  a named mutex `Local\DaybookKozBox`, with the folder's own name after it for a data folder other
+  than the default, `KOZ_HOME`); a second one says "Ko‘z is already running" and exits 0.
 - **Commands.** `koz-agent status` (is it running, since when, its last stop), `koz-agent stop`
   and `koz-agent restart`, through the status page's local API (§14.6). Start menu: "Ko‘z holati"
   (the status page) and "Ko‘zni qayta ishga tushirish" (restart).
@@ -815,8 +816,8 @@ again, and Daybook shows it.
 While it runs, the box asks Windows to keep the PC awake (`SetThreadExecutionState` with
 `ES_CONTINUOUS | ES_SYSTEM_REQUIRED`), as a video player does: the screen may still turn off, and
 closing a laptop's lid or pressing sleep still sleeps it (the lid's action is a Windows setting:
-the install guide says to set it to "Do nothing"). `keep_awake` in `settings.json` (default
-true) turns this off. On Linux the laptop launcher keeps its `systemd-inhibit`.
+the install guide says to set it to "Do nothing"). `keep_awake` in the box's settings
+(`agent.json`, default true) turns this off. On Linux the laptop launcher keeps its `systemd-inhibit`.
 
 ### 14.3 Started again by Windows
 
@@ -887,7 +888,9 @@ video), recorded (`record_counter`) or cut for a clip; a camera that is none of 
 after 20 s, and its snapshot comes from the NVR's own picture
 (`/ISAPI/Streaming/channels/<n>01/picture`) every 10 minutes. A closed camera that is asked for
 opens at once (a second or two; meanwhile its tile keeps the snapshot). On the pharmacy's 25
-cameras with 5 enabled this decodes 5 streams instead of 25.
+cameras with 5 enabled this decodes 5 streams instead of 25. A closed camera keeps its last size
+and its online state in `cameras/` (online: it worked when closed, or the NVR's picture of it
+came); one closed before its stream ever gave a frame takes its size from that picture.
 
 ### 14.8 The network lanes
 
