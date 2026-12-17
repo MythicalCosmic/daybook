@@ -9,6 +9,7 @@ import itertools
 import json
 import logging
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -19,7 +20,15 @@ import pytest
 from koz_agent import cli
 from koz_agent.heartbeat import Heart, WorkerLink, clean_detail, crash_detail
 from koz_agent.instance import InstanceLock, mutex_name, running
-from koz_agent.supervisor import Mark, PauseClock, RunLog, Supervisor, exit_detail, why_left
+from koz_agent.supervisor import (
+    Mark,
+    PauseClock,
+    RunLog,
+    Supervisor,
+    exit_detail,
+    why_left,
+    worker_std,
+)
 
 FAKE = Path(__file__).with_name("fake_worker.py")
 
@@ -270,3 +279,31 @@ def test_closing_the_worker_link_never_waits_for_its_listening_thread():
     finally:
         os.close(ctl_w)  # the listener hears the end and stops
         os.close(beat_r)
+
+
+def test_a_supervisor_without_a_console_gives_its_worker_nowhere_to_print(monkeypatch):
+    """koz-box.exe has no console: its worker got a pipe nobody reads and crashed at its first
+    print, again and again."""
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+    assert worker_std() == {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+
+
+def test_a_supervisor_with_a_console_or_a_file_shares_it(monkeypatch, tmp_path):
+    with open(tmp_path / "out.txt", "w") as out:
+        monkeypatch.setattr(sys, "stdout", out)
+        monkeypatch.setattr(sys, "stderr", out)
+        assert worker_std() == {}
+
+
+def test_printing_without_a_console_never_stops_the_box(monkeypatch):
+    class Refuses:
+        def write(self, _text):
+            raise OSError(22, "Invalid argument")
+
+        def flush(self):
+            raise OSError(22, "Invalid argument")
+
+    monkeypatch.setattr(sys, "stdout", Refuses())
+    cli._print("Ko‘z agent 0.4.0 · scene demo")
+    cli._print("\r  downloading the model… 40%", end="")

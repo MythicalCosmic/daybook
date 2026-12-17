@@ -68,11 +68,16 @@ def _host_info() -> dict:
     }
 
 
-def _print(text: str = "") -> None:
+def _print(text: str = "", end: str = "\n") -> None:
+    """Print, never failing: an old console code page gets ASCII, and a program without a console
+    (koz-box.exe in the background) prints nowhere rather than stopping."""
     try:
-        print(text, flush=True)
-    except UnicodeEncodeError:  # an old console code page
-        print(text.encode("ascii", "replace").decode(), flush=True)
+        print(text, end=end, flush=True)
+    except UnicodeEncodeError:
+        with contextlib.suppress(OSError, ValueError, AttributeError):
+            print(text.encode("ascii", "replace").decode(), end=end, flush=True)
+    except (OSError, ValueError, AttributeError):
+        pass
 
 
 # --- pair ---------------------------------------------------------------------------------
@@ -1064,8 +1069,7 @@ def cmd_selftest(args) -> int:
         percent = done * 100 // total if total else -1
         if percent // 10 != shown[0] // 10 or percent == 100:
             shown[0] = percent
-            sys.stdout.write(f"\r  downloading the model… {percent}%")
-            sys.stdout.flush()
+            _print(f"\r  downloading the model… {percent}%", end="")
 
     blank = np.zeros((540, 960, 3), np.uint8)
     have: dict[str, Path] = {}

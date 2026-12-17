@@ -206,6 +206,22 @@ def exit_detail(code: int | None) -> str:
     return f"exit code {code}"
 
 
+def worker_std() -> dict:
+    """Where the worker's stdout and stderr go: the supervisor's own (its console, or the file it
+    writes to), else nowhere. A windowless koz-box.exe has none, and Popen then gave the worker a
+    pipe that nobody reads: its first print failed (EINVAL) and it crashed again and again."""
+    targets: dict = {}
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name, None)
+        try:
+            usable = stream is not None and stream.fileno() >= 0
+        except (OSError, ValueError, AttributeError):  # io.UnsupportedOperation is an OSError
+            usable = False
+        if not usable:
+            targets[name] = subprocess.DEVNULL
+    return targets
+
+
 def worker_command(args: list[str]) -> list[str]:
     """``koz-agent worker`` with ``run``'s own options: the same program (``koz-box.exe`` starts
     ``koz-box.exe``, without a window), or this Python with the agent's module."""
@@ -431,7 +447,7 @@ class Supervisor:
         }
         # stdin from nowhere; stdout and stderr the supervisor's (its console, a file, or none).
         # On Windows naming one std handle makes Popen pass all three with the pipes below.
-        kwargs: dict = {"stdin": subprocess.DEVNULL}
+        kwargs: dict = {"stdin": subprocess.DEVNULL, **worker_std()}
         try:
             if sys.platform == "win32":
                 import msvcrt
