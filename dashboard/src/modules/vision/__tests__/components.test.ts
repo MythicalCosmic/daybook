@@ -14,6 +14,7 @@ import { company, manager, me } from "@/test/fixtures";
 import { mountWithProviders, testApp } from "@/test/plugins";
 
 import AlertBanner from "../components/AlertBanner.vue";
+import CameraTile from "../components/CameraTile.vue";
 import LiveCounters from "../components/LiveCounters.vue";
 import SaleVideoButton from "../components/SaleVideoButton.vue";
 import en from "../i18n/en.json";
@@ -82,6 +83,25 @@ describe("the live counters", () => {
     expect(wrapper.find('[data-counter="queue"]').text()).toContain("—");
     expect(wrapper.find('[data-counter="queue"]').text()).toContain("No counter camera");
     wrapper.unmount();
+  });
+});
+
+describe("a camera tile", () => {
+  const tile = async (extra: Record<string, unknown>) => {
+    const app = await testApp("/c/1/vision/live");
+    const props = { camera: camera(), zones: [], canVideo: false, enabled: false, liveAt: Date.now(), queuePeople: 3, queueWaitS: 120, ...extra };
+    return mountWithProviders(CameraTile, { props, plugins: app.plugins }).wrapper;
+  };
+
+  it("shows no wait at a counter where nobody waits, however old the report, and the wait when someone does", async () => {
+    const reported = Date.now() - 20_000;
+    // The report of nobody waiting came 20 s ago: no "0:20" ticking on the tile.
+    const empty = await tile({ camera: camera({ queue: 0, staff: 1, wait_s: 0 }), liveAt: reported });
+    expect(empty.text()).not.toMatch(/\d:\d\d/);
+    empty.unmount();
+    const waiting = await tile({ camera: camera({ queue: 1, staff: 1, wait_s: 45 }), liveAt: reported });
+    expect(waiting.text()).toContain("1:05");
+    waiting.unmount();
   });
 });
 

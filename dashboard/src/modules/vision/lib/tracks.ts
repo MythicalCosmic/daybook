@@ -82,6 +82,16 @@ export function tickingWait(waitS: number | null | undefined, receivedAt: number
   return Math.max(0, Math.floor(Math.round(waitS * 1000 + now - receivedAt) / 1000));
 }
 
+/**
+ * A camera's longest wait from the live numbers (a tile, the counters), ticking like
+ * `tickingWait`. A camera's `wait_s` of 0 means nobody waits there (docs/KOZ.md §5.5: a counter
+ * camera with an empty queue zone, or none, reports 0): that never ticks. Below zero is a wait
+ * that began after the report came (read from the pictures), which does.
+ */
+export function cameraWait(waitS: number | null | undefined, receivedAt: number, now: number): number | null {
+  return waitS === 0 ? 0 : tickingWait(waitS, receivedAt, now);
+}
+
 /** When a wait began (`Date.now()` time), and when it was last reported. */
 export interface WaitStart {
   start: number;
@@ -133,7 +143,9 @@ export function waitedBy(start: number | null | undefined, now: number): number 
 export function freshReport(data: Live, at: number, previous: WaitStarts, frames: ReadonlyMap<number, number | null>): { report: Live; starts: Map<number, WaitStart> } {
   const starts = steadyStarts(
     previous,
-    data.cameras.map((camera) => ({ key: camera.id, wait: camera.wait_s })),
+    // A camera's 0 is nobody waiting, not a wait that begins now: no start is kept for it, so two
+    // reports of 0 close together never make a wait out of the time between them.
+    data.cameras.map((camera) => ({ key: camera.id, wait: camera.wait_s === 0 ? null : camera.wait_s })),
     at,
   );
   const cameras = data.cameras.map((camera) => {

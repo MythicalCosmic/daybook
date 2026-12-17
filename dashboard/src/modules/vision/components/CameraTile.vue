@@ -17,7 +17,7 @@ import { useFormat } from "@/lib/useFormat";
 
 import { useSecondClock } from "../lib/clock";
 import { PACE } from "../lib/pace";
-import { formatClock, tickingWait, waitLevel } from "../lib/tracks";
+import { cameraWait, formatClock, waitLevel } from "../lib/tracks";
 import type { LiveCamera, Zone } from "../types";
 import LiveFrame from "./LiveFrame.vue";
 
@@ -60,7 +60,8 @@ const visible = ref(true);
 useIntersectionObserver(root, (entries) => (visible.value = entries.some((entry) => entry.isIntersecting)), { rootMargin: "80px" });
 
 const clickable = computed(() => props.size !== "focus");
-const wait = computed(() => tickingWait(props.camera.wait_s, props.liveAt, clock.value));
+// 0: nobody waits at this camera, so no ticking pill (as the counters read it).
+const wait = computed(() => cameraWait(props.camera.wait_s, props.liveAt, clock.value));
 const level = computed(() => waitLevel(wait.value, props.queueWaitS));
 const counter = computed(() => props.camera.role === "counter");
 const busy = computed(() => counter.value && (props.camera.queue ?? 0) >= props.queuePeople);

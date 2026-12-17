@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { formatClock, freshReport, glideDuration, interpolate, matchTracks, steadyStarts, tickingWait, waitedBy, waitLevel, type WaitStarts } from "../lib/tracks";
+import { cameraWait, formatClock, freshReport, glideDuration, interpolate, matchTracks, steadyStarts, tickingWait, waitedBy, waitLevel, type WaitStarts } from "../lib/tracks";
 import type { FramePerson, Live, LiveCamera } from "../types";
 
 const linear = (t: number) => t;
@@ -133,6 +133,28 @@ describe("ticking waits", () => {
     expect(starts.get(12)?.start).toBe(90_000);
     // The report itself is left as it came.
     expect(data.cameras[0]!.wait_s).toBe(40);
+  });
+
+  it("never ticks a camera's 0: nobody waits there, however long since the report", () => {
+    expect(cameraWait(0, 100_000, 160_000)).toBe(0);
+    expect(cameraWait(45, 100_000, 103_000)).toBe(48);
+    expect(cameraWait(null, 100_000, 103_000)).toBeNull();
+    // A wait that began after the report came (from the pictures) still counts up.
+    expect(cameraWait(-0.4, 100_000, 102_000)).toBe(1);
+  });
+
+  it("makes no wait out of two reports of nobody waiting close together", () => {
+    const camera = (wait_s: number): LiveCamera => ({ id: 11, name: "Kassa", role: "counter", branch_id: 1, online: true, stale: false, people: 1, queue: 0, staff: 1, wait_s, fps: 2 });
+    const live = (wait_s: number): Live => ({ at: "", today: { visitors: 0, receipts: 0 }, cameras: [camera(wait_s)], open_alerts: [] });
+    const first = freshReport(live(0), 100_000, new Map(), new Map());
+    // A refetch 1.2 s later (a window brought back to the front) says 0 again.
+    const second = freshReport(live(0), 101_200, first.starts, new Map());
+    expect(second.report.cameras[0]!.wait_s).toBe(0);
+    expect(second.starts.has(11)).toBe(false);
+    expect(cameraWait(second.report.cameras[0]!.wait_s, 101_200, 130_000)).toBe(0);
+    // Someone queues: the next report's wait counts from then on.
+    const third = freshReport(live(12), 106_000, second.starts, new Map());
+    expect(cameraWait(third.report.cameras[0]!.wait_s, 106_000, 109_000)).toBe(15);
   });
 
   it("starts over when the agent does, ends a wait that is no longer reported and forgets the gone", () => {
