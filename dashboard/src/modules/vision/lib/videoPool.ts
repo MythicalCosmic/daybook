@@ -489,15 +489,18 @@ function watchFrames(el: HTMLVideoElement, onFrame: () => void): { stop: () => v
  * written out here, as api.ts does, so a build drops the fixtures' import with its chunk.
  */
 function defaultPlayer(url: string, options: PlayerOptions): WhepPlayer {
-  if (import.meta.env.DEV && import.meta.env.VITE_VISION_FIXTURES === "1") return lazyFixturePlayer(url, options);
+  if (import.meta.env.DEV && import.meta.env.VITE_VISION_FIXTURES === "1") {
+    return lazyPlayer(import("../fixtures/video").then((module) => module.fixtureWhepPlayer(url, options)));
+  }
   return createWhepPlayer(url, options);
 }
 
-function lazyFixturePlayer(url: string, options: PlayerOptions): WhepPlayer {
+/** A player that comes later (the fixtures' module loads on first use). */
+function lazyPlayer(loading: Promise<WhepPlayer>): WhepPlayer {
   let inner: WhepPlayer | null = null;
   let closed = false;
-  const ready = import("../fixtures/video").then((module) => {
-    inner = module.fixtureWhepPlayer(url, options);
+  const ready = loading.then((player) => {
+    inner = player;
     if (closed) inner.close();
     return inner;
   });
